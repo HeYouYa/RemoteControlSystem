@@ -1,0 +1,51 @@
+{
+    "application": {
+        "environment": "Development",
+        "theme": "Light",
+        "language": "Chinese",
+        "logLevel": "Info",
+        "window": {
+            "width": 1280,
+            "height": 720,
+            "x": 100,
+            "y": 100,
+            "fullscreen": false,
+            "maximized": false,
+            "minimized": false,
+            "alwaysOnTop": false,
+            "resizable": true
+        },
+        "performance": {
+            "maxThreads": 4,
+            "cacheSize": 100,
+            "enableGPU": true,
+            "enableMulticore": true,
+            "memoryLimit": 512
+        },
+        "modules": {
+            "enableCamera": true,
+            "enableMotor": true,
+            "enableInput": true,
+            "enableDisplay": true,
+            "enableNetwork": true,
+            "enableLogging": true,
+            "enableSecurity": true,
+            "enableDatabase": false
+        },
+        "security": {
+            "enableEncryption": true,
+            "sessionTimeout": 3600,
+            "maxLoginAttempts": 3,
+            "passwordMinLength": 6,
+            "enableAudit": true
+        },
+        "debug": {
+            "enableDebugMode": true,
+            "enableVerboseLogging": false,
+            "enablePerformanceMonitoring": true,
+            "enableMemoryTracking": false,
+            "logToFile": true,
+            "logToConsole": true
+        }
+    }
+}

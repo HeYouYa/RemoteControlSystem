@@ -1,0 +1,202 @@
+import QtQuick 2.12
+import QtQuick.Controls 2.12
+import QtQuick.Layouts 1.12
+import QtQuick.Window 2.12
+
+ApplicationWindow {
+    id: mainWindow
+    
+    // 窗口属性
+    title: appName + " - " + appVersion
+    width: 1280
+    height: 800
+    minimumWidth: 1024
+    minimumHeight: 768
+    visible: true
+    
+    // 应用程序状态
+    property bool isLoggedIn: false
+    property string currentUser: ""
+    property string currentView: "login"
+    
+    // 主要内容区域
+    StackView {
+        id: stackView
+        anchors.fill: parent
+        
+        // 初始页面
+        initialItem: loginView
+        
+        // 页面切换动画
+        pushEnter: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 300
+            }
+        }
+        
+        pushExit: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 300
+            }
+        }
+    }
+    
+    // 登录视图
+    Component {
+        id: loginView
+        Loader {
+            source: "qrc:/qml/views/LoginView.qml"
+            onLoaded: {
+                if (item && item.loginSuccess) {
+                    item.loginSuccess.connect(function(username) {
+                        mainWindow.isLoggedIn = true
+                        mainWindow.currentUser = username
+                        stackView.push(operationView)
+                    })
+                }
+            }
+        }
+    }
+    
+    // 操作视图
+    Component {
+        id: operationView
+        Loader {
+            source: "qrc:/qml/views/OperationView.qml"
+            onLoaded: {
+                if (item) {
+                    if (item.logoutRequested) {
+                        item.logoutRequested.connect(function() {
+                            mainWindow.isLoggedIn = false
+                            mainWindow.currentUser = ""
+                            stackView.pop()
+                        })
+                    }
+                    if (item.settingsRequested) {
+                        item.settingsRequested.connect(function() {
+                            stackView.push(settingsView)
+                        })
+                    }
+                    if (item.threeDViewRequested) {
+                        item.threeDViewRequested.connect(function() {
+                            stackView.push(threeDView)
+                        })
+                    }
+                }
+            }
+        }
+    }
+    
+    // 设置视图
+    Component {
+        id: settingsView
+        Loader {
+            source: "qrc:/qml/views/SettingsView.qml"
+            onLoaded: {
+                if (item && item.backRequested) {
+                    item.backRequested.connect(function() {
+                        stackView.pop()
+                    })
+                }
+            }
+        }
+    }
+    
+    // 3D视图
+    Component {
+        id: threeDView
+        Loader {
+            source: "qrc:/qml/views/ThreeDView.qml"
+            onLoaded: {
+                if (item && item.backRequested) {
+                    item.backRequested.connect(function() {
+                        stackView.pop()
+                    })
+                }
+            }
+        }
+    }
+    
+    // 状态栏
+    footer: Rectangle {
+        height: 30
+        color: "#f0f0f0"
+        border.color: "#d0d0d0"
+        border.width: 1
+        
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 5
+            
+            Text {
+                text: isLoggedIn ? "用户: " + currentUser : "未登录"
+                font.pixelSize: 12
+                color: "#333333"
+            }
+            
+            Item { Layout.fillWidth: true }
+            
+            Text {
+                text: Qt.formatDateTime(new Date(), "yyyy-MM-dd hh:mm:ss")
+                font.pixelSize: 12
+                color: "#666666"
+                
+                Timer {
+                    interval: 1000
+                    running: true
+                    repeat: true
+                    onTriggered: parent.text = Qt.formatDateTime(new Date(), "yyyy-MM-dd hh:mm:ss")
+                }
+            }
+        }
+    }
+    
+    // 全局快捷键
+    Shortcut {
+        sequence: "Ctrl+Q"
+        onActivated: Qt.quit()
+    }
+    
+    Shortcut {
+        sequence: "F11"
+        onActivated: {
+            if (mainWindow.visibility === Window.FullScreen) {
+                mainWindow.showNormal()
+            } else {
+                mainWindow.showFullScreen()
+            }
+        }
+    }
+    
+    // 窗口关闭确认
+    onClosing: {
+        if (isLoggedIn) {
+            close.accepted = false
+            confirmDialog.open()
+        }
+    }
+    
+    // 确认对话框
+    Dialog {
+        id: confirmDialog
+        title: "确认退出"
+        modal: true
+        anchors.centerIn: parent
+        
+        Label {
+            text: "确定要退出远程控制系统吗？"
+        }
+        
+        standardButtons: Dialog.Yes | Dialog.No
+        
+        onAccepted: {
+            Qt.quit()
+        }
+    }
+}

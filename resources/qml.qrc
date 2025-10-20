@@ -1,0 +1,13 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/main.qml</file>
+        <file>qml/views/LoginView.qml</file>
+        <file>qml/views/OperationView.qml</file>
+        <file>qml/views/SettingsView.qml</file>
+        <file>qml/views/ThreeDView.qml</file>
+        <file>qml/components/DeviceStatusIndicator.qml</file>
+        <file>qml/components/ControlButton.qml</file>
+        <file>qml/components/ParameterPanel.qml</file>
+        <file>qml/styles/AppStyle.qml</file>
+    </qresource>
+</RCC>

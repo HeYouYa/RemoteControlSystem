@@ -1,0 +1,43 @@
+# Qt相关
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+*.moc
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+*.exe
+
+# 编译输出目录
+/build/
+/debug/
+/release/
+
+# Qt Creator
+CMakeLists.txt.user*
+*.autosave
+
+# 临时文件
+*~
+*.swp
+*.tmp
+
+# IDE配置
+.vscode/
+.idea/
+*.creator
+*.creator.user*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 日志文件
+*.log
+
+# 备份文件
+*.bak
+*.backup
