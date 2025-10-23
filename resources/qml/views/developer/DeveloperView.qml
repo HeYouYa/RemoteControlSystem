@@ -1,0 +1,291 @@
+import QtQuick 2.12
+import QtQuick.Controls 2.12
+import QtQuick.Layouts 1.12
+
+Rectangle {
+    id: root
+    color: "#34495e"
+    
+    // 信号定义
+    signal logoutRequested()
+    signal settingsRequested()
+    signal threeDViewRequested()
+    signal serialTestRequested()
+    signal motorTestRequested()
+    signal deviceConfigTestRequested()
+    
+    // 主布局
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 20
+        
+        // 标题
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("远程控制系统 - 开发人员界面")
+            font.pixelSize: 28
+            font.bold: true
+            color: "white"
+        }
+        
+        // 功能按钮网格
+        GridLayout {
+            Layout.alignment: Qt.AlignCenter
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            columns: 2
+            rowSpacing: 20
+            columnSpacing: 20
+            
+            // 串口测试工具
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#3498db"
+                radius: 10
+                border.color: "#2980b9"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#5dade2"
+                    onExited: parent.color = "#3498db"
+                    onClicked: root.serialTestRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "🔌"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "串口测试工具"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "测试串口通信功能"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 3D视图
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#e74c3c"
+                radius: 10
+                border.color: "#c0392b"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#ec7063"
+                    onExited: parent.color = "#e74c3c"
+                    onClicked: root.threeDViewRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "🎮"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "3D控制视图"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "三维设备控制界面"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 电机测试
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#27ae60"
+                radius: 10
+                border.color: "#229954"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#52be80"
+                    onExited: parent.color = "#27ae60"
+                    onClicked: root.motorTestRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "⚡"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "电机测试"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "电机控制调试工具"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 设备配置测试
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#f39c12"
+                radius: 10
+                border.color: "#d68910"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#f8c471"
+                    onExited: parent.color = "#f39c12"
+                    onClicked: root.deviceConfigTestRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "📝"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "设备配置测试"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "参数查看/编辑/保存"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 系统设置
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#9b59b6"
+                radius: 10
+                border.color: "#8e44ad"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#bb8fce"
+                    onExited: parent.color = "#9b59b6"
+                    onClicked: root.settingsRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "⚙️"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "系统设置"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "配置系统参数"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+        }
+        
+        // 底部按钮
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 20
+            
+            Button {
+                text: "注销"
+                onClicked: root.logoutRequested()
+                
+                background: Rectangle {
+                    color: "#e74c3c"
+                    radius: 5
+                }
+                
+                contentItem: Text {
+                    text: parent.text
+                    color: "white"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.bold: true
+                }
+            }
+        }
+    }
+}

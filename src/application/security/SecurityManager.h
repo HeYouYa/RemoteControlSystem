@@ -2,6 +2,8 @@
 
 #include "SecurityPolicy.h"
 #include "AccessControl.h"
+#include "../../core/event/EventBus.h"
+#include "../../core/state/StateStore.h"
 #include <QObject>
 #include <QString>
 #include <QMutex>
@@ -13,6 +15,10 @@
 Q_DECLARE_LOGGING_CATEGORY(securityManager)
 
 namespace RCS {
+
+// 前向声明
+class IEventBus;
+class IStateStore;
 
 /**
  * @brief 安全管理器配置
@@ -258,6 +264,18 @@ public:
      * @return 安全管理器实例
      */
     static SecurityManager* instance();
+    
+    /**
+     * @brief 设置事件总线（依赖注入）
+     * @param eventBus 事件总线
+     */
+    void setEventBus(IEventBus* eventBus);
+    
+    /**
+     * @brief 设置状态存储（依赖注入）
+     * @param stateStore 状态存储
+     */
+    void setStateStore(IStateStore* stateStore);
 
 signals:
     /**
@@ -357,6 +375,17 @@ private:
     
     // 线程安全
     mutable QMutex m_mutex;
+    
+    // 核心架构依赖
+    IEventBus* m_eventBus = nullptr;
+    IStateStore* m_stateStore = nullptr;
+    
+    // 辅助方法
+    void publishLoginEvent(const SessionInfo& session);
+    void publishLogoutEvent(const QString& username, const QString& userId);
+    void publishLoginFailedEvent(const QString& username, const QString& reason);
+    void publishAuditEvent(const QString& event, const QString& userId, const QString& details);
+    void updateStateStore();
     
     // 单例
     static SecurityManager* s_instance;

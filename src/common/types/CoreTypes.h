@@ -20,9 +20,12 @@ enum class DeviceType {
     Camera,
     Motor,
     Cylinder,
+    Sensor,
+    Controller,
+    Display,
+    Network,
     Joystick,
-    SerialPort,
-    Network
+    SerialPort
 };
 
 /**
@@ -97,11 +100,153 @@ struct DeviceInfo {
     QString name;
     DeviceType type = DeviceType::Unknown;
     DeviceStatus status = DeviceStatus::Disconnected;
-    QVariantMap properties;     // 设备特有属性
+    QString manufacturer;       // 制造商
+    QString model;             // 型号
+    QString version;           // 版本
+    QString serialNumber;      // 序列号
+    QVariantMap properties;    // 设备特有属性
     QDateTime lastUpdate;
     QString errorMessage;
     
     DeviceInfo() = default;
+};
+
+/**
+ * @brief 设备操作结果
+ */
+struct DeviceOperationResult {
+    bool success = false;           // 操作是否成功
+    QString errorMessage;           // 错误信息
+    QVariantMap data;              // 返回数据
+    int errorCode = 0;             // 错误代码
+    QDateTime timestamp;           // 操作时间戳
+    
+    DeviceOperationResult() = default;
+    DeviceOperationResult(bool s, const QString& msg = QString(), const QVariantMap& d = QVariantMap())
+        : success(s), errorMessage(msg), data(d), timestamp(QDateTime::currentDateTime()) {}
+};
+
+/**
+ * @brief 设备命令
+ */
+struct DeviceCommand {
+    QString commandId;             // 命令ID
+    QString deviceId;              // 目标设备ID
+    QString commandType;           // 命令类型
+    QVariantMap parameters;        // 命令参数
+    int priority = 0;              // 优先级
+    int timeout = 5000;            // 超时时间(ms)
+    QDateTime timestamp;           // 时间戳
+    
+    DeviceCommand() = default;
+};
+
+/**
+ * @brief 设备事件
+ */
+struct DeviceEvent {
+    QString eventId;               // 事件ID
+    QString deviceId;              // 设备ID
+    QString eventType;             // 事件类型
+    ErrorLevel level = ErrorLevel::Info; // 事件级别
+    QDateTime timestamp;           // 时间戳
+    QVariantMap data;             // 事件数据
+    
+    DeviceEvent() = default;
+};
+
+/**
+ * @brief 设备监控数据
+ */
+struct DeviceMonitorData {
+    QString deviceId;              // 设备ID
+    QDateTime timestamp;           // 时间戳
+    QVariantMap metrics;          // 性能指标
+    QVariantMap status;           // 状态信息
+    
+    DeviceMonitorData() = default;
+};
+
+/**
+ * @brief 设备统计信息
+ */
+struct DeviceStatistics {
+    int totalOperations = 0;       // 总操作数
+    int successfulOperations = 0;  // 成功操作数
+    int failedOperations = 0;      // 失败操作数
+    QDateTime connectedTime;       // 连接时间
+    QDateTime lastActivity;        // 最后活动时间
+    
+    DeviceStatistics() = default;
+};
+
+/**
+ * @brief 通信协议类型
+ */
+enum class CommunicationType {
+    Unknown = 0,
+    SerialPort,     // 串口通信
+    TCP,            // TCP网络通信
+    UDP,            // UDP网络通信
+    WebSocket,      // WebSocket通信
+    Bluetooth       // 蓝牙通信
+};
+
+/**
+ * @brief 消息类型
+ */
+enum class MessageType {
+    Unknown = 0,
+    Command,        // 命令消息
+    Response,       // 响应消息
+    Event,          // 事件消息
+    Data,           // 数据消息
+    Heartbeat,      // 心跳消息
+    Error           // 错误消息
+};
+
+/**
+ * @brief 消息优先级
+ */
+enum class MessagePriority {
+    Low = 0,
+    Normal = 1,
+    High = 2,
+    Critical = 3
+};
+
+/**
+ * @brief 通信消息
+ */
+struct CommunicationMessage {
+    QString messageId;              // 消息ID
+    MessageType type = MessageType::Unknown;  // 消息类型
+    MessagePriority priority = MessagePriority::Normal;  // 优先级
+    QString sourceId;               // 源ID
+    QString targetId;               // 目标ID
+    QByteArray payload;             // 消息载荷
+    QVariantMap headers;            // 消息头
+    QDateTime timestamp;            // 时间戳
+    int timeout = 5000;             // 超时时间(ms)
+    
+    CommunicationMessage() = default;
+    CommunicationMessage(const QString& id, MessageType t, const QByteArray& data)
+        : messageId(id), type(t), payload(data), timestamp(QDateTime::currentDateTime()) {}
+};
+
+/**
+ * @brief 连接配置
+ */
+struct ConnectionConfig {
+    QString connectionId;           // 连接ID
+    CommunicationType type = CommunicationType::Unknown;  // 通信类型
+    QString name;                   // 连接名称
+    QVariantMap parameters;         // 连接参数
+    bool autoReconnect = false;     // 自动重连
+    int reconnectInterval = 5000;   // 重连间隔(ms)
+    int maxReconnectAttempts = 3;   // 最大重连次数
+    
+    ConnectionConfig() = default;
 };
 
 /**
@@ -110,6 +255,8 @@ struct DeviceInfo {
 struct ConnectionInfo {
     QString id;
     ConnectionState state = ConnectionState::Disconnected;
+    CommunicationType type = CommunicationType::Unknown;
+    QString name;
     QString address;
     int port = 0;
     QDateTime connectedTime;
@@ -293,6 +440,142 @@ struct JoystickState {
     JoystickState() = default;
 };
 
+// ==================== 设备协议层类型（V1兼容） ====================
+
+/**
+ * @brief 电机控制类型（协议层）
+ */
+enum class MotorControlType : quint8 {
+    Speed = 0x01,      ///< 速度控制
+    Position = 0x02,   ///< 位置控制
+    Torque = 0x03,     ///< 力矩控制
+    Stop = 0x04        ///< 停止
+};
+
+/**
+ * @brief 电机数据单元（14字节，V1协议兼容）
+ */
+struct __attribute__((packed)) MotorInfo {
+    float   speed_rpm;       // 转速（单位：RPM）
+    float   position;        // 位置（单位：度）
+    quint8  temperature;     // 温度（单位：1℃）
+    qint8   voltage;         // 电压（单位：V）
+    qint16  torque;          // 力矩（单位：0.1N·m）
+    quint16 status_bits;     // 状态位
+    
+    MotorInfo() {
+        speed_rpm = 0;
+        position = 0;
+        temperature = 0;
+        voltage = 0;
+        torque = 0;
+        status_bits = 0;
+    }
+};
+
+/**
+ * @brief 电机控制命令（4字节，协议层）
+ */
+struct __attribute__((packed)) MotorControlCommand {
+    quint8  control_mode;    // 控制类型
+    qint16  control_value;   // 控制值
+    qint8   status_bits;     // 状态位
+};
+
+/**
+ * @brief 电机参数配置
+ */
+struct MotorParams {
+    QString id;              // 电机ID
+    quint8 device_id;        // 设备ID (1-6)
+    
+    // 基本限位参数（简化版）
+    qint16 max_speed;        // 最大速度 (RPM)，范围: -3000 ~ 3000
+    qint16 min_speed;        // 最小速度 (RPM)
+    qint16 max_position;     // 最大位置
+    qint16 min_position;     // 最小位置
+    quint8 max_torque;       // 最大力矩 (%)，范围: 0 ~ 100
+    
+    // 温度保护阈值
+    qint8 max_temperature;   // 最大允许温度 (°C)，默认60
+    
+    // 控制参数
+    quint8 control_mode;     // 控制模式: 0=速度控制, 1=位置控制, 2=力矩控制
+    qint16 control_value;    // 控制值
+    
+    // 默认构造函数
+    MotorParams() 
+        : device_id(0)
+        , max_speed(3000)
+        , min_speed(-3000)
+        , max_position(10000)
+        , min_position(0)
+        , max_torque(100)
+        , max_temperature(60)
+        , control_mode(0)
+        , control_value(0)
+    {}
+};
+
+/**
+ * @brief 油缸控制类型（协议层）
+ */
+enum class CylinderControlType : quint8 {
+    Extend = 0x01,     ///< 伸出
+    Retract = 0x02,    ///< 缩回
+    Stop = 0x03        ///< 停止
+};
+
+/**
+ * @brief 油缸数据单元（3字节，V1协议兼容）
+ */
+struct __attribute__((packed)) CylinderInfo {
+    quint8  status;      // 状态字节
+    quint16 position;    // 位置（单位：mm）
+    
+    CylinderInfo() {
+        status = 0;
+        position = 0;
+    }
+};
+
+/**
+ * @brief 油缸参数配置
+ */
+struct CylinderParams {
+    QString id;                    // 油缸ID
+    quint8 device_id;              // 设备ID
+    bool hasPositionSensor;        // 是否有位移传感器
+    float maxPosition;             // 最大位置 (mm)
+    float minPosition;             // 最小位置 (mm)
+    float safetyMargin;            // 安全边界 (mm)
+    
+    CylinderParams() {
+        id = "";
+        device_id = 0;
+        hasPositionSensor = false;
+        maxPosition = 100.0f;
+        minPosition = 0.0f;
+        safetyMargin = 5.0f;
+    }
+};
+
+/**
+ * @brief 相机命令ID（V1协议兼容）
+ */
+enum class CameraCmdId : quint8 {
+    TakePhoto = 0x01,         ///< 拍照
+    StartRecording = 0x02,    ///< 开始录像
+    StopRecording = 0x03,     ///< 停止录像
+    StartStream = 0x04,       ///< 开始视频流
+    StopStream = 0x05,        ///< 停止视频流
+    SetResolution = 0x06,     ///< 设置分辨率
+    SetExposure = 0x07,       ///< 设置曝光
+    SetWhiteBalance = 0x08,   ///< 设置白平衡
+    GetStatus = 0x09,         ///< 获取状态
+    Reset = 0x0A              ///< 重置相机
+};
+
 } // namespace RCS
 
 // Qt元类型声明必须在命名空间外
@@ -316,3 +599,10 @@ Q_DECLARE_METATYPE(RCS::MotorCommand)
 Q_DECLARE_METATYPE(RCS::CylinderState)
 Q_DECLARE_METATYPE(RCS::CylinderCommand)
 Q_DECLARE_METATYPE(RCS::JoystickState)
+Q_DECLARE_METATYPE(RCS::MotorControlType)
+Q_DECLARE_METATYPE(RCS::MotorInfo)
+Q_DECLARE_METATYPE(RCS::MotorParams)
+Q_DECLARE_METATYPE(RCS::CylinderControlType)
+Q_DECLARE_METATYPE(RCS::CylinderInfo)
+Q_DECLARE_METATYPE(RCS::CylinderParams)
+Q_DECLARE_METATYPE(RCS::CameraCmdId)

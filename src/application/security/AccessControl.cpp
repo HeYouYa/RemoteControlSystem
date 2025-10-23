@@ -230,29 +230,37 @@ bool AccessController::updateUser(const UserInfo& userInfo)
 
 bool AccessController::removeUser(const QString& userId)
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (!m_users.contains(userId)) {
-        qCWarning(accessControl) << "用户不存在:" << userId;
-        return false;
-    }
-    
-    // 销毁用户的所有会话
     QStringList sessionsToRemove;
-    for (auto it = m_sessions.begin(); it != m_sessions.end(); ++it) {
-        if (it.value().userId == userId) {
-            sessionsToRemove.append(it.key());
-        }
-    }
     
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        if (!m_users.contains(userId)) {
+            qCWarning(accessControl) << "用户不存在:" << userId;
+            return false;
+        }
+        
+        // 销毁用户的所有会话
+        for (auto it = m_sessions.begin(); it != m_sessions.end(); ++it) {
+            if (it.value().userId == userId) {
+                sessionsToRemove.append(it.key());
+            }
+        }
+        
+        for (const QString& sessionId : sessionsToRemove) {
+            m_sessions.remove(sessionId);
+        }
+        
+        m_users.remove(userId);
+        
+        qCDebug(accessControl) << "删除用户:" << userId;
+    }  // 释放锁
+    
+    // 在锁外发射信号
     for (const QString& sessionId : sessionsToRemove) {
-        m_sessions.remove(sessionId);
         emit sessionDestroyed(sessionId);
     }
     
-    m_users.remove(userId);
-    
-    qCDebug(accessControl) << "删除用户:" << userId;
     return true;
 }
 

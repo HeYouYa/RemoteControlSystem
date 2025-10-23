@@ -1,0 +1,243 @@
+{
+  "protocol_version": "V1",
+  "test_cases": [
+    {
+      "id": "basic_001",
+      "name": "基础帧 - 空载荷",
+      "description": "最小有效帧，载荷为空",
+      "frame_hex": "55AA00007BCF",
+      "expected": {
+        "header": "55AA",
+        "length": 0,
+        "payload": "",
+        "crc16": "7BCF",
+        "valid": true
+      }
+    },
+    {
+      "id": "basic_002",
+      "name": "基础帧 - 单字节载荷",
+      "description": "载荷包含单个字节",
+      "frame_hex": "55AA0100FF7ECD",
+      "expected": {
+        "header": "55AA",
+        "length": 1,
+        "payload": "FF",
+        "crc16": "7ECD",
+        "valid": true
+      }
+    },
+    {
+      "id": "basic_003",
+      "name": "基础帧 - 三字节载荷",
+      "description": "载荷包含三个字节",
+      "frame_hex": "55AA030001020352AE",
+      "expected": {
+        "header": "55AA",
+        "length": 3,
+        "payload": "010203",
+        "crc16": "52AE",
+        "valid": true
+      }
+    },
+    {
+      "id": "motor_001",
+      "name": "电机命令 - 启动",
+      "description": "电机1启动命令，速度100",
+      "frame_hex": "55AA0500010501644C35",
+      "expected": {
+        "header": "55AA",
+        "length": 5,
+        "payload": "0101050164",
+        "crc16": "4C35",
+        "valid": true,
+        "data_units": [
+          {
+            "data_type": 1,
+            "device_id": 1,
+            "data_size": 5,
+            "data": "0164"
+          }
+        ]
+      },
+      "notes": "data_type=1 (电机), device_id=1, 数据=0164 (命令01=启动, 速度64=100)"
+    },
+    {
+      "id": "motor_002",
+      "name": "电机命令 - 停止",
+      "description": "电机1停止命令",
+      "frame_hex": "55AA0400010400XXXX",
+      "expected": {
+        "header": "55AA",
+        "length": 4,
+        "payload": "01010400",
+        "crc16": "待计算",
+        "valid": true,
+        "data_units": [
+          {
+            "data_type": 1,
+            "device_id": 1,
+            "data_size": 4,
+            "data": "00"
+          }
+        ]
+      },
+      "notes": "需要实际设备验证"
+    },
+    {
+      "id": "camera_001",
+      "name": "相机命令 - 云台控制",
+      "description": "相机1云台上仰",
+      "frame_hex": "待记录",
+      "expected": {
+        "header": "55AA",
+        "length": "待测量",
+        "payload": "待记录",
+        "crc16": "待记录",
+        "valid": true,
+        "data_units": [
+          {
+            "data_type": 2,
+            "device_id": 1,
+            "data_size": "待测量",
+            "data": "待记录"
+          }
+        ]
+      },
+      "notes": "需要实际设备验证，data_type=2 (相机)"
+    },
+    {
+      "id": "cylinder_001",
+      "name": "油缸命令 - 伸出",
+      "description": "油缸1伸出命令",
+      "frame_hex": "待记录",
+      "expected": {
+        "header": "55AA",
+        "length": "待测量",
+        "payload": "待记录",
+        "crc16": "待记录",
+        "valid": true,
+        "data_units": [
+          {
+            "data_type": 3,
+            "device_id": 1,
+            "data_size": "待测量",
+            "data": "待记录"
+          }
+        ]
+      },
+      "notes": "需要实际设备验证，data_type=3 (油缸)"
+    },
+    {
+      "id": "multi_001",
+      "name": "多设备命令 - 电机+油缸",
+      "description": "同时控制电机和油缸",
+      "frame_hex": "待记录",
+      "expected": {
+        "header": "55AA",
+        "length": "待测量",
+        "payload": "待记录",
+        "crc16": "待记录",
+        "valid": true,
+        "data_units": [
+          {
+            "data_type": 1,
+            "device_id": 1,
+            "note": "电机命令"
+          },
+          {
+            "data_type": 3,
+            "device_id": 1,
+            "note": "油缸命令"
+          }
+        ]
+      },
+      "notes": "需要实际设备验证，测试一帧多设备场景"
+    },
+    {
+      "id": "error_001",
+      "name": "错误帧 - CRC错误",
+      "description": "CRC校验错误的帧",
+      "frame_hex": "55AA030001020300 00",
+      "expected": {
+        "header": "55AA",
+        "length": 3,
+        "payload": "010203",
+        "crc16": "0000",
+        "valid": false,
+        "error": "CRC校验失败"
+      }
+    },
+    {
+      "id": "error_002",
+      "name": "错误帧 - 帧头错误",
+      "description": "帧头字节序颠倒",
+      "frame_hex": "AA55030001020352AE",
+      "expected": {
+        "valid": false,
+        "error": "帧头错误"
+      }
+    },
+    {
+      "id": "error_003",
+      "name": "错误帧 - 长度字段错误",
+      "description": "长度字段与实际载荷不匹配",
+      "frame_hex": "55AA0A0001020352AE",
+      "expected": {
+        "valid": false,
+        "error": "长度不匹配或数据不完整"
+      }
+    }
+  ],
+  "device_feedback_cases": [
+    {
+      "id": "feedback_motor_001",
+      "name": "电机反馈 - 状态信息",
+      "description": "电机1发送状态反馈",
+      "frame_hex": "待记录",
+      "source": "设备→上位机",
+      "notes": "需要实际设备记录"
+    },
+    {
+      "id": "feedback_camera_001",
+      "name": "相机反馈 - 状态信息",
+      "description": "相机1发送状态反馈",
+      "frame_hex": "待记录",
+      "source": "设备→上位机",
+      "notes": "需要实际设备记录"
+    }
+  ],
+  "test_procedures": [
+    {
+      "id": "proc_001",
+      "name": "基础连通性测试",
+      "steps": [
+        "1. 使用 protocol_debug_tool 打开串口",
+        "2. 发送 basic_001 测试帧",
+        "3. 观察是否有响应",
+        "4. 记录设备返回的数据帧",
+        "5. 使用 analyze 命令分析返回帧"
+      ]
+    },
+    {
+      "id": "proc_002",
+      "name": "电机控制测试",
+      "steps": [
+        "1. 发送 motor_001 启动命令",
+        "2. 观察电机是否启动",
+        "3. 记录设备反馈数据",
+        "4. 发送 motor_002 停止命令",
+        "5. 观察电机是否停止",
+        "6. 记录所有通信数据帧"
+      ]
+    }
+  ],
+  "notes": [
+    "所有十六进制字符串不含空格",
+    "CRC16 使用 Modbus 多项式 0xA001",
+    "所有多字节字段使用小端序（LE）",
+    "帧头固定为 55AA",
+    "待记录的测试用例需要与实际设备联调后补充"
+  ]
+}
+

@@ -1,0 +1,170 @@
+{
+    "cameras": {
+        "cam01": {
+            "id": "cam01",
+            "ip": "192.168.144.26",
+            "max_retry": 5,
+            "panSpeed": 50,
+            "port": 37260,
+            "recording_path": "/home/vip/视频/cam01",
+            "retry_interval_ms": 300,
+            "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
+            "tiltSpeed": 50
+        },
+        "cam02": {
+            "id": "cam02",
+            "ip": "192.168.144.25",
+            "max_retry": 5,
+            "panSpeed": 50,
+            "port": 37260,
+            "recording_path": "/home/vip/视频/cam02",
+            "retry_interval_ms": 300,
+            "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
+            "tiltSpeed": 50
+        }
+    },
+    "cylinders": {
+        "cylinder1": {
+            "device_id": 1,
+            "hasPositionSensor": true,
+            "id": "cylinder1",
+            "maxPosition": 100,
+            "minPosition": 0,
+            "safetyMargin": 5
+        },
+        "cylinder2": {
+            "device_id": 2,
+            "hasPositionSensor": true,
+            "id": "cylinder2",
+            "maxPosition": 100,
+            "minPosition": 0,
+            "safetyMargin": 5
+        },
+        "cylinder3": {
+            "device_id": 3,
+            "hasPositionSensor": true,
+            "id": "cylinder3",
+            "maxPosition": 100,
+            "minPosition": 0,
+            "safetyMargin": 5
+        },
+        "cylinder4": {
+            "device_id": 4,
+            "hasPositionSensor": true,
+            "id": "cylinder4",
+            "maxPosition": 100,
+            "minPosition": 0,
+            "safetyMargin": 5
+        },
+        "cylinder5": {
+            "device_id": 5,
+            "hasPositionSensor": true,
+            "id": "cylinder5",
+            "maxPosition": 100,
+            "minPosition": 0,
+            "safetyMargin": 5
+        },
+        "cylinder6": {
+            "device_id": 6,
+            "hasPositionSensor": true,
+            "id": "cylinder6",
+            "maxPosition": 100,
+            "minPosition": 0,
+            "safetyMargin": 5
+        }
+    },
+    "motors": {
+        "motor1": {
+            "control_value": 1,
+            "default_position": 0,
+            "default_speed": 500,
+            "default_torque": 50,
+            "device_id": 1,
+            "id": "motor1",
+            "max_position": 1000,
+            "max_speed": 20,
+            "max_temperature": 60,
+            "max_torque": 100,
+            "min_position": -1000,
+            "min_speed": -20
+        },
+        "motor2": {
+            "control_value": 1,
+            "default_position": 0,
+            "default_speed": 500,
+            "default_torque": 50,
+            "device_id": 2,
+            "id": "motor2",
+            "max_position": 1000,
+            "max_speed": 20,
+            "max_temperature": 60,
+            "max_torque": 100,
+            "min_position": -1000,
+            "min_speed": -20
+        },
+        "motor3": {
+            "control_value": 1,
+            "default_position": 0,
+            "default_speed": 500,
+            "default_torque": 50,
+            "device_id": 3,
+            "id": "motor3",
+            "max_position": 1000,
+            "max_speed": 20,
+            "max_temperature": 60,
+            "max_torque": 100,
+            "min_position": -1000,
+            "min_speed": -20
+        },
+        "motor4": {
+            "control_value": 1,
+            "default_position": 0,
+            "default_speed": 500,
+            "default_torque": 50,
+            "device_id": 4,
+            "id": "motor4",
+            "max_position": 1000,
+            "max_speed": 20,
+            "max_temperature": 60,
+            "max_torque": 100,
+            "min_position": -1000,
+            "min_speed": -20
+        },
+        "motor5": {
+            "control_value": 1,
+            "default_position": 0,
+            "default_speed": 500,
+            "default_torque": 50,
+            "device_id": 5,
+            "id": "motor5",
+            "max_position": 1000,
+            "max_speed": 20,
+            "max_temperature": 60,
+            "max_torque": 100,
+            "min_position": -1000,
+            "min_speed": -20
+        },
+        "motor6": {
+            "control_value": 1,
+            "default_position": 0,
+            "default_speed": 500,
+            "default_torque": 50,
+            "device_id": 6,
+            "id": "motor6",
+            "max_position": 1000,
+            "max_speed": 20,
+            "max_temperature": 60,
+            "max_torque": 100,
+            "min_position": -1000,
+            "min_speed": -20
+        }
+    },
+    "serialport": {
+        "baudrate": 115200,
+        "checkbit": "无",
+        "databit": 8,
+        "portname": "/dev/ttyUSB0",
+        "stopbit": 1
+    },
+    "version": "2.0"
+}

@@ -4,8 +4,9 @@ import QtQuick.Layouts 1.12
 
 Rectangle {
     id: root
-    anchors.fill: parent
     color: "#1abc9c"
+    
+    signal backRequested()
 
     Label {
         anchors.centerIn: parent

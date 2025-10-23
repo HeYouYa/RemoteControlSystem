@@ -7,6 +7,11 @@
 
 // 应用程序启动器
 #include "application/ApplicationBootstrap.h"
+// 串口测试ViewModel
+#include "viewmodels/SerialTestViewModel.h"
+// 核心类型
+#include "common/types/CoreTypes.h"
+#include "common/interfaces/ICommunicationService.h"
 
 Q_LOGGING_CATEGORY(mainLog, "RCS.Main")
 
@@ -59,6 +64,24 @@ void printSystemInfo(const QApplication& app)
 }
 
 /**
+ * @brief 注册Qt元类型
+ */
+void registerMetaTypes()
+{
+    // 注册自定义类型，使其可以在信号槽和QVariant中使用
+    qRegisterMetaType<RCS::CommunicationMessage>("CommunicationMessage");
+    qRegisterMetaType<RCS::CommunicationMessage>("RCS::CommunicationMessage");
+    qRegisterMetaType<RCS::ConnectionConfig>("ConnectionConfig");
+    qRegisterMetaType<RCS::ConnectionConfig>("RCS::ConnectionConfig");
+    qRegisterMetaType<RCS::CommunicationType>("CommunicationType");
+    qRegisterMetaType<RCS::CommunicationType>("RCS::CommunicationType");
+    qRegisterMetaType<RCS::ConnectionState>("ConnectionState");
+    qRegisterMetaType<RCS::ConnectionState>("RCS::ConnectionState");
+    
+    qCInfo(mainLog) << "Qt元类型注册完成";
+}
+
+/**
  * @brief 主函数
  */
 int main(int argc, char *argv[])
@@ -71,6 +94,9 @@ int main(int argc, char *argv[])
     
     // 配置日志系统
     configureLogging();
+    
+    // 注册Qt元类型
+    registerMetaTypes();
     
     // 打印系统信息
     printSystemInfo(app);

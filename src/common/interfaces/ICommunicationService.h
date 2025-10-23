@@ -6,53 +6,9 @@
 #include <QVariantMap>
 #include <memory>
 #include "IService.h"
-#include "../types/CoreTypes.h"
+#include "../types/CoreTypes.h" // Now includes CoreTypes for common structs
 
 namespace RCS {
-
-/**
- * @brief 通信协议类型
- */
-enum class ProtocolType {
-    TCP = 0,
-    UDP,
-    SerialPort,
-    WebSocket,
-    HTTP,
-    Custom
-};
-
-/**
- * @brief 通信消息
- */
-struct CommunicationMessage {
-    QString messageId;           // 消息ID
-    QString sourceId;            // 发送方ID
-    QString targetId;            // 接收方ID
-    QString messageType;         // 消息类型
-    QByteArray payload;          // 消息载荷
-    QVariantMap headers;         // 消息头
-    QDateTime timestamp;         // 时间戳
-    int priority = 0;            // 优先级
-    
-    CommunicationMessage() = default;
-};
-
-/**
- * @brief 连接配置
- */
-struct ConnectionConfig {
-    QString connectionId;        // 连接ID
-    ProtocolType protocol;       // 协议类型
-    QString host;                // 主机地址
-    int port = 0;                // 端口号
-    QVariantMap parameters;      // 协议特定参数
-    int timeout = 5000;          // 超时时间(ms)
-    int retryCount = 3;          // 重试次数
-    bool autoReconnect = true;   // 自动重连
-    
-    ConnectionConfig() : protocol(ProtocolType::TCP) {}
-};
 
 /**
  * @brief 通信服务接口
@@ -154,6 +110,6 @@ signals:
 
 } // namespace RCS
 
-Q_DECLARE_METATYPE(RCS::ProtocolType)
+Q_DECLARE_METATYPE(RCS::CommunicationType) // Changed from ProtocolType
 Q_DECLARE_METATYPE(RCS::CommunicationMessage)
 Q_DECLARE_METATYPE(RCS::ConnectionConfig)

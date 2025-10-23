@@ -2,6 +2,8 @@ import QtQuick 2.12
 import QtQuick.Controls 2.12
 import QtQuick.Layouts 1.12
 import QtQuick.Window 2.12
+import "qrc:/qml/views"
+import "qrc:/qml/views/developer"
 
 ApplicationWindow {
     id: mainWindow
@@ -45,50 +47,61 @@ ApplicationWindow {
                 duration: 300
             }
         }
+        
+        popEnter: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 300
+            }
+        }
+        
+        popExit: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 300
+            }
+        }
     }
     
     // 登录视图
     Component {
         id: loginView
-        Loader {
-            source: "qrc:/qml/views/LoginView.qml"
-            onLoaded: {
-                if (item && item.loginSuccess) {
-                    item.loginSuccess.connect(function(username) {
-                        mainWindow.isLoggedIn = true
-                        mainWindow.currentUser = username
-                        stackView.push(operationView)
-                    })
-                }
+        LoginView {
+            onLoginSuccess: {
+                mainWindow.isLoggedIn = true
+                mainWindow.currentUser = username
+                stackView.push(developerView)
             }
         }
     }
     
-    // 操作视图
+    // 开发人员界面
     Component {
-        id: operationView
-        Loader {
-            source: "qrc:/qml/views/OperationView.qml"
-            onLoaded: {
-                if (item) {
-                    if (item.logoutRequested) {
-                        item.logoutRequested.connect(function() {
-                            mainWindow.isLoggedIn = false
-                            mainWindow.currentUser = ""
-                            stackView.pop()
-                        })
-                    }
-                    if (item.settingsRequested) {
-                        item.settingsRequested.connect(function() {
-                            stackView.push(settingsView)
-                        })
-                    }
-                    if (item.threeDViewRequested) {
-                        item.threeDViewRequested.connect(function() {
-                            stackView.push(threeDView)
-                        })
-                    }
-                }
+        id: developerView
+        DeveloperView {
+            onLogoutRequested: {
+                mainWindow.isLoggedIn = false
+                mainWindow.currentUser = ""
+                stackView.pop()
+            }
+            onSettingsRequested: {
+                stackView.push(settingsView)
+            }
+            onThreeDViewRequested: {
+                stackView.push(threeDView)
+            }
+            onSerialTestRequested: {
+                stackView.push(serialTestView)
+            }
+            onMotorTestRequested: {
+                stackView.push(motorTestView)
+            }
+            onDeviceConfigTestRequested: {
+                stackView.push(deviceConfigTestView)
             }
         }
     }
@@ -96,14 +109,9 @@ ApplicationWindow {
     // 设置视图
     Component {
         id: settingsView
-        Loader {
-            source: "qrc:/qml/views/SettingsView.qml"
-            onLoaded: {
-                if (item && item.backRequested) {
-                    item.backRequested.connect(function() {
-                        stackView.pop()
-                    })
-                }
+        SettingsView {
+            onBackRequested: {
+                stackView.pop()
             }
         }
     }
@@ -111,14 +119,39 @@ ApplicationWindow {
     // 3D视图
     Component {
         id: threeDView
-        Loader {
-            source: "qrc:/qml/views/ThreeDView.qml"
-            onLoaded: {
-                if (item && item.backRequested) {
-                    item.backRequested.connect(function() {
-                        stackView.pop()
-                    })
-                }
+        ThreeDView {
+            onBackRequested: {
+                stackView.pop()
+            }
+        }
+    }
+    
+    // 串口测试视图
+    Component {
+        id: serialTestView
+        SerialTestView {
+            onBackRequested: {
+                stackView.pop()
+            }
+        }
+    }
+    
+    // 电机测试视图
+    Component {
+        id: motorTestView
+        MotorTestView {
+            onBackRequested: {
+                stackView.pop()
+            }
+        }
+    }
+    
+    // 设备配置测试视图
+    Component {
+        id: deviceConfigTestView
+        DeviceConfigTestView {
+            onBackRequested: {
+                stackView.pop()
             }
         }
     }

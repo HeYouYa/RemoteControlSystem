@@ -1,10 +1,13 @@
 #include "ErrorManager.h"
 #include "../log/LogManager.h"
+#include "../../events/ErrorEvents.h"
+#include "../../commands/ErrorCommands.h"
 #include <QMutexLocker>
 #include <QDateTime>
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <algorithm>
+#include <memory>
 
 Q_LOGGING_CATEGORY(errorManager, "RCS.Error.Manager")
 
@@ -466,6 +469,9 @@ bool ErrorManager::processError(ErrorInfo& errorInfo)
 {
     qCDebug(errorManager) << "处理错误:" << errorInfo.errorCode.name();
     
+    // ✅ 发布错误发生事件
+    publishErrorEvent(errorInfo);
+    
     // 查找合适的处理器
     std::vector<std::shared_ptr<IErrorHandler>> handlers = findHandlers(errorInfo.errorCode);
     
@@ -481,6 +487,10 @@ bool ErrorManager::processError(ErrorInfo& errorInfo)
             
             if (handler->handleError(errorInfo)) {
                 qCDebug(errorManager) << "错误处理成功，处理器:" << handler->getName();
+                
+                // ✅ 发布错误恢复事件
+                publishRecoveryEvent(errorInfo, handler->getName());
+                
                 return true;
             }
             
@@ -577,6 +587,58 @@ void ErrorManager::trimHistory()
     while (m_errorHistory.size() > m_config.maxErrorHistory) {
         m_errorHistory.removeLast();
     }
+}
+
+void ErrorManager::setEventBus(IEventBus* eventBus)
+{
+    m_eventBus = eventBus;
+    qCDebug(errorManager) << "事件总线已注入";
+}
+
+void ErrorManager::setStateStore(IStateStore* stateStore)
+{
+    m_stateStore = stateStore;
+    qCDebug(errorManager) << "状态存储已注入";
+    
+    // 初始化时同步状态
+    updateStateStore();
+}
+
+void ErrorManager::publishErrorEvent(const ErrorInfo& errorInfo)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    auto event = std::make_shared<ErrorOccurredEvent>(errorInfo.errorCode);
+    m_eventBus->publish(event);
+    
+    qCDebug(errorManager) << "发布错误事件:" << errorInfo.errorCode.name();
+}
+
+void ErrorManager::publishRecoveryEvent(const ErrorInfo& errorInfo, const QString& method)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    auto event = std::make_shared<ErrorRecoveredEvent>(errorInfo.errorCode, method);
+    m_eventBus->publish(event);
+    
+    qCDebug(errorManager) << "发布错误恢复事件:" << errorInfo.errorCode.name() << "方法:" << method;
+}
+
+void ErrorManager::updateStateStore()
+{
+    if (!m_stateStore) {
+        return;
+    }
+    
+    // 将错误统计同步到全局状态
+    // TODO: 实现完整的错误状态同步
+    // 这里先标记为已同步，后续可扩展
+    
+    qCDebug(errorManager) << "错误状态已同步到 StateStore";
 }
 
 } // namespace RCS

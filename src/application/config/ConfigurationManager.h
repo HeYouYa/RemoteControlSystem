@@ -9,10 +9,16 @@
 #include <QLoggingCategory>
 #include <memory>
 #include "ApplicationConfig.h"
+#include "../../core/event/EventBus.h"
+#include "../../core/state/StateStore.h"
 
 Q_DECLARE_LOGGING_CATEGORY(configManager)
 
 namespace RCS {
+
+// 前向声明
+class IEventBus;
+class IStateStore;
 
 /**
  * @brief 配置文件格式
@@ -101,6 +107,21 @@ public:
     void setFileWatchingEnabled(bool enabled);
     
     /**
+     * @brief 加载设备配置文件
+     * @param deviceConfigPath 设备配置文件路径
+     * @return JSON格式的设备配置
+     */
+    QJsonObject loadDeviceConfig(const QString& deviceConfigPath);
+    
+    /**
+     * @brief 保存设备配置文件
+     * @param deviceConfig 设备配置JSON对象
+     * @param deviceConfigPath 设备配置文件路径
+     * @return 保存是否成功
+     */
+    bool saveDeviceConfig(const QJsonObject& deviceConfig, const QString& deviceConfigPath);
+    
+    /**
      * @brief 设置自动保存间隔
      * @param intervalMs 间隔时间(毫秒)，0表示禁用自动保存
      */
@@ -145,6 +166,18 @@ public:
      * @return 恢复是否成功
      */
     bool restoreFromBackup(const QString& backupPath);
+    
+    /**
+     * @brief 设置事件总线（依赖注入）
+     * @param eventBus 事件总线
+     */
+    void setEventBus(IEventBus* eventBus);
+    
+    /**
+     * @brief 设置状态存储（依赖注入）
+     * @param stateStore 状态存储
+     */
+    void setStateStore(IStateStore* stateStore);
 
 signals:
     /**
@@ -215,6 +248,14 @@ private:
     bool m_isInitialized = false;
     bool m_isModified = false;
     mutable QMutex m_mutex;
+    
+    // 核心架构依赖
+    IEventBus* m_eventBus = nullptr;
+    IStateStore* m_stateStore = nullptr;
+    
+    // 辅助方法
+    void publishConfigChangedEvent(const QString& key, const QVariant& oldValue, const QVariant& newValue);
+    void updateStateStore();
     
     // 常量
     static const QString DEFAULT_CONFIG_FILENAME;

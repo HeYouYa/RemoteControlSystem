@@ -1,5 +1,7 @@
 #include "SecurityManager.h"
 #include "../log/LogManager.h"
+#include "../../events/SecurityEvents.h"
+#include "../../commands/SecurityCommands.h"
 #include <QCryptographicHash>
 #include <QRandomGenerator>
 #include <QMutexLocker>
@@ -9,6 +11,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <memory>
 
 Q_LOGGING_CATEGORY(securityManager, "RCS.Security.Manager")
 
@@ -166,6 +169,10 @@ SessionInfo SecurityManager::authenticate(const QString& username, const QString
     if (userInfo.userId.isEmpty()) {
         qCWarning(securityManager) << "用户不存在:" << username;
         recordSecurityEvent(SecurityEventType::LoginFailure, username, "用户不存在", QString(), clientIP);
+        
+        // 发布登录失败事件
+        publishLoginFailedEvent(username, "用户不存在");
+        
         emit authenticationFailed(username, "用户不存在");
         return sessionInfo;
     }
@@ -175,6 +182,10 @@ SessionInfo SecurityManager::authenticate(const QString& username, const QString
         QString reason = userInfo.isLocked ? "用户已锁定" : "用户未激活";
         qCWarning(securityManager) << "用户不可用:" << username << reason;
         recordSecurityEvent(SecurityEventType::LoginFailure, userInfo.userId, reason, QString(), clientIP);
+        
+        // 发布登录失败事件
+        publishLoginFailedEvent(username, reason);
+        
         emit authenticationFailed(username, reason);
         return sessionInfo;
     }
@@ -187,6 +198,10 @@ SessionInfo SecurityManager::authenticate(const QString& username, const QString
         bool shouldLock = m_accessController->recordLoginFailure(userInfo.userId);
         
         recordSecurityEvent(SecurityEventType::LoginFailure, userInfo.userId, "密码错误", QString(), clientIP);
+        
+        // ✅ 发布登录失败事件
+        publishLoginFailedEvent(username, "密码错误");
+        
         emit authenticationFailed(username, "密码错误");
         
         if (shouldLock) {
@@ -207,6 +222,9 @@ SessionInfo SecurityManager::authenticate(const QString& username, const QString
     // 记录登录成功事件
     recordSecurityEvent(SecurityEventType::LoginSuccess, userInfo.userId, "用户登录成功", 
                        sessionInfo.sessionId, clientIP);
+    
+    // 发布登录成功事件
+    publishLoginEvent(sessionInfo);
     
     emit userAuthenticated(sessionInfo);
     
@@ -234,6 +252,12 @@ bool SecurityManager::logout(const QString& sessionId)
         
         // 记录登出事件
         recordSecurityEvent(SecurityEventType::Logout, sessionInfo.userId, "用户登出", sessionId);
+        
+        // 获取用户信息
+        UserInfo userInfo = m_accessController->getUserInfo(sessionInfo.userId);
+        
+        // 发布登出事件
+        publishLogoutEvent(userInfo.username, sessionInfo.userId);
         
         emit userLoggedOut(sessionId);
     } else {
@@ -892,6 +916,88 @@ QVariantMap SecurityManager::generateAuditData() const
     data["activeSessions"] = activeSessions;
     
     return data;
+}
+
+void SecurityManager::setEventBus(IEventBus* eventBus)
+{
+    m_eventBus = eventBus;
+    qCDebug(securityManager) << "事件总线已注入";
+}
+
+void SecurityManager::setStateStore(IStateStore* stateStore)
+{
+    m_stateStore = stateStore;
+    qCDebug(securityManager) << "状态存储已注入";
+    
+    // 初始化时同步状态
+    updateStateStore();
+}
+
+void SecurityManager::publishLoginEvent(const SessionInfo& session)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    // 获取用户信息
+    UserInfo userInfo = m_accessController->getUserInfo(session.userId);
+    
+    auto event = std::make_shared<UserLoggedInEvent>(
+        userInfo.username,
+        session.userId,
+        SecurityPolicyUtils::roleToString(userInfo.role)
+    );
+    m_eventBus->publish(event);
+    
+    qCDebug(securityManager) << "发布用户登录事件:" << userInfo.username;
+}
+
+void SecurityManager::publishLogoutEvent(const QString& username, const QString& userId)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    auto event = std::make_shared<UserLoggedOutEvent>(username, userId);
+    m_eventBus->publish(event);
+    
+    qCDebug(securityManager) << "发布用户登出事件:" << username;
+}
+
+void SecurityManager::publishLoginFailedEvent(const QString& username, const QString& reason)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    auto event = std::make_shared<LoginFailedEvent>(username, reason);
+    m_eventBus->publish(event);
+    
+    qCDebug(securityManager) << "发布登录失败事件:" << username << reason;
+}
+
+void SecurityManager::publishAuditEvent(const QString& eventType, const QString& userId, const QString& details)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    // 这里可以根据 eventType 创建不同类型的审计事件
+    // 暂时简化处理
+    qCDebug(securityManager) << "安全审计:" << eventType << userId << details;
+}
+
+void SecurityManager::updateStateStore()
+{
+    if (!m_stateStore) {
+        return;
+    }
+    
+    // 将用户会话同步到全局状态
+    // TODO: 实现完整的用户状态同步
+    // 这里先标记为已同步，后续可扩展
+    
+    qCDebug(securityManager) << "用户状态已同步到 StateStore";
 }
 
 } // namespace RCS

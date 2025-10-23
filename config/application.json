@@ -1,51 +1,55 @@
 {
     "application": {
-        "environment": "Development",
-        "theme": "Light",
-        "language": "Chinese",
-        "logLevel": "Info",
-        "window": {
-            "width": 1280,
-            "height": 720,
-            "x": 100,
-            "y": 100,
-            "fullscreen": false,
-            "maximized": false,
-            "minimized": false,
-            "alwaysOnTop": false,
-            "resizable": true
-        },
-        "performance": {
-            "maxThreads": 4,
-            "cacheSize": 100,
-            "enableGPU": true,
-            "enableMulticore": true,
-            "memoryLimit": 512
-        },
-        "modules": {
-            "enableCamera": true,
-            "enableMotor": true,
-            "enableInput": true,
-            "enableDisplay": true,
-            "enableNetwork": true,
-            "enableLogging": true,
-            "enableSecurity": true,
-            "enableDatabase": false
-        },
-        "security": {
-            "enableEncryption": true,
-            "sessionTimeout": 3600,
-            "maxLoginAttempts": 3,
-            "passwordMinLength": 6,
-            "enableAudit": true
-        },
-        "debug": {
-            "enableDebugMode": true,
-            "enableVerboseLogging": false,
-            "enablePerformanceMonitoring": true,
-            "enableMemoryTracking": false,
-            "logToFile": true,
-            "logToConsole": true
+        "name": "RemoteControlSystem_V2",
+        "version": "2.0.0",
+        "language": "zh_CN",
+        "theme": "default"
+    },
+    "logging": {
+        "level": "debug",
+        "console_output": true,
+        "file_output": true,
+        "file_path": "logs/application.log",
+        "max_file_size": 10485760,
+        "max_files": 5
+    },
+    "security": {
+        "session_timeout": 3600,
+        "max_login_attempts": 3,
+        "password_policy": {
+            "min_length": 6,
+            "require_uppercase": false,
+            "require_lowercase": false,
+            "require_numbers": false,
+            "require_symbols": false
         }
+    },
+    "communication": {
+        "serial": {
+            "default_baud_rate": 115200,
+            "default_data_bits": 8,
+            "default_parity": "none",
+            "default_stop_bits": 1,
+            "default_flow_control": "none",
+            "timeout": 3000
+        },
+        "network": {
+            "tcp_port": 8080,
+            "udp_port": 8081,
+            "websocket_port": 8082,
+            "max_connections": 100
+        }
+    },
+    "devices": {
+        "auto_discovery": true,
+        "connection_timeout": 5000,
+        "command_timeout": 3000,
+        "max_retry_attempts": 3
+    },
+    "ui": {
+        "window_width": 1280,
+        "window_height": 800,
+        "auto_save_layout": true,
+        "show_splash_screen": true
     }
 }

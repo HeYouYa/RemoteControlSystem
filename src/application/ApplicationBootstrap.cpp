@@ -5,9 +5,18 @@
 #include "log/LogManager.h"
 #include "error/ErrorManager.h"
 #include "security/SecurityManager.h"
+#include "../services/communication/CommunicationService.h"
+#include "../services/device/MotorService.h"
+#include "../handlers/SerialCommandHandler.h"
+#include "../handlers/DeviceCommandHandler.h"
+#include "../viewmodels/SerialTestViewModel.h"
+#include "../viewmodels/MotorTestViewModel.h"
+#include "../viewmodels/DeviceConfigTestViewModel.h"
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QQmlContext>
+#include <QJsonObject>
+#include <QJsonDocument>
 
 Q_LOGGING_CATEGORY(bootstrap, "RCS.Bootstrap")
 
@@ -237,6 +246,13 @@ bool ApplicationBootstrap::configureApplicationManagers()
     try {
         // 1. 初始化配置管理器
         if (m_configManager) {
+            // 注入核心架构依赖
+            if (m_coreArchitecture) {
+                m_configManager->setEventBus(m_coreArchitecture->getEventBus().get());
+                m_configManager->setStateStore(m_coreArchitecture->getStateStore().get());
+                qCDebug(bootstrap) << "配置管理器核心架构依赖注入完成";
+            }
+            
             if (!m_configManager->initialize("config/application.json")) {
                 qCCritical(bootstrap) << "配置管理器初始化失败";
                 return false;
@@ -252,6 +268,13 @@ bool ApplicationBootstrap::configureApplicationManagers()
         
         // 3. 初始化错误管理器
         if (m_errorManager) {
+            // 注入核心架构依赖
+            if (m_coreArchitecture) {
+                m_errorManager->setEventBus(m_coreArchitecture->getEventBus().get());
+                m_errorManager->setStateStore(m_coreArchitecture->getStateStore().get());
+                qCDebug(bootstrap) << "错误管理器核心架构依赖注入完成";
+            }
+            
             ErrorManagerConfig errorConfig;
             errorConfig.enableAutoRecovery = true;
             errorConfig.enableErrorLogging = true;
@@ -266,6 +289,13 @@ bool ApplicationBootstrap::configureApplicationManagers()
         
         // 4. 初始化安全管理器
         if (m_securityManager) {
+            // 注入核心架构依赖
+            if (m_coreArchitecture) {
+                m_securityManager->setEventBus(m_coreArchitecture->getEventBus().get());
+                m_securityManager->setStateStore(m_coreArchitecture->getStateStore().get());
+                qCDebug(bootstrap) << "安全管理器核心架构依赖注入完成";
+            }
+            
             SecurityManagerConfig securityConfig;
             securityConfig.enableEventLogging = true;
             securityConfig.enableAuditTrail = true;
@@ -308,8 +338,107 @@ bool ApplicationBootstrap::configureBaseServices()
 {
     qCDebug(bootstrap) << "配置基础服务";
     
-    // TODO: 在Phase 3中实现基础服务配置
-    // 这里暂时只是占位符
+    try {
+        // ========== 配置领域服务 ==========
+        qCDebug(bootstrap) << "创建并注册领域服务...";
+        
+        // 1. 创建 CommunicationService
+        qCDebug(bootstrap) << "创建 CommunicationService";
+        auto commService = std::make_shared<CommunicationService>(this);
+        
+        // 2. 注入核心架构依赖
+        auto eventBus = m_coreArchitecture->getEventBus();
+        auto stateStore = m_coreArchitecture->getStateStore();
+        
+        if (eventBus && stateStore) {
+            commService->setEventBus(eventBus.get());
+            commService->setStateStore(stateStore.get());
+            qCDebug(bootstrap) << "核心架构依赖注入完成";
+        } else {
+            qCWarning(bootstrap) << "核心架构组件获取失败，依赖注入未完成";
+        }
+        
+        // 3. 初始化服务
+        if (!commService->initialize()) {
+            qCCritical(bootstrap) << "CommunicationService 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "CommunicationService 初始化完成";
+        
+        // 4. 注册到服务容器
+        m_container->registerService<ICommunicationService>(commService);
+        qCDebug(bootstrap) << "CommunicationService 已注册到容器";
+        
+        // 4.5 创建并注册 MotorService
+        qCDebug(bootstrap) << "创建 MotorService";
+        auto motorService = std::make_shared<MotorService>(this);
+        
+        // 注入依赖
+        if (eventBus && stateStore) {
+            motorService->setEventBus(eventBus.get());
+            motorService->setStateStore(stateStore.get());
+            motorService->setCommunicationService(commService.get());
+            qCDebug(bootstrap) << "MotorService 依赖注入完成";
+        }
+        
+        // 初始化服务
+        if (!motorService->initialize()) {
+            qCCritical(bootstrap) << "MotorService 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "MotorService 初始化完成";
+        
+        // 注册到服务容器
+        m_container->registerService(motorService);
+        qCDebug(bootstrap) << "MotorService 已注册到容器";
+        
+        // 4.6 初始化电机配置
+        initializeMotors(motorService.get());
+        
+        // 5. 注册命令处理器
+        qCDebug(bootstrap) << "注册命令处理器...";
+        auto commandBus = m_coreArchitecture->getCommandBus();
+        
+        if (commandBus) {
+            // 创建串口命令处理器（使用 shared_ptr）
+            auto serialCmdHandler = std::make_shared<SerialCommandHandler>(
+                commService.get(),
+                eventBus.get()
+            );
+            
+            // 注册到 CommandBus
+            commandBus->registerHandler("CONNECT_SERIAL", serialCmdHandler);
+            commandBus->registerHandler("DISCONNECT_SERIAL", serialCmdHandler);
+            commandBus->registerHandler("SEND_SERIAL_DATA", serialCmdHandler);
+            
+            qCDebug(bootstrap) << "串口命令处理器注册完成";
+            
+            // 创建设备命令处理器
+            auto deviceCmdHandler = std::make_shared<DeviceCommandHandler>();
+            deviceCmdHandler->setMotorService(motorService.get());
+            
+            // 注册到 CommandBus
+            commandBus->registerHandler("MOTOR_CONTROL", deviceCmdHandler);
+            commandBus->registerHandler("MOTOR_STOP", deviceCmdHandler);
+            commandBus->registerHandler("MOTOR_CALIBRATE", deviceCmdHandler);
+            
+            qCDebug(bootstrap) << "设备命令处理器注册完成";
+        } else {
+            qCWarning(bootstrap) << "CommandBus 获取失败，命令处理器注册失败";
+        }
+        
+        // TODO: 注册其他领域服务
+        // - CylinderService
+        // - CameraService
+        // - UserService  
+        // - DataService
+        
+        qCDebug(bootstrap) << "领域服务注册完成";
+        
+    } catch (const std::exception& e) {
+        qCCritical(bootstrap) << "基础服务配置异常:" << e.what();
+        return false;
+    }
     
     qCDebug(bootstrap) << "基础服务配置完成";
     return true;
@@ -319,10 +448,15 @@ void ApplicationBootstrap::registerQmlTypes()
 {
     qCDebug(bootstrap) << "注册QML类型";
     
-    // TODO: 在Phase 5中注册ViewModel类型到QML
+    // 注册串口测试ViewModel
+    qmlRegisterType<RCS::SerialTestViewModel>("RCS", 1, 0, "SerialTestViewModel");
+    
+    // 注册电机测试ViewModel
+    qmlRegisterType<RCS::MotorTestViewModel>("RCS", 1, 0, "MotorTestViewModel");
+    
+    // TODO: 在Phase 5中注册其他ViewModel类型到QML
     // 例如:
     // qmlRegisterType<CameraViewModel>("RCS", 1, 0, "CameraViewModel");
-    // qmlRegisterType<MotorViewModel>("RCS", 1, 0, "MotorViewModel");
     
     qCDebug(bootstrap) << "QML类型注册完成";
 }
@@ -352,9 +486,77 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("errorManager", m_errorManager);
     rootContext->setContextProperty("securityManager", m_securityManager);
     
-    // TODO: 在Phase 5中设置ViewModel实例
-    // auto cameraViewModel = createCameraViewModel();
-    // rootContext->setContextProperty("cameraViewModel", cameraViewModel);
+    // 创建并配置 SerialTestViewModel
+    qCDebug(bootstrap) << "创建 SerialTestViewModel";
+    auto serialTestViewModel = new SerialTestViewModel(engine);
+    
+    // 注入核心架构依赖
+    qCDebug(bootstrap) << "检查 m_coreArchitecture:" << (m_coreArchitecture ? "存在" : "不存在");
+    if (m_coreArchitecture) {
+        auto commandBus = m_coreArchitecture->getCommandBus();
+        auto eventBus = m_coreArchitecture->getEventBus();
+        auto stateStore = m_coreArchitecture->getStateStore();
+        
+        qCDebug(bootstrap) << "获取核心组件:"
+                          << "CommandBus=" << (commandBus ? "存在" : "不存在")
+                          << "EventBus=" << (eventBus ? "存在" : "不存在")
+                          << "StateStore=" << (stateStore ? "存在" : "不存在");
+        
+        if (commandBus && eventBus && stateStore) {
+            serialTestViewModel->setCommandBus(commandBus.get());
+            serialTestViewModel->setEventBus(eventBus.get());
+            serialTestViewModel->setStateStore(stateStore.get());
+            qCDebug(bootstrap) << "SerialTestViewModel 核心架构依赖注入完成";
+        } else {
+            qCWarning(bootstrap) << "核心组件获取失败，SerialTestViewModel 依赖注入未完成";
+        }
+    } else {
+        qCCritical(bootstrap) << "m_coreArchitecture 为空！SerialTestViewModel 无法注入依赖";
+    }
+    
+    rootContext->setContextProperty("serialTestViewModel", serialTestViewModel);
+    qCDebug(bootstrap) << "SerialTestViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 MotorTestViewModel
+    qCDebug(bootstrap) << "创建 MotorTestViewModel";
+    auto motorTestViewModel = new MotorTestViewModel(engine);
+    
+    // 注入核心架构依赖
+    if (m_coreArchitecture) {
+        auto commandBus = m_coreArchitecture->getCommandBus();
+        auto eventBus = m_coreArchitecture->getEventBus();
+        auto stateStore = m_coreArchitecture->getStateStore();
+        
+        if (commandBus && eventBus && stateStore) {
+            motorTestViewModel->setCommandBus(commandBus.get());
+            motorTestViewModel->setEventBus(eventBus.get());
+            motorTestViewModel->setStateStore(stateStore.get());
+            qCDebug(bootstrap) << "MotorTestViewModel 依赖注入完成";
+        } else {
+            qCWarning(bootstrap) << "MotorTestViewModel 核心组件获取失败";
+        }
+    }
+    
+    // 初始化 MotorTestViewModel
+    motorTestViewModel->initialize();
+    
+    rootContext->setContextProperty("motorTestViewModel", motorTestViewModel);
+    qCDebug(bootstrap) << "MotorTestViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 DeviceConfigTestViewModel
+    qCDebug(bootstrap) << "创建 DeviceConfigTestViewModel";
+    auto deviceConfigTestViewModel = new DeviceConfigTestViewModel(engine);
+    
+    // 注入 ConfigurationManager
+    if (m_configManager) {
+        deviceConfigTestViewModel->setConfigurationManager(m_configManager.get());
+        qCDebug(bootstrap) << "DeviceConfigTestViewModel ConfigurationManager 注入完成";
+    } else {
+        qCWarning(bootstrap) << "DeviceConfigTestViewModel ConfigurationManager 获取失败";
+    }
+    
+    rootContext->setContextProperty("deviceConfigTestViewModel", deviceConfigTestViewModel);
+    qCDebug(bootstrap) << "DeviceConfigTestViewModel 已设置到 QML 上下文";
     
     qCDebug(bootstrap) << "QML上下文属性设置完成";
 }
@@ -401,6 +603,67 @@ bool ApplicationBootstrap::validateInitialization()
     
     qCDebug(bootstrap) << "初始化验证通过";
     return true;
+}
+
+void ApplicationBootstrap::initializeMotors(MotorService* motorService)
+{
+    if (!motorService) {
+        qCWarning(bootstrap) << "MotorService为空，无法初始化电机";
+        return;
+    }
+    
+    qCDebug(bootstrap) << "初始化电机配置（从配置文件加载）";
+    
+    // 加载设备配置文件
+    QString deviceConfigPath = "config/device_config.json";
+    QJsonObject deviceConfig = m_configManager->loadDeviceConfig(deviceConfigPath);
+    
+    if (deviceConfig.isEmpty()) {
+        qCWarning(bootstrap) << "设备配置文件为空，使用默认参数";
+        // 回退到默认参数
+        for (quint8 i = 1; i <= 6; ++i) {
+            MotorParams params;
+            params.id = QString("Motor_%1").arg(i);
+            params.device_id = i;
+            motorService->registerMotor(i, params);
+        }
+        return;
+    }
+    
+    // 从JSON加载电机配置
+    QJsonObject motorsConfig = deviceConfig["motors"].toObject();
+    
+    for (quint8 i = 1; i <= 6; ++i) {
+        QString motorKey = QString("motor%1").arg(i);
+        QJsonObject motorObj = motorsConfig[motorKey].toObject();
+        
+        MotorParams params;
+        params.id = QString("Motor_%1").arg(i);
+        params.device_id = static_cast<quint8>(motorObj["device_id"].toInt(i));
+        params.max_speed = static_cast<qint16>(motorObj["max_speed"].toInt(3000));
+        params.min_speed = static_cast<qint16>(motorObj["min_speed"].toInt(-3000));
+        params.max_position = static_cast<qint16>(motorObj["max_position"].toInt(10000));
+        params.min_position = static_cast<qint16>(motorObj["min_position"].toInt(0));
+        params.max_torque = static_cast<quint8>(motorObj["max_torque"].toInt(100));
+        params.max_temperature = static_cast<qint8>(motorObj["max_temperature"].toInt(60));
+        
+        if (motorService->registerMotor(i, params)) {
+            qCDebug(bootstrap) << QString("  电机%1注册成功: %2")
+                .arg(i).arg(params.id);
+            qCDebug(bootstrap) << QString("    速度限制: %1 ~ %2 RPM")
+                .arg(params.min_speed).arg(params.max_speed);
+            qCDebug(bootstrap) << QString("    位置限制: %1 ~ %2")
+                .arg(params.min_position).arg(params.max_position);
+            qCDebug(bootstrap) << QString("    力矩限制: 0 ~ %1%")
+                .arg(params.max_torque);
+            qCDebug(bootstrap) << QString("    温度阈值: < %1°C")
+                .arg(params.max_temperature);
+        } else {
+            qCWarning(bootstrap) << QString("  电机%1注册失败").arg(i);
+        }
+    }
+    
+    qCDebug(bootstrap) << "电机配置初始化完成";
 }
 
 } // namespace RCS

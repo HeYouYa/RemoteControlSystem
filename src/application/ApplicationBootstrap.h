@@ -17,6 +17,7 @@ class ConfigurationManager;
 class LogManager;
 class ErrorManager;
 class SecurityManager;
+class MotorService;
 
 /**
  * @brief 应用程序启动器
@@ -107,6 +108,9 @@ signals:
     void error(const QString& error);
 
 private:
+    // 初始化辅助方法
+    void initializeMotors(MotorService* motorService);
+    
     // 核心组件
     std::unique_ptr<ServiceContainer> m_container;
     std::unique_ptr<CoreArchitecture> m_coreArchitecture;

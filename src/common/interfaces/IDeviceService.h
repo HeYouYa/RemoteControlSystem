@@ -11,62 +11,6 @@
 namespace RCS {
 
 /**
- * @brief 设备操作结果
- */
-struct DeviceOperationResult {
-    bool success = false;           // 操作是否成功
-    QString errorMessage;           // 错误信息
-    QVariantMap data;              // 返回数据
-    int errorCode = 0;             // 错误代码
-    QDateTime timestamp;           // 操作时间戳
-    
-    DeviceOperationResult() : timestamp(QDateTime::currentDateTime()) {}
-    DeviceOperationResult(bool success, const QString& error = QString()) 
-        : success(success), errorMessage(error), timestamp(QDateTime::currentDateTime()) {}
-};
-
-/**
- * @brief 设备命令
- */
-struct DeviceCommand {
-    QString commandId;             // 命令ID
-    QString deviceId;              // 目标设备ID
-    QString commandType;           // 命令类型
-    QVariantMap parameters;        // 命令参数
-    int priority = 0;              // 优先级
-    int timeout = 5000;            // 超时时间(ms)
-    QDateTime timestamp;           // 创建时间戳
-    
-    DeviceCommand() : timestamp(QDateTime::currentDateTime()) {}
-};
-
-/**
- * @brief 设备事件
- */
-struct DeviceEvent {
-    QString eventId;               // 事件ID
-    QString deviceId;              // 设备ID
-    QString eventType;             // 事件类型
-    QVariantMap data;              // 事件数据
-    ErrorLevel level = ErrorLevel::Info;  // 事件级别
-    QDateTime timestamp;           // 事件时间戳
-    
-    DeviceEvent() : timestamp(QDateTime::currentDateTime()) {}
-};
-
-/**
- * @brief 设备监控数据
- */
-struct DeviceMonitorData {
-    QString deviceId;              // 设备ID
-    QVariantMap metrics;           // 监控指标
-    QVariantMap status;            // 状态信息
-    QDateTime timestamp;           // 数据时间戳
-    
-    DeviceMonitorData() : timestamp(QDateTime::currentDateTime()) {}
-};
-
-/**
  * @brief 设备服务接口
  */
 class IDeviceService : public IService {

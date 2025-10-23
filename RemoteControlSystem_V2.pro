@@ -64,7 +64,26 @@ SOURCES += \
     $$PWD/src/application/error/ErrorManager.cpp \
     $$PWD/src/application/security/SecurityPolicy.cpp \
     $$PWD/src/application/security/AccessControl.cpp \
-    $$PWD/src/application/security/SecurityManager.cpp
+    $$PWD/src/application/security/SecurityManager.cpp \
+    # 服务层 - 通信服务
+    $$PWD/src/services/communication/CommunicationService.cpp \
+    $$PWD/src/services/communication/SerialConnectionInstance.cpp \
+    # 服务层 - 设备服务
+    $$PWD/src/services/device/MotorService.cpp \
+    # 基础设施层 - 串口
+    $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
+    $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
+    # 设备编解码器
+    $$PWD/src/domain/devices/camera/codecs/CameraCodec.cpp \
+    $$PWD/src/domain/devices/motor/codecs/MotorCodec.cpp \
+    $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
+    # 处理器
+    $$PWD/src/handlers/SerialCommandHandler.cpp \
+    $$PWD/src/handlers/DeviceCommandHandler.cpp \
+    # 视图模型层
+    $$PWD/src/viewmodels/SerialTestViewModel.cpp \
+    $$PWD/src/viewmodels/MotorTestViewModel.cpp \
+    $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp
 
 # 头文件
 HEADERS += \
@@ -91,11 +110,51 @@ HEADERS += \
     $$PWD/src/application/security/SecurityManager.h \
     # 通用类型和接口
     $$PWD/src/common/types/CoreTypes.h \
+    # 基础类
+    $$PWD/src/common/base/BaseCommand.h \
+    $$PWD/src/common/base/BaseEvent.h \
+    $$PWD/src/common/base/BaseQuery.h \
+    # 接口定义
     $$PWD/src/common/interfaces/IService.h \
     $$PWD/src/common/interfaces/IStateStore.h \
     $$PWD/src/common/interfaces/ICommand.h \
     $$PWD/src/common/interfaces/IEvent.h \
-    $$PWD/src/common/interfaces/IQuery.h
+    $$PWD/src/common/interfaces/IQuery.h \
+    $$PWD/src/common/interfaces/IDeviceService.h \
+    $$PWD/src/common/interfaces/ICommunicationService.h \
+    $$PWD/src/common/interfaces/IUserService.h \
+    # 服务层 - 通信服务
+    $$PWD/src/services/communication/CommunicationService.h \
+    $$PWD/src/services/communication/SerialConnectionInstance.h \
+    # 服务层 - 设备服务
+    $$PWD/src/services/device/MotorService.h \
+    # 基础设施层 - 串口
+    $$PWD/src/infrastructure/serialport/SerialPortManager.h \
+    $$PWD/src/infrastructure/serialport/MessageProtocol.h \
+    # 设备编解码器
+    $$PWD/src/domain/devices/camera/codecs/CameraCodec.h \
+    $$PWD/src/domain/devices/motor/codecs/MotorCodec.h \
+    $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.h \
+    # 命令、事件、查询
+    $$PWD/src/commands/SerialCommands.h \
+    $$PWD/src/commands/ConfigCommands.h \
+    $$PWD/src/commands/ErrorCommands.h \
+    $$PWD/src/commands/SecurityCommands.h \
+    $$PWD/src/commands/DeviceCommands.h \
+    $$PWD/src/events/SerialEvents.h \
+    $$PWD/src/events/ConfigEvents.h \
+    $$PWD/src/events/ErrorEvents.h \
+    $$PWD/src/events/SecurityEvents.h \
+    $$PWD/src/events/DeviceEvents.h \
+    $$PWD/src/queries/SerialQueries.h \
+    $$PWD/src/queries/DeviceQueries.h \
+    # 处理器
+    $$PWD/src/handlers/SerialCommandHandler.h \
+    $$PWD/src/handlers/DeviceCommandHandler.h \
+    # 视图模型层
+    $$PWD/src/viewmodels/SerialTestViewModel.h \
+    $$PWD/src/viewmodels/MotorTestViewModel.h \
+    $$PWD/src/viewmodels/DeviceConfigTestViewModel.h
 
 # 资源文件
 RESOURCES += \

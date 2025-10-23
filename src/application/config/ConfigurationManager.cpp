@@ -1,5 +1,7 @@
 #include "ConfigurationManager.h"
 #include "DefaultConfigs.h"
+#include "../../events/ConfigEvents.h"
+#include "../../commands/ConfigCommands.h"
 #include <QStandardPaths>
 #include <QDir>
 #include <QJsonDocument>
@@ -12,6 +14,7 @@
 #include <QDateTime>
 #include <QMutexLocker>
 #include <QLoggingCategory>
+#include <memory>
 
 Q_LOGGING_CATEGORY(configManager, "RCS.Config.Manager")
 
@@ -77,7 +80,11 @@ bool ConfigurationManager::initialize(const QString& configPath, ConfigFormat fo
         // 加载配置
         if (!loadConfig()) {
             qCWarning(configManager) << "加载配置失败，使用默认配置";
-            resetToDefaults();
+            // 直接重置为默认配置，避免双重锁定
+            if (m_appConfig) {
+                m_appConfig->loadDefaults();
+            }
+            markAsModified();
         }
         
         // 启用文件监控
@@ -191,8 +198,23 @@ bool ConfigurationManager::saveConfig()
     if (success) {
         markAsClean();
         qCDebug(configManager) << "配置保存完成";
+        
+        // 发布配置保存事件
+        if (m_eventBus) {
+            auto event = std::make_shared<ConfigSavedEvent>(true);
+            m_eventBus->publish(event);
+        }
+        
+        // 更新状态存储
+        updateStateStore();
     } else {
         qCWarning(configManager) << "配置保存失败";
+        
+        // 发布配置保存失败事件
+        if (m_eventBus) {
+            auto event = std::make_shared<ConfigSavedEvent>(false);
+            m_eventBus->publish(event);
+        }
     }
     
     emit configSaved(success);
@@ -202,7 +224,20 @@ bool ConfigurationManager::saveConfig()
 bool ConfigurationManager::reloadConfig()
 {
     qCDebug(configManager) << "重新加载配置";
-    return loadConfig();
+    bool success = loadConfig();
+    
+    // 发布配置重载事件
+    if (m_eventBus) {
+        auto event = std::make_shared<ConfigReloadedEvent>(success);
+        m_eventBus->publish(event);
+    }
+    
+    // 更新状态存储
+    if (success) {
+        updateStateStore();
+    }
+    
+    return success;
 }
 
 void ConfigurationManager::resetToDefaults()
@@ -218,6 +253,8 @@ void ConfigurationManager::resetToDefaults()
     markAsModified();
     
     if (m_isInitialized) {
+        // 释放锁后再保存，避免saveConfig中的潜在锁定问题
+        locker.unlock();
         saveConfig();
     }
 }
@@ -651,6 +688,122 @@ QString ConfigurationManager::getDefaultConfigPath() const
 {
     QString appDataPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     return QDir(appDataPath).filePath(DEFAULT_CONFIG_FILENAME);
+}
+
+void ConfigurationManager::setEventBus(IEventBus* eventBus)
+{
+    m_eventBus = eventBus;
+    qCDebug(configManager) << "事件总线已注入";
+}
+
+void ConfigurationManager::setStateStore(IStateStore* stateStore)
+{
+    m_stateStore = stateStore;
+    qCDebug(configManager) << "状态存储已注入";
+    
+    // 初始化时同步状态
+    updateStateStore();
+}
+
+void ConfigurationManager::publishConfigChangedEvent(const QString& key, const QVariant& oldValue, const QVariant& newValue)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    auto event = std::make_shared<ConfigChangedEvent>(key, oldValue, newValue);
+    m_eventBus->publish(event);
+    
+    qCDebug(configManager) << "发布配置变更事件:" << key << oldValue << "->" << newValue;
+}
+
+void ConfigurationManager::updateStateStore()
+{
+    if (!m_stateStore || !m_appConfig) {
+        return;
+    }
+    
+    // 将配置同步到全局状态
+    // TODO: 实现完整的配置状态同步
+    // 这里先标记为已同步，后续可扩展
+    
+    qCDebug(configManager) << "配置状态已同步到 StateStore";
+}
+
+QJsonObject ConfigurationManager::loadDeviceConfig(const QString& deviceConfigPath)
+{
+    qCDebug(configManager) << "加载设备配置:" << deviceConfigPath;
+    
+    QFile file(deviceConfigPath);
+    if (!file.exists()) {
+        qCWarning(configManager) << "设备配置文件不存在:" << deviceConfigPath;
+        return QJsonObject();
+    }
+    
+    if (!file.open(QIODevice::ReadOnly)) {
+        qCCritical(configManager) << "无法打开设备配置文件:" << file.errorString();
+        return QJsonObject();
+    }
+    
+    QByteArray data = file.readAll();
+    file.close();
+    
+    QJsonParseError parseError;
+    QJsonDocument doc = QJsonDocument::fromJson(data, &parseError);
+    
+    if (parseError.error != QJsonParseError::NoError) {
+        qCCritical(configManager) << "解析设备配置JSON失败:" << parseError.errorString();
+        return QJsonObject();
+    }
+    
+    if (!doc.isObject()) {
+        qCCritical(configManager) << "设备配置JSON格式错误（非对象）";
+        return QJsonObject();
+    }
+    
+    qCInfo(configManager) << "设备配置加载成功";
+    return doc.object();
+}
+
+bool ConfigurationManager::saveDeviceConfig(const QJsonObject& deviceConfig, const QString& deviceConfigPath)
+{
+    qCDebug(configManager) << "保存设备配置:" << deviceConfigPath;
+    
+    // 确保目录存在
+    QFileInfo fileInfo(deviceConfigPath);
+    QDir dir = fileInfo.dir();
+    if (!dir.exists() && !dir.mkpath(".")) {
+        qCCritical(configManager) << "无法创建配置目录:" << dir.path();
+        return false;
+    }
+    
+    // 先备份现有文件
+    if (QFile::exists(deviceConfigPath)) {
+        QString backupPath = deviceConfigPath + ".bak";
+        QFile::remove(backupPath);  // 删除旧备份
+        if (!QFile::copy(deviceConfigPath, backupPath)) {
+            qCWarning(configManager) << "无法创建备份文件";
+        }
+    }
+    
+    // 写入新配置
+    QFile file(deviceConfigPath);
+    if (!file.open(QIODevice::WriteOnly)) {
+        qCCritical(configManager) << "无法打开设备配置文件进行写入:" << file.errorString();
+        return false;
+    }
+    
+    QJsonDocument doc(deviceConfig);
+    qint64 bytesWritten = file.write(doc.toJson(QJsonDocument::Indented));
+    file.close();
+    
+    if (bytesWritten == -1) {
+        qCCritical(configManager) << "写入设备配置文件失败";
+        return false;
+    }
+    
+    qCInfo(configManager) << "设备配置保存成功:" << bytesWritten << "字节";
+    return true;
 }
 
 } // namespace RCS

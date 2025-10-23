@@ -2,6 +2,8 @@
 
 #include "ErrorCode.h"
 #include "ErrorHandler.h"
+#include "../../core/event/EventBus.h"
+#include "../../core/state/StateStore.h"
 #include <QObject>
 #include <QString>
 #include <QMutex>
@@ -14,6 +16,10 @@
 Q_DECLARE_LOGGING_CATEGORY(errorManager)
 
 namespace RCS {
+
+// 前向声明
+class IEventBus;
+class IStateStore;
 
 /**
  * @brief 错误统计信息
@@ -215,6 +221,18 @@ public:
      * @return 错误管理器实例
      */
     static ErrorManager* instance();
+    
+    /**
+     * @brief 设置事件总线（依赖注入）
+     * @param eventBus 事件总线
+     */
+    void setEventBus(IEventBus* eventBus);
+    
+    /**
+     * @brief 设置状态存储（依赖注入）
+     * @param stateStore 状态存储
+     */
+    void setStateStore(IStateStore* stateStore);
 
 signals:
     /**
@@ -301,6 +319,15 @@ private:
     
     // 线程安全
     mutable QMutex m_mutex;
+    
+    // 核心架构依赖
+    IEventBus* m_eventBus = nullptr;
+    IStateStore* m_stateStore = nullptr;
+    
+    // 辅助方法
+    void publishErrorEvent(const ErrorInfo& errorInfo);
+    void publishRecoveryEvent(const ErrorInfo& errorInfo, const QString& method);
+    void updateStateStore();
     
     // 单例
     static ErrorManager* s_instance;
