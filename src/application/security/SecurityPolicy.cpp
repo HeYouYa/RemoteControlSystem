@@ -292,35 +292,27 @@ SecurityPolicyConfig SecurityPolicyConfig::fromVariantMap(const QVariantMap& map
 QString SecurityPolicyUtils::roleToString(UserRole role)
 {
     switch (role) {
-    case UserRole::Guest:
-        return "Guest";
     case UserRole::Operator:
-        return "Operator";
-    case UserRole::Supervisor:
-        return "Supervisor";
-    case UserRole::Administrator:
-        return "Administrator";
-    case UserRole::SuperAdmin:
-        return "SuperAdmin";
+        return "操作人员";
+    case UserRole::Engineer:
+        return "工程师";
+    case UserRole::Developer:
+        return "开发人员";
     }
-    return "Unknown";
+    return "未知";
 }
 
 UserRole SecurityPolicyUtils::stringToRole(const QString& roleStr)
 {
     QString upper = roleStr.toUpper();
-    if (upper == "GUEST") {
-        return UserRole::Guest;
-    } else if (upper == "OPERATOR") {
+    if (upper == "OPERATOR" || upper == "操作人员") {
         return UserRole::Operator;
-    } else if (upper == "SUPERVISOR") {
-        return UserRole::Supervisor;
-    } else if (upper == "ADMINISTRATOR" || upper == "ADMIN") {
-        return UserRole::Administrator;
-    } else if (upper == "SUPERADMIN" || upper == "SUPER") {
-        return UserRole::SuperAdmin;
+    } else if (upper == "ENGINEER" || upper == "工程师") {
+        return UserRole::Engineer;
+    } else if (upper == "DEVELOPER" || upper == "开发人员" || upper == "ADMIN") {
+        return UserRole::Developer;
     }
-    return UserRole::Guest;
+    return UserRole::Operator;
 }
 
 QString SecurityPolicyUtils::permissionToString(Permission permission)
@@ -519,10 +511,6 @@ QStringList SecurityPolicyUtils::getDefaultPermissions(UserRole role)
     QStringList permissions;
     
     switch (role) {
-    case UserRole::Guest:
-        permissions << permissionToString(Permission::SystemView);
-        break;
-        
     case UserRole::Operator:
         permissions << permissionToString(Permission::SystemView)
                    << permissionToString(Permission::DeviceView)
@@ -530,7 +518,7 @@ QStringList SecurityPolicyUtils::getDefaultPermissions(UserRole role)
                    << permissionToString(Permission::DataView);
         break;
         
-    case UserRole::Supervisor:
+    case UserRole::Engineer:
         permissions << permissionToString(Permission::SystemView)
                    << permissionToString(Permission::SystemControl)
                    << permissionToString(Permission::DeviceView)
@@ -541,7 +529,8 @@ QStringList SecurityPolicyUtils::getDefaultPermissions(UserRole role)
                    << permissionToString(Permission::LogView);
         break;
         
-    case UserRole::Administrator:
+    case UserRole::Developer:
+        // 开发人员拥有所有权限
         permissions << permissionToString(Permission::SystemView)
                    << permissionToString(Permission::SystemControl)
                    << permissionToString(Permission::SystemConfig)
@@ -556,14 +545,8 @@ QStringList SecurityPolicyUtils::getDefaultPermissions(UserRole role)
                    << permissionToString(Permission::DataImport)
                    << permissionToString(Permission::LogView)
                    << permissionToString(Permission::LogExport)
-                   << permissionToString(Permission::SecurityView);
-        break;
-        
-    case UserRole::SuperAdmin:
-        // 超级管理员拥有所有权限
-        for (int i = static_cast<int>(Permission::SystemView); i <= static_cast<int>(Permission::SecurityAudit); ++i) {
-            permissions << permissionToString(static_cast<Permission>(i));
-        }
+                   << permissionToString(Permission::SecurityView)
+                   << permissionToString(Permission::SecurityAudit);
         break;
     }
     

@@ -98,7 +98,7 @@ struct UserInfo {
     QString username;                   // 用户名
     QString displayName;                // 显示名称
     QString email;                      // 邮箱
-    UserRole role = UserRole::Guest;    // 用户角色
+    UserRole role = UserRole::Operator;    // 用户角色
     QStringList permissions;            // 权限列表
     QDateTime createdTime;              // 创建时间
     QDateTime lastLoginTime;            // 最后登录时间

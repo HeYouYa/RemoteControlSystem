@@ -496,8 +496,8 @@ void AccessController::setupDefaultUsers()
     adminUser.username = "admin";
     adminUser.displayName = "系统管理员";
     adminUser.email = "admin@rcs.local";
-    adminUser.role = UserRole::Administrator;
-    adminUser.permissions = SecurityPolicyUtils::getDefaultPermissions(UserRole::Administrator);
+    adminUser.role = UserRole::Developer;
+    adminUser.permissions = SecurityPolicyUtils::getDefaultPermissions(UserRole::Developer);
     adminUser.isActive = true;
     adminUser.isLocked = false;
     

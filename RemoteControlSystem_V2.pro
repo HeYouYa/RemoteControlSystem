@@ -65,6 +65,7 @@ SOURCES += \
     $$PWD/src/application/security/SecurityPolicy.cpp \
     $$PWD/src/application/security/AccessControl.cpp \
     $$PWD/src/application/security/SecurityManager.cpp \
+    $$PWD/src/application/security/PermissionManager.cpp \
     # 服务层 - 通信服务
     $$PWD/src/services/communication/CommunicationService.cpp \
     $$PWD/src/services/communication/SerialConnectionInstance.cpp \
@@ -112,6 +113,7 @@ HEADERS += \
     $$PWD/src/application/security/SecurityPolicy.h \
     $$PWD/src/application/security/AccessControl.h \
     $$PWD/src/application/security/SecurityManager.h \
+    $$PWD/src/application/security/PermissionManager.h \
     # 通用类型和接口
     $$PWD/src/common/types/CoreTypes.h \
     # 基础类

@@ -58,13 +58,12 @@ enum class ConnectionState {
 
 /**
  * @brief 用户角色
+ * 操作人员 < 工程师 < 开发人员
  */
 enum class UserRole {
-    Guest = 0,
-    Operator,
-    Supervisor,
-    Administrator,
-    SuperAdmin
+    Operator = 0,       // 操作人员 - 基础操作权限
+    Engineer = 1,       // 工程师 - 中级权限
+    Developer = 2       // 开发人员 - 完全权限
 };
 
 /**
@@ -273,7 +272,7 @@ struct ConnectionInfo {
 struct UserSession {
     QString userId;
     QString username;
-    UserRole role = UserRole::Guest;
+    UserRole role = UserRole::Operator;
     QDateTime loginTime;
     QDateTime lastActivity;
     QStringList permissions;

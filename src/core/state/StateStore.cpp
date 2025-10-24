@@ -361,7 +361,7 @@ void StateStore::initializeDefaultState()
     QVariantMap userSession;
     userSession["userId"] = "";
     userSession["username"] = "";
-    userSession["role"] = static_cast<int>(UserRole::Guest);
+    userSession["role"] = static_cast<int>(UserRole::Operator);
     userSession["loginTime"] = QDateTime();
     userSession["lastActivity"] = QDateTime();
     userSession["permissions"] = QStringList();
