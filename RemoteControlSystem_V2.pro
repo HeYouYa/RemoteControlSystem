@@ -70,6 +70,8 @@ SOURCES += \
     $$PWD/src/services/communication/SerialConnectionInstance.cpp \
     # 服务层 - 设备服务
     $$PWD/src/services/device/MotorService.cpp \
+    # 服务层 - 用户服务
+    $$PWD/src/services/user/UserService.cpp \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
@@ -130,6 +132,8 @@ HEADERS += \
     $$PWD/src/services/communication/SerialConnectionInstance.h \
     # 服务层 - 设备服务
     $$PWD/src/services/device/MotorService.h \
+    # 服务层 - 用户服务
+    $$PWD/src/services/user/UserService.h \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \
