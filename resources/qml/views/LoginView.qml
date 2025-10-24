@@ -7,8 +7,40 @@ Rectangle {
     id: loginView
     color: "#f5f5f5"
     
+    // 绑定LoginViewModel
+    property var viewModel: null
+    
     // 信号定义
     signal loginSuccess(string username)
+    
+    // 组件加载时检查自动登录
+    Component.onCompleted: {
+        if (viewModel && viewModel.checkAutoLogin()) {
+            console.log("自动登录成功")
+            loginSuccess(viewModel.currentUsername)
+        }
+    }
+    
+    // 监听ViewModel的登录状态
+    Connections {
+        target: viewModel
+        
+        function onLoginSucceeded() {
+            console.log("登录成功:", viewModel.currentUsername)
+            loginSuccess(viewModel.currentUsername)
+        }
+        
+        function onLoginFailed(error) {
+            console.log("登录失败:", error)
+            showMessage(error, true)
+        }
+        
+        function onErrorMessageChanged() {
+            if (viewModel && viewModel.errorMessage !== "") {
+                showMessage(viewModel.errorMessage, true)
+            }
+        }
+    }
     
     // 背景渐变
     gradient: Gradient {
@@ -117,8 +149,9 @@ Rectangle {
                             id: usernameField
                             Layout.fillWidth: true
                             placeholderText: "请输入用户名"
-                            text: "admin"  // 默认用户名
+                            text: ""
                             selectByMouse: true
+                            enabled: !viewModel || !viewModel.isLoggingIn
                             
                             Keys.onReturnPressed: passwordField.forceActiveFocus()
                         }
@@ -138,37 +171,27 @@ Rectangle {
                             id: passwordField
                             Layout.fillWidth: true
                             placeholderText: "请输入密码"
-                            text: "123456"  // 默认密码
+                            text: ""
                             echoMode: TextInput.Password
                             selectByMouse: true
+                            enabled: !viewModel || !viewModel.isLoggingIn
                             
                             Keys.onReturnPressed: loginButton.clicked()
                         }
                     }
                     
-                    // 角色选择
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 5
-                        
-                        Label {
-                            text: "用户角色:"
-                            font.pixelSize: 14
-                        }
-                        
-                        ComboBox {
-                            id: roleComboBox
-                            Layout.fillWidth: true
-                            model: ["管理员", "工程师", "操作人员"]
-                            currentIndex: 0
-                        }
-                    }
-                    
-                    // 记住密码选项
+                    // 记住我选项
                     CheckBox {
                         id: rememberCheckBox
-                        text: "记住密码"
-                        checked: true
+                        text: "记住我"
+                        checked: viewModel ? viewModel.rememberMe : false
+                        enabled: !viewModel || !viewModel.isLoggingIn
+                        
+                        onCheckedChanged: {
+                            if (viewModel) {
+                                viewModel.rememberMe = checked
+                            }
+                        }
                     }
                 }
             }
@@ -178,14 +201,15 @@ Rectangle {
                 id: loginButton
                 Layout.fillWidth: true
                 Layout.preferredHeight: 45
-                text: "登录"
+                text: viewModel && viewModel.isLoggingIn ? "登录中..." : "登录"
                 font.pixelSize: 16
                 font.bold: true
+                enabled: !viewModel || !viewModel.isLoggingIn
                 
                 background: Rectangle {
-                    color: loginButton.pressed ? "#1976d2" : "#2196f3"
+                    color: loginButton.enabled ? (loginButton.pressed ? "#1976d2" : "#2196f3") : "#cccccc"
                     radius: 5
-                    border.color: "#1976d2"
+                    border.color: loginButton.enabled ? "#1976d2" : "#999999"
                     border.width: 1
                 }
                 
@@ -236,7 +260,7 @@ Rectangle {
     BusyIndicator {
         id: loadingIndicator
         anchors.centerIn: parent
-        visible: false
+        visible: viewModel && viewModel.isLoggingIn
         running: visible
     }
     
@@ -248,16 +272,21 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 50
-        color: "#f44336"
+        color: messageIsError ? "#f44336" : "#4caf50"
         radius: 5
         visible: false
+        
+        property bool messageIsError: true
         
         Text {
             id: messageText
             anchors.centerIn: parent
+            anchors.margins: 10
+            width: parent.width - 20
             color: "white"
             font.pixelSize: 14
             wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
         }
         
         Timer {
@@ -286,34 +315,20 @@ Rectangle {
     
     // 执行登录
     function performLogin() {
-        loadingIndicator.visible = true
-        loginButton.enabled = false
+        if (!viewModel) {
+            showMessage("系统未初始化", true)
+            return
+        }
         
-        // 模拟登录过程
-        loginTimer.start()
+        // 调用ViewModel的login方法
+        viewModel.login(usernameField.text, passwordField.text)
     }
     
     // 显示消息
-    function showMessage(message) {
+    function showMessage(message, isError) {
         messageText.text = message
+        messageBox.messageIsError = isError !== undefined ? isError : true
         messageBox.visible = true
         messageTimer.start()
-    }
-    
-    // 登录定时器（模拟异步登录）
-    Timer {
-        id: loginTimer
-        interval: 1500
-        onTriggered: {
-            loadingIndicator.visible = false
-            loginButton.enabled = true
-            
-            // 简单的登录验证
-            if (usernameField.text === "admin" && passwordField.text === "123456") {
-                loginSuccess(usernameField.text)
-            } else {
-                showMessage("用户名或密码错误")
-            }
-        }
     }
 }
