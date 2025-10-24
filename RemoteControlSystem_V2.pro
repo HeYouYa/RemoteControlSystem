@@ -88,7 +88,9 @@ SOURCES += \
     # 视图模型层
     $$PWD/src/viewmodels/SerialTestViewModel.cpp \
     $$PWD/src/viewmodels/MotorTestViewModel.cpp \
-    $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp
+    $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp \
+    $$PWD/src/viewmodels/LoginViewModel.cpp \
+    $$PWD/src/viewmodels/UserManagementViewModel.cpp
 
 # 头文件
 HEADERS += \
@@ -164,7 +166,9 @@ HEADERS += \
     # 视图模型层
     $$PWD/src/viewmodels/SerialTestViewModel.h \
     $$PWD/src/viewmodels/MotorTestViewModel.h \
-    $$PWD/src/viewmodels/DeviceConfigTestViewModel.h
+    $$PWD/src/viewmodels/DeviceConfigTestViewModel.h \
+    $$PWD/src/viewmodels/LoginViewModel.h \
+    $$PWD/src/viewmodels/UserManagementViewModel.h
 
 # 资源文件
 RESOURCES += \
