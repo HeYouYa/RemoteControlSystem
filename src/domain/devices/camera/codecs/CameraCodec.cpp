@@ -160,3 +160,4 @@ QByteArray CameraCodec::buildResetCommand(quint16 seq)
 
 
 
+

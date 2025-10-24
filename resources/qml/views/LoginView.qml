@@ -20,7 +20,7 @@ Rectangle {
     Rectangle {
         id: loginPanel
         width: 400
-        height: 500
+        height: 700
         anchors.centerIn: parent
         color: "white"
         radius: 10
