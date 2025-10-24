@@ -73,6 +73,8 @@ SOURCES += \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
+    # 基础设施层 - 数据库
+    $$PWD/src/infrastructure/database/UserRepository.cpp \
     # 设备编解码器
     $$PWD/src/domain/devices/camera/codecs/CameraCodec.cpp \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.cpp \
@@ -131,6 +133,8 @@ HEADERS += \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \
+    # 基础设施层 - 数据库
+    $$PWD/src/infrastructure/database/UserRepository.h \
     # 设备编解码器
     $$PWD/src/domain/devices/camera/codecs/CameraCodec.h \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.h \
