@@ -48,6 +48,21 @@ public:
     void shutdown();
     
     /**
+     * @brief 设置应用程序属性
+     */
+    void setupApplicationProperties();
+    
+    /**
+     * @brief 配置日志系统
+     */
+    void configureLogging();
+    
+    /**
+     * @brief 打印系统信息
+     */
+    void printSystemInfo();
+    
+    /**
      * @brief 配置QML引擎
      * @param engine QML应用引擎
      */

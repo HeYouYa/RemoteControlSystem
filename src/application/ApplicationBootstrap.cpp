@@ -17,6 +17,11 @@
 #include "../application/security/PermissionManager.h"
 #include "../viewmodels/LoginViewModel.h"
 #include "../viewmodels/UserManagementViewModel.h"
+#include <QApplication>
+#include <QLoggingCategory>
+#include <QDir>
+#include <QStandardPaths>
+#include <QQmlApplicationEngine>
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QQmlContext>
@@ -70,28 +75,40 @@ bool ApplicationBootstrap::initialize()
     qCInfo(bootstrap) << "初始化远程控制系统 V2...";
     
     try {
-        // 1. 注册Qt元类型
+        // 1. 设置应用程序属性
+        setupApplicationProperties();
+        
+        // 2. 配置日志系统
+        configureLogging();
+        
+        // 3. 注册Qt元类型
         registerMetaTypes();
         
-        // 2. 配置应用层管理器
+        // 4. 注册QML类型
+        registerQmlTypes();
+        
+        // 5. 打印系统信息
+        printSystemInfo();
+        
+        // 6. 配置应用层管理器
         if (!configureApplicationManagers()) {
             qCCritical(bootstrap) << "应用层管理器配置失败";
             return false;
         }
         
-        // 3. 配置核心架构
+        // 7. 配置核心架构
         if (!configureCoreArchitecture()) {
             qCCritical(bootstrap) << "核心架构配置失败";
             return false;
         }
         
-        // 4. 配置基础服务
+        // 8. 配置基础服务
         if (!configureBaseServices()) {
             qCCritical(bootstrap) << "基础服务配置失败";
             return false;
         }
         
-        // 5. 验证初始化结果
+        // 9. 验证初始化结果
         if (!validateInitialization()) {
             qCCritical(bootstrap) << "初始化验证失败";
             return false;
@@ -198,6 +215,22 @@ void ApplicationBootstrap::registerMetaTypes()
     
     // 注册手柄相关类型
     qRegisterMetaType<JoystickState>("JoystickState");
+    
+    // 注册通信相关类型
+    qRegisterMetaType<RCS::CommunicationMessage>("CommunicationMessage");
+    qRegisterMetaType<RCS::CommunicationMessage>("RCS::CommunicationMessage");
+    qRegisterMetaType<RCS::ConnectionConfig>("ConnectionConfig");
+    qRegisterMetaType<RCS::ConnectionConfig>("RCS::ConnectionConfig");
+    qRegisterMetaType<RCS::CommunicationType>("CommunicationType");
+    qRegisterMetaType<RCS::CommunicationType>("RCS::CommunicationType");
+    qRegisterMetaType<RCS::ConnectionState>("ConnectionState");
+    qRegisterMetaType<RCS::ConnectionState>("RCS::ConnectionState");
+    
+    // 注册用户相关类型
+    qRegisterMetaType<RCS::UserRole>("UserRole");
+    qRegisterMetaType<RCS::UserRole>("RCS::UserRole");
+    qRegisterMetaType<RCS::UserInfo>("UserInfo");
+    qRegisterMetaType<RCS::UserInfo>("RCS::UserInfo");
     
     qCDebug(bootstrap) << "Qt元类型注册完成";
 }
@@ -498,6 +531,10 @@ void ApplicationBootstrap::registerQmlTypes()
     // 注册电机测试ViewModel
     qmlRegisterType<RCS::MotorTestViewModel>("RCS", 1, 0, "MotorTestViewModel");
     
+    // 注册用户管理ViewModel
+    qmlRegisterType<RCS::LoginViewModel>("RCS", 1, 0, "LoginViewModel");
+    qmlRegisterType<RCS::UserManagementViewModel>("RCS", 1, 0, "UserManagementViewModel");
+    
     // TODO: 在Phase 5中注册其他ViewModel类型到QML
     // 例如:
     // qmlRegisterType<CameraViewModel>("RCS", 1, 0, "CameraViewModel");
@@ -745,6 +782,57 @@ void ApplicationBootstrap::initializeMotors(MotorService* motorService)
     }
     
     qCDebug(bootstrap) << "电机配置初始化完成";
+}
+
+void ApplicationBootstrap::setupApplicationProperties()
+{
+    QApplication* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+    if (!app) {
+        qCCritical(bootstrap) << "无法获取QApplication实例";
+        return;
+    }
+    
+    // 设置应用程序信息
+    app->setApplicationName("RemoteControlSystem_V2");
+    app->setApplicationVersion("2.0.0");
+    app->setOrganizationName("RCS Development Team");
+    app->setOrganizationDomain("rcs.example.com");
+    
+    // 设置高DPI支持
+    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+    
+    qCInfo(bootstrap) << "应用程序属性设置完成";
+}
+
+void ApplicationBootstrap::configureLogging()
+{
+    // 设置日志过滤规则
+    QLoggingCategory::setFilterRules(
+        "RCS.*.debug=true\n"
+        "RCS.*.info=true\n"
+        "RCS.*.warning=true\n"
+        "RCS.*.critical=true"
+    );
+    
+    qCInfo(bootstrap) << "日志系统配置完成";
+}
+
+void ApplicationBootstrap::printSystemInfo()
+{
+    QApplication* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+    if (!app) {
+        qCCritical(bootstrap) << "无法获取QApplication实例";
+        return;
+    }
+    
+    qCInfo(bootstrap) << "=== 远程控制系统 V2 ===";
+    qCInfo(bootstrap) << "应用名称:" << app->applicationName();
+    qCInfo(bootstrap) << "应用版本:" << app->applicationVersion();
+    qCInfo(bootstrap) << "Qt版本:" << QT_VERSION_STR;
+    qCInfo(bootstrap) << "编译日期:" << __DATE__ << __TIME__;
+    qCInfo(bootstrap) << "工作目录:" << QDir::currentPath();
+    qCInfo(bootstrap) << "数据目录:" << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    qCInfo(bootstrap) << "========================";
 }
 
 } // namespace RCS
