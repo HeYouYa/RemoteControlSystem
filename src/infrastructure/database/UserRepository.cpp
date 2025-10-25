@@ -236,12 +236,11 @@ bool UserRepository::createUser(const UserInfo& userInfo, const QString& passwor
     QSqlQuery query(m_db);
     query.prepare(
         "INSERT INTO users ("
-        "  user_id, username, password_hash, salt, display_name, email, "
-        "  role, permissions, is_active, created_at, profile"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "  username, password_hash, salt, display_name, email, "
+        "  role, permissions, is_active, metadata"
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     
-    query.addBindValue(userInfo.userId);
     query.addBindValue(userInfo.username);
     query.addBindValue(passwordHash);
     query.addBindValue(salt);
@@ -250,7 +249,6 @@ bool UserRepository::createUser(const UserInfo& userInfo, const QString& passwor
     query.addBindValue(static_cast<int>(userInfo.role));
     query.addBindValue(static_cast<int>(userInfo.permissions));
     query.addBindValue(userInfo.isActive ? 1 : 0);
-    query.addBindValue(userInfo.createdTime.toString(Qt::ISODate));
     
     // 转换metadata为JSON
     QJsonDocument doc = QJsonDocument::fromVariant(userInfo.metadata);
@@ -273,8 +271,8 @@ bool UserRepository::updateUser(const UserInfo& userInfo)
     query.prepare(
         "UPDATE users SET "
         "  username = ?, display_name = ?, email = ?, "
-        "  role = ?, permissions = ?, is_active = ?, profile = ? "
-        "WHERE user_id = ?"
+        "  role = ?, permissions = ?, is_active = ?, metadata = ? "
+        "WHERE id = ?"
     );
     
     query.addBindValue(userInfo.username);
@@ -302,7 +300,7 @@ bool UserRepository::deleteUser(const QString& userId)
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("DELETE FROM users WHERE user_id = ?");
+    query.prepare("DELETE FROM users WHERE id = ?");
     query.addBindValue(userId);
     
     if (!query.exec()) {
@@ -319,7 +317,7 @@ UserInfo UserRepository::getUserById(const QString& userId) const
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("SELECT * FROM users WHERE user_id = ?");
+    query.prepare("SELECT * FROM users WHERE id = ?");
     query.addBindValue(userId);
     
     if (query.exec() && query.next()) {
@@ -398,7 +396,7 @@ bool UserRepository::userExists(const QString& userId) const
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("SELECT COUNT(*) FROM users WHERE user_id = ?");
+    query.prepare("SELECT COUNT(*) FROM users WHERE id = ?");
     query.addBindValue(userId);
     
     if (query.exec() && query.next()) {
@@ -432,7 +430,7 @@ bool UserRepository::updatePassword(const QString& userId, const QString& newPas
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("UPDATE users SET password_hash = ?, salt = ? WHERE user_id = ?");
+    query.prepare("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?");
     query.addBindValue(newPasswordHash);
     query.addBindValue(newSalt);
     query.addBindValue(userId);
@@ -470,7 +468,7 @@ bool UserRepository::isPasswordInHistory(const QString& userId, const QString& p
     QSqlQuery query(m_db);
     query.prepare(
         "SELECT password_hash FROM password_history "
-        "WHERE user_id = ? ORDER BY changed_at DESC LIMIT ?"
+        "WHERE id = ? ORDER BY changed_at DESC LIMIT ?"
     );
     query.addBindValue(userId);
     query.addBindValue(checkCount);
@@ -493,7 +491,7 @@ bool UserRepository::setUserActive(const QString& userId, bool active)
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("UPDATE users SET is_active = ? WHERE user_id = ?");
+    query.prepare("UPDATE users SET is_active = ? WHERE id = ?");
     query.addBindValue(active ? 1 : 0);
     query.addBindValue(userId);
     
@@ -511,7 +509,7 @@ bool UserRepository::updatePermissions(const QString& userId, int permissions)
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("UPDATE users SET permissions = ? WHERE user_id = ?");
+    query.prepare("UPDATE users SET permissions = ? WHERE id = ?");
     query.addBindValue(permissions);
     query.addBindValue(userId);
     
@@ -523,11 +521,16 @@ bool UserRepository::updateLastLoginTime(const QString& userId)
     QMutexLocker locker(&m_mutex);
     
     QSqlQuery query(m_db);
-    query.prepare("UPDATE users SET last_login_at = ? WHERE user_id = ?");
+    query.prepare("UPDATE users SET last_login_at = ? WHERE id = ?");
     query.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
     query.addBindValue(userId);
     
-    return query.exec();
+    if (!query.exec()) {
+        qWarning() << "更新最后登录时间失败:" << query.lastError().text();
+        return false;
+    }
+    
+    return true;
 }
 
 // ==================== 活动日志 ====================
@@ -843,9 +846,7 @@ UserInfo UserRepository::buildUserInfoFromQuery(const QSqlQuery& query) const
     info.displayName = query.value("display_name").toString();
     info.email = query.value("email").toString();
     
-    int roleValue = query.value("role").toInt();
-    info.role = static_cast<UserRole>(roleValue);
-    qDebug() << "从数据库加载用户角色:" << info.username << "角色值:" << roleValue << "转换后:" << static_cast<int>(info.role);
+    info.role = static_cast<UserRole>(query.value("role").toInt());
     
     info.permissions = static_cast<Permissions>(query.value("permissions").toInt());
     info.isActive = query.value("is_active").toInt() == 1;

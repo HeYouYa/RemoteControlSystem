@@ -14,7 +14,6 @@ UserManagementViewModel::UserManagementViewModel(QObject* parent)
     , m_inactiveUsers(0)
     , m_isLoading(false)
 {
-    qDebug() << "UserManagementViewModel 构造函数被调用";
 }
 
 UserManagementViewModel::~UserManagementViewModel()
@@ -112,14 +111,9 @@ void UserManagementViewModel::loadUsers()
     
     // 转换为QVariantList
     m_users.clear();
-    qDebug() << "开始转换用户列表，共" << userList.size() << "个用户";
     for (const UserInfo& userInfo : userList) {
-        qDebug() << "处理用户:" << userInfo.username << "displayName:" << userInfo.displayName << "role:" << static_cast<int>(userInfo.role);
-        QVariantMap variant = userInfoToVariant(userInfo);
-        qDebug() << "转换后的Variant:" << variant;
-        m_users.append(variant);
+        m_users.append(userInfoToVariant(userInfo));
     }
-    qDebug() << "用户列表转换完成，m_users大小:" << m_users.size();
     
     // 更新统计信息
     updateStatistics();
@@ -327,16 +321,19 @@ void UserManagementViewModel::loadActivities(const QString& userId, int limit)
     
     QList<UserActivity> activityList = m_userService->getUserActivities(userId, limit);
     
-    // 转换为QVariantList
+    // 转换为QVariantList，只包含登录相关的活动
     m_activities.clear();
     for (const UserActivity& activity : activityList) {
-        m_activities.append(activityToVariant(activity));
+        // 只显示登录相关的活动
+        if (activity.activityType == "login_success" || activity.activityType == "login_failed") {
+            m_activities.append(activityToVariant(activity));
+        }
     }
     
     setLoadingState(false);
     emit activitiesChanged();
     
-    qInfo() << "活动日志加载完成,共" << activityList.size() << "条";
+    qInfo() << "活动日志加载完成,共" << m_activities.size() << "条（总活动" << activityList.size() << "条）";
 }
 
 QVariantMap UserManagementViewModel::getUserInfo(const QString& userId)
@@ -547,6 +544,12 @@ void UserManagementViewModel::applyFilters()
 {
     m_filteredUsers.clear();
     
+    // 如果没有用户数据，直接返回
+    if (m_users.isEmpty()) {
+        emit filteredUsersChanged();
+        return;
+    }
+    
     for (const auto& user : m_users) {
         QVariantMap userMap = user.toMap();
         bool include = true;
@@ -595,7 +598,6 @@ void UserManagementViewModel::setError(const QString& message)
 QVariantMap UserManagementViewModel::userInfoToVariant(const UserInfo& userInfo) const
 {
     QVariantMap variant;
-    qDebug() << "转换用户信息到Variant:" << userInfo.username << "displayName:" << userInfo.displayName << "role:" << static_cast<int>(userInfo.role);
     
     variant["userId"] = userInfo.userId;
     variant["username"] = userInfo.username;
@@ -647,7 +649,15 @@ QVariantMap UserManagementViewModel::activityToVariant(const UserActivity& activ
     variant["details"] = activity.details;
     
     // 为QML界面添加需要的字段
-    variant["username"] = activity.userId; // 暂时使用userId作为username
+    // 通过userId查找用户名
+    QString username = activity.userId;
+    if (m_userService) {
+        UserInfo userInfo = m_userService->getUserInfo(activity.userId);
+        if (!userInfo.userId.isEmpty()) {
+            username = userInfo.username;
+        }
+    }
+    variant["username"] = username;
     variant["success"] = (activity.activityType == "login_success");
     variant["errorMessage"] = activity.description.contains("失败") ? activity.description : "";
     

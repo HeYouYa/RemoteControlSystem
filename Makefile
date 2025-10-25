@@ -828,6 +828,7 @@ build/release/moc/moc_PermissionManager.cpp: src/application/security/Permission
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/application/security/PermissionManager.h -o build/release/moc/moc_PermissionManager.cpp
@@ -894,6 +895,7 @@ build/release/moc/moc_ICommunicationService.cpp: src/common/interfaces/ICommunic
 build/release/moc/moc_IUserService.cpp: src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/common/interfaces/IUserService.h -o build/release/moc/moc_IUserService.cpp
@@ -936,6 +938,7 @@ build/release/moc/moc_UserService.cpp: src/services/user/UserService.h \
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h \
 		build/release/moc/moc_predefs.h \
@@ -958,6 +961,7 @@ build/release/moc/moc_UserRepository.cpp: src/infrastructure/database/UserReposi
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/infrastructure/database/UserRepository.h -o build/release/moc/moc_UserRepository.cpp
@@ -1088,6 +1092,7 @@ build/release/moc/moc_LoginViewModel.cpp: src/viewmodels/LoginViewModel.h \
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/LoginViewModel.h -o build/release/moc/moc_LoginViewModel.cpp
@@ -1096,6 +1101,7 @@ build/release/moc/moc_UserManagementViewModel.cpp: src/viewmodels/UserManagement
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/UserManagementViewModel.h -o build/release/moc/moc_UserManagementViewModel.cpp
@@ -1117,18 +1123,7 @@ compiler_clean: compiler_rcc_clean compiler_moc_predefs_clean compiler_moc_heade
 ####### Compile
 
 build/release/obj/main.o: src/main.cpp src/application/ApplicationBootstrap.h \
-		src/core/container/ServiceContainer.h \
-		src/viewmodels/SerialTestViewModel.h \
-		src/core/command/CommandBus.h \
-		src/common/interfaces/ICommand.h \
-		src/core/event/EventBus.h \
-		src/common/interfaces/IEvent.h \
-		src/core/state/StateStore.h \
-		src/common/interfaces/IStateStore.h \
-		src/common/types/CoreTypes.h \
-		src/infrastructure/serialport/SerialPortManager.h \
-		src/common/interfaces/ICommunicationService.h \
-		src/common/interfaces/IService.h
+		src/core/container/ServiceContainer.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/main.o src/main.cpp
 
 build/release/obj/ServiceContainer.o: src/core/container/ServiceContainer.cpp src/core/container/ServiceContainer.h
@@ -1200,6 +1195,7 @@ build/release/obj/ApplicationBootstrap.o: src/application/ApplicationBootstrap.c
 		src/viewmodels/DeviceConfigTestViewModel.h \
 		src/services/user/UserService.h \
 		src/common/interfaces/IUserService.h \
+		src/infrastructure/database/UserRepository.h \
 		src/application/security/PermissionManager.h \
 		src/viewmodels/LoginViewModel.h \
 		src/viewmodels/UserManagementViewModel.h
@@ -1297,6 +1293,7 @@ build/release/obj/PermissionManager.o: src/application/security/PermissionManage
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		src/services/user/UserService.h \
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h
@@ -1342,6 +1339,7 @@ build/release/obj/UserService.o: src/services/user/UserService.cpp src/services/
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h \
 		src/infrastructure/database/UserRepository.h \
@@ -1360,7 +1358,8 @@ build/release/obj/MessageProtocol.o: src/infrastructure/serialport/MessageProtoc
 build/release/obj/UserRepository.o: src/infrastructure/database/UserRepository.cpp src/infrastructure/database/UserRepository.h \
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
-		src/common/types/CoreTypes.h
+		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserRepository.o src/infrastructure/database/UserRepository.cpp
 
 build/release/obj/CameraCodec.o: src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/camera/codecs/CameraCodec.h \
@@ -1446,15 +1445,18 @@ build/release/obj/LoginViewModel.o: src/viewmodels/LoginViewModel.cpp src/viewmo
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		src/services/user/UserService.h \
 		src/core/event/EventBus.h \
-		src/common/interfaces/IEvent.h
+		src/common/interfaces/IEvent.h \
+		src/application/security/PermissionManager.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/LoginViewModel.o src/viewmodels/LoginViewModel.cpp
 
 build/release/obj/UserManagementViewModel.o: src/viewmodels/UserManagementViewModel.cpp src/viewmodels/UserManagementViewModel.h \
 		src/common/interfaces/IUserService.h \
 		src/common/interfaces/IService.h \
 		src/common/types/CoreTypes.h \
+		src/application/security/SecurityPolicy.h \
 		src/services/user/UserService.h \
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h \

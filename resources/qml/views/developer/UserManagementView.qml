@@ -19,7 +19,7 @@ Rectangle {
     
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: 10
         spacing: 20
         
         // 标题栏
@@ -31,19 +31,13 @@ Rectangle {
             
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 15
-                
-                Text {
-                    text: "用户管理"
-                    font.pixelSize: 24
-                    font.bold: true
-                    color: "white"
-                }
-                
-                Item { Layout.fillWidth: true }
+                anchors.margins: 10
                 
                 Button {
-                    text: "返回"
+                    text: "← 返回"
+                    implicitWidth: 100
+                    implicitHeight: 45
+                    font.pixelSize: 16
                     background: Rectangle {
                         color: parent.pressed ? "#757575" : "#9E9E9E"
                         radius: 4
@@ -53,10 +47,24 @@ Rectangle {
                     }
                 }
                 
+                Item { width: 20 }
+                
+                Text {
+                    text: "用户管理"
+                    font.pixelSize: 26
+                    font.bold: true
+                    color: "white"
+                }
+                
+                Item { Layout.fillWidth: true }
+                
                 Button {
                     text: "刷新"
+                    implicitWidth: 100
+                    implicitHeight: 45
+                    font.pixelSize: 16
                     background: Rectangle {
-                        color: parent.pressed ? "#1976D2" : "#42A5F5"
+                        color: parent.pressed ? "#7B1FA2" : "#9C27B0"
                         radius: 4
                     }
                     onClicked: {
@@ -67,24 +75,30 @@ Rectangle {
                 }
                 
                 Button {
-                    text: "添加用户"
-                    background: Rectangle {
-                        color: parent.pressed ? "#388E3C" : "#4CAF50"
-                        radius: 4
-                    }
-                    onClicked: {
-                        addUserDialog.open()
-                    }
-                }
-                
-                Button {
                     text: "登录日志"
+                    implicitWidth: 120
+                    implicitHeight: 45
+                    font.pixelSize: 16
                     background: Rectangle {
                         color: parent.pressed ? "#FF9800" : "#FFC107"
                         radius: 4
                     }
                     onClicked: {
                         loginLogsDialog.open()
+                    }
+                }
+                
+                Button {
+                    text: "添加用户"
+                    implicitWidth: 120
+                    implicitHeight: 45
+                    font.pixelSize: 16
+                    background: Rectangle {
+                        color: parent.pressed ? "#388E3C" : "#4CAF50"
+                        radius: 4
+                    }
+                    onClicked: {
+                        addUserDialog.open()
                     }
                 }
             }
@@ -106,7 +120,7 @@ Rectangle {
                 
                 Text {
                     text: "搜索:"
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                 }
                 
                 TextField {
@@ -122,7 +136,7 @@ Rectangle {
                 
                 Text {
                     text: "角色筛选:"
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                 }
                 
                 ComboBox {
@@ -137,7 +151,7 @@ Rectangle {
                 
                 Text {
                     text: "状态筛选:"
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                 }
                 
                 ComboBox {
@@ -161,18 +175,34 @@ Rectangle {
             border.color: "#e0e0e0"
             border.width: 1
             
-            ScrollView {
+            Flickable {
+                id: userListFlickable
                 anchors.fill: parent
                 anchors.margins: 10
+                clip: true
+                
+                // 支持触摸式拖动滚动
+                interactive: true
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: userListView.width
+                contentHeight: userListView.contentHeight
+                
+                // 滚动条
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
                 
                 ListView {
                     id: userListView
+                    width: parent.width
+                    height: contentHeight
                     model: viewModel ? viewModel.filteredUsers : null
                     spacing: 5
+                    interactive: false
                     
                     delegate: Rectangle {
-                        width: userListView.width
-                        height: 80
+                        width: userListView.width - 5
+                        height: 100
                         color: index % 2 === 0 ? "#fafafa" : "white"
                         radius: 4
                         border.color: "#e0e0e0"
@@ -188,11 +218,12 @@ Rectangle {
                                 width: 50
                                 height: 50
                                 radius: 25
-                                color: getRoleColor(model.role)
+                                color: getRoleColor(modelData.role)
+                                Layout.alignment: Qt.AlignVCenter
                                 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: getRoleInitial(model.role)
+                                    text: getRoleInitial(modelData.role)
                                     font.pixelSize: 18
                                     font.bold: true
                                     color: "white"
@@ -200,89 +231,105 @@ Rectangle {
                             }
                             
                             // 用户信息
-                            ColumnLayout {
+                            Column {
                                 Layout.fillWidth: true
                                 spacing: 5
                                 
                                 Text {
-                                    text: model.username
-                                    font.pixelSize: 16
+                                    text: modelData.username
+                                    font.pixelSize: 18
                                     font.bold: true
                                 }
                                 
                                 Text {
-                                    text: model.displayName || "未设置姓名"
-                                    font.pixelSize: 14
+                                    text: modelData.displayName || "未设置姓名"
+                                    font.pixelSize: 16
                                     color: "#666"
                                 }
                                 
-                                RowLayout {
+                                Row {
                                     spacing: 10
                                     
                                     Text {
-                                        text: "角色: " + getRoleText(model.role)
-                                        font.pixelSize: 12
+                                        text: "角色: " + getRoleText(modelData.role)
+                                        font.pixelSize: 14
                                         color: "#666"
                                     }
                                     
                                     Text {
-                                        text: "状态: " + (model.isActive ? "活跃" : "禁用")
-                                        font.pixelSize: 12
-                                        color: model.isActive ? "#4CAF50" : "#F44336"
+                                        text: "状态: " + (modelData.isActive ? "活跃" : "禁用")
+                                        font.pixelSize: 14
+                                        color: modelData.isActive ? "#4CAF50" : "#F44336"
                                     }
                                     
                                     Text {
-                                        text: "最后登录: " + (model.lastLoginTime || "从未登录")
-                                        font.pixelSize: 12
+                                        text: "最后登录: " + (modelData.lastLoginTime || "从未登录")
+                                        font.pixelSize: 14
                                         color: "#666"
                                     }
                                 }
                             }
                             
-                            // 操作按钮
-                            RowLayout {
-                                spacing: 10
-                                
-                                Button {
-                                    text: "编辑"
-                                    background: Rectangle {
-                                        color: parent.pressed ? "#1976D2" : "#2196F3"
-                                        radius: 4
-                                    }
-                                    onClicked: {
-                                        editUserDialog.userId = model.userId
-                                        editUserDialog.username = model.username
-                                        editUserDialog.displayName = model.displayName || ""
-                                        editUserDialog.role = model.role
-                                        editUserDialog.isActive = model.isActive
-                                        editUserDialog.open()
-                                    }
+                            // 编辑按钮
+                            Button {
+                                text: "编辑"
+                                implicitWidth: 90
+                                implicitHeight: 45
+                                font.pixelSize: 15
+                                Layout.alignment: Qt.AlignVCenter
+                                background: Rectangle {
+                                    color: parent.pressed ? "#1976D2" : "#2196F3"
+                                    radius: 4
                                 }
-                                
-                                Button {
-                                    text: model.isActive ? "禁用" : "启用"
-                                    background: Rectangle {
-                                        color: parent.pressed ? "#D32F2F" : "#F44336"
-                                        radius: 4
-                                    }
-                                    onClicked: {
-                                        if (viewModel) {
-                                            viewModel.toggleUserStatus(model.userId)
+                                onClicked: {
+                                    editUserDialog.userId = modelData.userId
+                                    editUserDialog.username = modelData.username
+                                    editUserDialog.displayName = modelData.displayName || ""
+                                    editUserDialog.role = modelData.role
+                                    editUserDialog.isActive = modelData.isActive
+                                    editUserDialog.open()
+                                }
+                            }
+                            
+                            // 禁用/启用按钮
+                            Button {
+                                text: modelData.isActive ? "禁用" : "启用"
+                                implicitWidth: 90
+                                implicitHeight: 45
+                                font.pixelSize: 15
+                                Layout.alignment: Qt.AlignVCenter
+                                background: Rectangle {
+                                    color: {
+                                        if (modelData.isActive) {
+                                            return parent.pressed ? "#D32F2F" : "#F44336"  // 红色 - 禁用
+                                        } else {
+                                            return parent.pressed ? "#388E3C" : "#4CAF50"  // 绿色 - 启用
                                         }
                                     }
+                                    radius: 4
                                 }
-                                
-                                Button {
-                                    text: "删除"
-                                    background: Rectangle {
-                                        color: parent.pressed ? "#D32F2F" : "#F44336"
-                                        radius: 4
+                                onClicked: {
+                                    if (viewModel) {
+                                        viewModel.toggleUserStatus(modelData.userId)
                                     }
-                                    onClicked: {
-                                        deleteConfirmDialog.userId = model.userId
-                                        deleteConfirmDialog.username = model.username
-                                        deleteConfirmDialog.open()
-                                    }
+                                }
+                            }
+                            
+                            // 删除按钮
+                            Button {
+                                text: "删除"
+                                implicitWidth: 90
+                                implicitHeight: 45
+                                font.pixelSize: 15
+                                Layout.alignment: Qt.AlignVCenter
+                                background: Rectangle {
+                                    color: parent.pressed ? "#D32F2F" : "#F44336"
+                                    radius: 4
+                                }
+                                onClicked: {
+                                    deleteConfirmDialog.userId = modelData.userId
+                                    deleteConfirmDialog.username = modelData.username
+                                    deleteConfirmDialog.open()
                                 }
                             }
                         }
@@ -295,22 +342,39 @@ Rectangle {
     // 添加用户对话框
     Dialog {
         id: addUserDialog
-        title: "添加用户"
         width: 400
         height: 400
         modal: true
         anchors.centerIn: parent
         parent: root
         
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 15
+        header: Rectangle {
+            height: 50
+            color: "#4CAF50"
             
-            TextField {
-                id: newUsername
-                Layout.fillWidth: true
-                placeholderText: "用户名"
+            Text {
+                anchors.centerIn: parent
+                text: "添加用户"
+                font.pixelSize: 18
+                font.bold: true
+                color: "white"
             }
+        }
+        
+        contentItem: Item {
+            implicitWidth: 380
+            implicitHeight: 380
+            
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 15
+                
+                TextField {
+                    id: newUsername
+                    Layout.fillWidth: true
+                    placeholderText: "用户名"
+                }
             
             TextField {
                 id: newDisplayName
@@ -344,17 +408,37 @@ Rectangle {
                 
                 Button {
                     text: "取消"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     onClicked: addUserDialog.close()
                 }
                 
                 Button {
                     text: "确定"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     background: Rectangle {
                         color: parent.pressed ? "#388E3C" : "#4CAF50"
                         radius: 4
                     }
                     onClicked: {
-                        if (viewModel && newUsername.text && newPassword.text) {
+                        // 验证输入
+                        if (!newUsername.text) {
+                            showMessage("请输入用户名", true)
+                            return
+                        }
+                        if (!newPassword.text) {
+                            showMessage("请输入密码", true)
+                            return
+                        }
+                        if (newPassword.text.length < 6) {
+                            showMessage("密码长度至少6位", true)
+                            return
+                        }
+                        
+                        if (viewModel) {
                             viewModel.createUser(
                                 newUsername.text,
                                 newDisplayName.text,
@@ -362,13 +446,16 @@ Rectangle {
                                 getRoleFromText(newRole.currentText),
                                 newIsActive.checked
                             )
-                            addUserDialog.close()
+                            // 清空输入框
                             newUsername.text = ""
                             newDisplayName.text = ""
                             newPassword.text = ""
+                            // 关闭对话框
+                            addUserDialog.close()
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -376,12 +463,24 @@ Rectangle {
     // 编辑用户对话框
     Dialog {
         id: editUserDialog
-        title: "编辑用户"
         width: 400
         height: 400
         modal: true
         anchors.centerIn: parent
         parent: root
+        
+        header: Rectangle {
+            height: 50
+            color: "#2196F3"
+            
+            Text {
+                anchors.centerIn: parent
+                text: "编辑用户"
+                font.pixelSize: 18
+                font.bold: true
+                color: "white"
+            }
+        }
         
         property int userId: 0
         property string username: ""
@@ -389,16 +488,21 @@ Rectangle {
         property int role: 0
         property bool isActive: true
         
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 15
+        contentItem: Item {
+            implicitWidth: 380
+            implicitHeight: 380
             
-            TextField {
-                id: editUsername
-                Layout.fillWidth: true
-                placeholderText: "用户名"
-                text: editUserDialog.username
-            }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 15
+                
+                TextField {
+                    id: editUsername
+                    Layout.fillWidth: true
+                    placeholderText: "用户名"
+                    text: editUserDialog.username
+                }
             
             TextField {
                 id: editDisplayName
@@ -434,16 +538,32 @@ Rectangle {
                 
                 Button {
                     text: "取消"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     onClicked: editUserDialog.close()
                 }
                 
                 Button {
                     text: "确定"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     background: Rectangle {
                         color: parent.pressed ? "#1976D2" : "#2196F3"
                         radius: 4
                     }
                     onClicked: {
+                        // 验证输入
+                        if (!editUsername.text) {
+                            showMessage("请输入用户名", true)
+                            return
+                        }
+                        if (editPassword.text && editPassword.text.length < 6) {
+                            showMessage("密码长度至少6位", true)
+                            return
+                        }
+                        
                         if (viewModel) {
                             viewModel.updateUser(
                                 editUserDialog.userId,
@@ -453,11 +573,14 @@ Rectangle {
                                 getRoleFromText(editRole.currentText),
                                 editIsActive.checked
                             )
-                            editUserDialog.close()
+                            // 清空密码输入
                             editPassword.text = ""
+                            // 关闭对话框
+                            editUserDialog.close()
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -465,25 +588,42 @@ Rectangle {
     // 删除确认对话框
     Dialog {
         id: deleteConfirmDialog
-        title: "确认删除"
-        width: 300
-        height: 150
+        width: 400
+        height: 200
         modal: true
         anchors.centerIn: parent
         parent: root
         
+        header: Rectangle {
+            height: 50
+            color: "#F44336"
+            
+            Text {
+                anchors.centerIn: parent
+                text: "确认删除"
+                font.pixelSize: 18
+                font.bold: true
+                color: "white"
+            }
+        }
+        
         property int userId: 0
         property string username: ""
         
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 15
+        contentItem: Item {
+            implicitWidth: 380
+            implicitHeight: 180
             
-            Text {
-                text: "确定要删除用户 \"" + deleteConfirmDialog.username + "\" 吗？"
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-            }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 15
+                
+                Text {
+                    text: "确定要删除用户 \"" + deleteConfirmDialog.username + "\" 吗？"
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
             
             Text {
                 text: "此操作不可撤销！"
@@ -499,11 +639,17 @@ Rectangle {
                 
                 Button {
                     text: "取消"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     onClicked: deleteConfirmDialog.close()
                 }
                 
                 Button {
                     text: "删除"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     background: Rectangle {
                         color: parent.pressed ? "#D32F2F" : "#F44336"
                         radius: 4
@@ -515,6 +661,7 @@ Rectangle {
                         deleteConfirmDialog.close()
                     }
                 }
+            }
             }
         }
     }
@@ -584,21 +731,38 @@ Rectangle {
     // 登录日志对话框
     Dialog {
         id: loginLogsDialog
-        title: "用户登录日志"
         width: 800
         height: 500
         modal: true
         anchors.centerIn: parent
         parent: root
         
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 10
+        header: Rectangle {
+            height: 50
+            color: "#FF9800"
             
-            // 筛选栏
-            RowLayout {
-                Layout.fillWidth: true
+            Text {
+                anchors.centerIn: parent
+                text: "用户登录日志"
+                font.pixelSize: 18
+                font.bold: true
+                color: "white"
+            }
+        }
+        
+        contentItem: Item {
+            implicitWidth: 780
+            implicitHeight: 480
+            
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
                 spacing: 10
+                
+                // 筛选栏
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
                 
                 Text {
                     text: "用户筛选:"
@@ -608,33 +772,81 @@ Rectangle {
                 ComboBox {
                     id: logUserFilter
                     Layout.fillWidth: true
-                    model: ["全部用户"]
+                    model: {
+                        var users = ["全部用户"];
+                        if (viewModel && viewModel.users) {
+                            for (var i = 0; i < viewModel.users.length; i++) {
+                                users.push(viewModel.users[i].username);
+                            }
+                        }
+                        return users;
+                    }
                     onCurrentTextChanged: {
                         if (viewModel) {
-                            viewModel.loadActivities(currentText === "全部用户" ? "" : currentText)
+                            // 通过用户名查找userId
+                            var userId = "";
+                            if (currentText !== "全部用户") {
+                                for (var i = 0; i < viewModel.users.length; i++) {
+                                    if (viewModel.users[i].username === currentText) {
+                                        userId = viewModel.users[i].userId;
+                                        break;
+                                    }
+                                }
+                            }
+                            viewModel.loadActivities(userId)
                         }
                     }
                 }
                 
                 Button {
                     text: "刷新"
+                    implicitWidth: 100
+                    implicitHeight: 40
+                    font.pixelSize: 15
                     onClicked: {
                         if (viewModel) {
-                            viewModel.loadActivities(logUserFilter.currentText === "全部用户" ? "" : logUserFilter.currentText)
+                            // 通过用户名查找userId
+                            var userId = "";
+                            if (logUserFilter.currentText !== "全部用户") {
+                                for (var i = 0; i < viewModel.users.length; i++) {
+                                    if (viewModel.users[i].username === logUserFilter.currentText) {
+                                        userId = viewModel.users[i].userId;
+                                        break;
+                                    }
+                                }
+                            }
+                            viewModel.loadActivities(userId)
                         }
                     }
                 }
             }
             
             // 日志列表
-            ScrollView {
+            Flickable {
+                id: loginLogsFlickable
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.preferredHeight: 350
+                clip: true
+                
+                // 支持触摸式拖动滚动
+                interactive: true
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: loginLogsListView.width
+                contentHeight: loginLogsListView.contentHeight
+                
+                // 滚动条
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
                 
                 ListView {
                     id: loginLogsListView
+                    width: parent.width
+                    height: contentHeight
                     model: viewModel ? viewModel.activities : null
                     spacing: 5
+                    interactive: false
                     
                     delegate: Rectangle {
                         width: loginLogsListView.width
@@ -654,11 +866,11 @@ Rectangle {
                                 width: 40
                                 height: 40
                                 radius: 20
-                                color: model.success ? "#4CAF50" : "#F44336"
+                                color: modelData.success ? "#4CAF50" : "#F44336"
                                 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: model.success ? "✓" : "✗"
+                                    text: modelData.success ? "✓" : "✗"
                                     font.pixelSize: 16
                                     font.bold: true
                                     color: "white"
@@ -671,22 +883,22 @@ Rectangle {
                                 spacing: 5
                                 
                                 Text {
-                                    text: model.username + " - " + (model.success ? "登录成功" : "登录失败")
+                                    text: modelData.username + " - " + (modelData.success ? "登录成功" : "登录失败")
                                     font.pixelSize: 14
                                     font.bold: true
                                 }
                                 
                                 Text {
-                                    text: "时间: " + model.timestamp + " | IP: " + (model.ipAddress || "未知")
+                                    text: "时间: " + modelData.timestamp + " | IP: " + (modelData.ipAddress || "未知")
                                     font.pixelSize: 12
                                     color: "#666"
                                 }
                                 
                                 Text {
-                                    text: model.errorMessage || ""
+                                    text: modelData.errorMessage || ""
                                     font.pixelSize: 12
                                     color: "#F44336"
-                                    visible: !model.success && model.errorMessage
+                                    visible: !modelData.success && modelData.errorMessage
                                 }
                             }
                         }
@@ -694,15 +906,19 @@ Rectangle {
                 }
             }
             
-            // 关闭按钮
-            RowLayout {
-                Layout.fillWidth: true
-                
-                Item { Layout.fillWidth: true }
-                
-                Button {
-                    text: "关闭"
-                    onClicked: loginLogsDialog.close()
+                // 关闭按钮
+                RowLayout {
+                    Layout.fillWidth: true
+                    
+                    Item { Layout.fillWidth: true }
+                    
+                    Button {
+                        text: "关闭"
+                        implicitWidth: 100
+                        implicitHeight: 40
+                        font.pixelSize: 15
+                        onClicked: loginLogsDialog.close()
+                    }
                 }
             }
         }
@@ -726,12 +942,14 @@ Rectangle {
         parent: root
         
         property bool isError: false
+        property string text: ""
         
-        Text {
+        contentItem: Text {
             text: messageDialog.text
             color: messageDialog.isError ? "#F44336" : "#4CAF50"
             font.bold: true
-            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 }

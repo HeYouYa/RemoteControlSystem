@@ -111,7 +111,7 @@ LoginResult UserService::login(const QString& username, const QString& password)
     if (username.trimmed().isEmpty() || password.isEmpty()) {
         result.success = false;
         result.errorMessage = "用户名或密码不能为空";
-        logLoginActivity(username, false);
+        // 登录失败时不记录activity，因为没有有效的userId
         return result;
     }
     
@@ -120,7 +120,7 @@ LoginResult UserService::login(const QString& username, const QString& password)
     if (userInfo.userId.isEmpty()) {
         result.success = false;
         result.errorMessage = "用户名或密码错误";
-        logLoginActivity(username, false);
+        // 用户不存在时不记录activity
         return result;
     }
     

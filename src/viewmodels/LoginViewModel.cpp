@@ -1,5 +1,6 @@
 #include "LoginViewModel.h"
 #include "../services/user/UserService.h"
+#include "../application/security/PermissionManager.h"
 #include <QSettings>
 #include <QDebug>
 
@@ -8,6 +9,7 @@ namespace RCS {
 LoginViewModel::LoginViewModel(QObject* parent)
     : QObject(parent)
     , m_userService(nullptr)
+    , m_permissionManager(nullptr)
     , m_isLoggedIn(false)
     , m_isLoggingIn(false)
     , m_rememberMe(false)
@@ -33,6 +35,11 @@ void LoginViewModel::setUserService(UserService* userService)
             qInfo() << "收到用户登出信号:" << userId;
         });
     }
+}
+
+void LoginViewModel::setPermissionManager(PermissionManager* permissionManager)
+{
+    m_permissionManager = permissionManager;
 }
 
 void LoginViewModel::setRememberMe(bool remember)
@@ -76,6 +83,12 @@ void LoginViewModel::login(const QString& username, const QString& password)
         // 登录成功
         qInfo() << "LoginViewModel: 登录成功，准备发出loginSucceeded信号";
         setCurrentUser(result.userInfo, result.token);
+        
+        // 设置PermissionManager的当前用户
+        if (m_permissionManager) {
+            m_permissionManager->setCurrentUser(result.userInfo);
+            qInfo() << "LoginViewModel: 已设置PermissionManager当前用户:" << result.userInfo.username;
+        }
         
         // 如果选择了记住我,保存登录信息
         if (m_rememberMe) {

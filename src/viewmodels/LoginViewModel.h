@@ -42,6 +42,11 @@ public:
      */
     void setUserService(UserService* userService);
     
+    /**
+     * @brief 设置PermissionManager依赖
+     */
+    void setPermissionManager(class PermissionManager* permissionManager);
+    
     // 属性访问器
     bool isLoggedIn() const { return m_isLoggedIn; }
     QString currentUsername() const { return m_currentUsername; }
@@ -169,6 +174,7 @@ private:
     QString roleToString(UserRole role) const;
     
     UserService* m_userService;                     // 用户服务
+    PermissionManager* m_permissionManager;         // 权限管理器
     
     // 状态
     bool m_isLoggedIn;                              // 是否已登录

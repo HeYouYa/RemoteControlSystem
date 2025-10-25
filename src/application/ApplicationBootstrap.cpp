@@ -655,6 +655,12 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
         qCWarning(bootstrap) << "LoginViewModel UserService 获取失败";
     }
     
+    // 注入权限管理器
+    if (m_permissionManager) {
+        loginViewModel->setPermissionManager(m_permissionManager.get());
+        qCInfo(bootstrap) << "LoginViewModel PermissionManager 注入完成";
+    }
+    
     rootContext->setContextProperty("loginViewModel", loginViewModel);
     qCInfo(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
     
