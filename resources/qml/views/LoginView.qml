@@ -18,13 +18,10 @@ Rectangle {
         target: loginViewModel
         
         function onLoginSucceeded() {
-            console.log("QML: 收到loginSucceeded信号，用户名:", loginViewModel ? loginViewModel.currentUsername : "null")
-            console.log("QML: 发出loginSuccess信号")
             loginSuccess(loginViewModel ? loginViewModel.currentUsername : "")
         }
         
         function onLoginFailed(error) {
-            console.log("QML: 收到loginFailed信号，错误:", error)
             showMessage(error, true)
         }
         
@@ -37,11 +34,14 @@ Rectangle {
     
     // 组件加载时检查自动登录
     Component.onCompleted: {
-        console.log("LoginView: Component.onCompleted, viewModel:", viewModel)
-        console.log("LoginView: loginViewModel:", loginViewModel)
-        console.log("LoginView: Connections target:", loginViewModel)
+        // 使用直接连接方式确保信号连接可靠
+        if (loginViewModel) {
+            loginViewModel.loginSucceeded.connect(function() {
+                loginSuccess(loginViewModel.currentUsername)
+            })
+        }
+        
         if (viewModel && viewModel.checkAutoLogin()) {
-            console.log("自动登录成功")
             loginSuccess(viewModel.currentUsername)
         }
     }
