@@ -30,6 +30,7 @@ class UserManagementViewModel : public QObject
     
     // QML属性
     Q_PROPERTY(QVariantList users READ users NOTIFY usersChanged)
+    Q_PROPERTY(QVariantList filteredUsers READ filteredUsers NOTIFY filteredUsersChanged)
     Q_PROPERTY(QVariantList activities READ activities NOTIFY activitiesChanged)
     Q_PROPERTY(int totalUsers READ totalUsers NOTIFY statisticsChanged)
     Q_PROPERTY(int activeUsers READ activeUsers NOTIFY statisticsChanged)
@@ -54,6 +55,7 @@ public:
     
     // 属性访问器
     QVariantList users() const { return m_users; }
+    QVariantList filteredUsers() const { return m_filteredUsers; }
     QVariantList activities() const { return m_activities; }
     int totalUsers() const { return m_totalUsers; }
     int activeUsers() const { return m_activeUsers; }
@@ -153,11 +155,64 @@ public slots:
      */
     void clearError();
     
+    /**
+     * @brief 设置搜索文本
+     * @param searchText 搜索文本
+     */
+    Q_INVOKABLE void setSearchText(const QString& searchText);
+    
+    /**
+     * @brief 设置角色筛选
+     * @param roleFilter 角色筛选
+     */
+    Q_INVOKABLE void setRoleFilter(const QString& roleFilter);
+    
+    /**
+     * @brief 设置状态筛选
+     * @param statusFilter 状态筛选
+     */
+    Q_INVOKABLE void setStatusFilter(const QString& statusFilter);
+    
+    /**
+     * @brief 切换用户状态
+     * @param userId 用户ID
+     */
+    Q_INVOKABLE void toggleUserStatus(const QString& userId);
+    
+    /**
+     * @brief 创建用户（简化版本）
+     * @param username 用户名
+     * @param displayName 显示名称
+     * @param password 密码
+     * @param role 角色
+     * @param isActive 是否激活
+     */
+    Q_INVOKABLE void createUser(const QString& username, const QString& displayName, 
+                               const QString& password, int role, bool isActive);
+    
+    /**
+     * @brief 更新用户（简化版本）
+     * @param userId 用户ID
+     * @param username 用户名
+     * @param displayName 显示名称
+     * @param password 密码
+     * @param role 角色
+     * @param isActive 是否激活
+     */
+    Q_INVOKABLE void updateUser(const QString& userId, const QString& username, 
+                              const QString& displayName, const QString& password, 
+                              int role, bool isActive);
+    
 signals:
     /**
      * @brief 用户列表变化信号
      */
     void usersChanged();
+    
+    /**
+     * @brief 过滤后用户列表变化信号
+     */
+    void filteredUsersChanged();
     
     /**
      * @brief 活动日志变化信号
@@ -193,6 +248,11 @@ signals:
      * @brief 权限变化信号
      */
     void permissionsChanged();
+    
+    /**
+     * @brief 用户状态变化信号
+     */
+    void userStatusChanged();
     
     /**
      * @brief 操作成功信号
@@ -260,11 +320,22 @@ private:
      */
     UserRole stringToRole(const QString& roleStr) const;
     
+    /**
+     * @brief 应用过滤器
+     */
+    void applyFilters();
+    
+    /**
+     * @brief 设置错误消息
+     */
+    void setError(const QString& message);
+    
     UserService* m_userService;                     // 用户服务
     PermissionManager* m_permissionManager;         // 权限管理器
     
     // 数据
     QVariantList m_users;                           // 用户列表
+    QVariantList m_filteredUsers;                    // 过滤后的用户列表
     QVariantList m_activities;                      // 活动日志列表
     
     // 统计信息
@@ -274,6 +345,9 @@ private:
     
     // UI状态
     QString m_filterRole;                           // 过滤角色
+    QString m_searchText;                           // 搜索文本
+    QString m_roleFilter;                           // 角色筛选
+    QString m_statusFilter;                         // 状态筛选
     QString m_selectedUserId;                       // 选中的用户ID
     QString m_errorMessage;                         // 错误消息
     bool m_isLoading;                               // 是否正在加载

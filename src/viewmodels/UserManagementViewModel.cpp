@@ -118,6 +118,9 @@ void UserManagementViewModel::loadUsers()
     // 更新统计信息
     updateStatistics();
     
+    // 应用过滤器
+    applyFilters();
+    
     setLoadingState(false);
     emit usersChanged();
     
@@ -402,6 +405,185 @@ void UserManagementViewModel::clearError()
         m_errorMessage.clear();
         emit errorMessageChanged();
     }
+}
+
+void UserManagementViewModel::setSearchText(const QString& searchText)
+{
+    if (m_searchText != searchText) {
+        m_searchText = searchText;
+        applyFilters();
+    }
+}
+
+void UserManagementViewModel::setRoleFilter(const QString& roleFilter)
+{
+    if (m_roleFilter != roleFilter) {
+        m_roleFilter = roleFilter;
+        applyFilters();
+    }
+}
+
+void UserManagementViewModel::setStatusFilter(const QString& statusFilter)
+{
+    if (m_statusFilter != statusFilter) {
+        m_statusFilter = statusFilter;
+        applyFilters();
+    }
+}
+
+void UserManagementViewModel::toggleUserStatus(const QString& userId)
+{
+    if (!m_userService) {
+        setError("用户服务未初始化");
+        return;
+    }
+    
+    // 查找用户
+    UserInfo userInfo;
+    for (const auto& user : m_users) {
+        QVariantMap userMap = user.toMap();
+        if (userMap["userId"].toString() == userId) {
+            userInfo = variantToUserInfo(userMap);
+            break;
+        }
+    }
+    
+    if (userInfo.userId.isEmpty()) {
+        setError("用户不存在");
+        return;
+    }
+    
+    // 切换状态
+    userInfo.isActive = !userInfo.isActive;
+    
+    // 更新用户
+    UserOperationResult result = m_userService->updateUser(userInfo.userId, userInfo);
+    if (result.success) {
+        refreshUsers();
+        emit userStatusChanged();
+    } else {
+        setError(result.message);
+    }
+}
+
+void UserManagementViewModel::createUser(const QString& username, const QString& displayName, 
+                                       const QString& password, int role, bool isActive)
+{
+    if (!m_userService) {
+        setError("用户服务未初始化");
+        return;
+    }
+    
+    if (username.isEmpty() || password.isEmpty()) {
+        setError("用户名和密码不能为空");
+        return;
+    }
+    
+    UserInfo userInfo;
+    userInfo.username = username;
+    userInfo.displayName = displayName;
+    userInfo.role = static_cast<UserRole>(role);
+    userInfo.isActive = isActive;
+    userInfo.createdTime = QDateTime::currentDateTime();
+    
+    UserOperationResult result = m_userService->createUser(userInfo, password);
+    if (result.success) {
+        refreshUsers();
+        emit userCreated(userInfo.userId);
+    } else {
+        setError(result.message);
+    }
+}
+
+void UserManagementViewModel::updateUser(const QString& userId, const QString& username, 
+                                        const QString& displayName, const QString& password, 
+                                        int role, bool isActive)
+{
+    if (!m_userService) {
+        setError("用户服务未初始化");
+        return;
+    }
+    
+    if (username.isEmpty()) {
+        setError("用户名不能为空");
+        return;
+    }
+    
+    UserInfo userInfo;
+    userInfo.userId = userId;
+    userInfo.username = username;
+    userInfo.displayName = displayName;
+    userInfo.role = static_cast<UserRole>(role);
+    userInfo.isActive = isActive;
+    
+    UserOperationResult result;
+    if (!password.isEmpty()) {
+        // 如果提供了新密码，则重置密码
+        result = m_userService->resetPassword(userId, password);
+        if (result.success) {
+            // 密码重置成功后，更新用户信息
+            result = m_userService->updateUser(userId, userInfo);
+        }
+    } else {
+        // 只更新用户信息
+        result = m_userService->updateUser(userId, userInfo);
+    }
+    
+    if (result.success) {
+        refreshUsers();
+        emit userUpdated(userId);
+    } else {
+        setError(result.message);
+    }
+}
+
+void UserManagementViewModel::applyFilters()
+{
+    m_filteredUsers.clear();
+    
+    for (const auto& user : m_users) {
+        QVariantMap userMap = user.toMap();
+        bool include = true;
+        
+        // 搜索文本过滤
+        if (!m_searchText.isEmpty()) {
+            QString username = userMap["username"].toString();
+            QString displayName = userMap["displayName"].toString();
+            if (!username.contains(m_searchText, Qt::CaseInsensitive) && 
+                !displayName.contains(m_searchText, Qt::CaseInsensitive)) {
+                include = false;
+            }
+        }
+        
+        // 角色过滤
+        if (!m_roleFilter.isEmpty() && m_roleFilter != "全部") {
+            QString roleText = userMap["roleString"].toString();
+            if (roleText != m_roleFilter) {
+                include = false;
+            }
+        }
+        
+        // 状态过滤
+        if (!m_statusFilter.isEmpty() && m_statusFilter != "全部") {
+            bool isActive = userMap["isActive"].toBool();
+            QString statusText = isActive ? "活跃" : "禁用";
+            if (statusText != m_statusFilter) {
+                include = false;
+            }
+        }
+        
+        if (include) {
+            m_filteredUsers.append(user);
+        }
+    }
+    
+    emit filteredUsersChanged();
+}
+
+void UserManagementViewModel::setError(const QString& message)
+{
+    m_errorMessage = message;
+    emit errorMessageChanged();
 }
 
 QVariantMap UserManagementViewModel::userInfoToVariant(const UserInfo& userInfo) const

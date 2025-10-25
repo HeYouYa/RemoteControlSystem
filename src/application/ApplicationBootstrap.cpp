@@ -250,11 +250,15 @@ bool ApplicationBootstrap::configureCoreArchitecture()
         return false;
     }
     
-    // 运行自检测试
+    // 运行自检测试（仅在调试模式下）
+#ifdef QT_DEBUG
     if (!m_coreArchitecture->runSelfTest()) {
         qCCritical(bootstrap) << "核心架构自检失败";
         return false;
     }
+#else
+    qCInfo(bootstrap) << "发布版本跳过核心架构自检测试";
+#endif
     
     // 将核心服务注册到容器
     auto stateStore = m_coreArchitecture->getStateStore();

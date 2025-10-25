@@ -221,7 +221,7 @@ Rectangle {
                                     }
                                     
                                     Text {
-                                        text: "最后登录: " + (model.lastLoginAt || "从未登录")
+                                        text: "最后登录: " + (model.lastLoginTime || "从未登录")
                                         font.pixelSize: 12
                                         color: "#666"
                                     }
@@ -239,7 +239,7 @@ Rectangle {
                                         radius: 4
                                     }
                                     onClicked: {
-                                        editUserDialog.userId = model.id
+                                        editUserDialog.userId = model.userId
                                         editUserDialog.username = model.username
                                         editUserDialog.displayName = model.displayName || ""
                                         editUserDialog.role = model.role
@@ -256,7 +256,7 @@ Rectangle {
                                     }
                                     onClicked: {
                                         if (viewModel) {
-                                            viewModel.toggleUserStatus(model.id)
+                                            viewModel.toggleUserStatus(model.userId)
                                         }
                                     }
                                 }
@@ -268,7 +268,7 @@ Rectangle {
                                         radius: 4
                                     }
                                     onClicked: {
-                                        deleteConfirmDialog.userId = model.id
+                                        deleteConfirmDialog.userId = model.userId
                                         deleteConfirmDialog.username = model.username
                                         deleteConfirmDialog.open()
                                     }

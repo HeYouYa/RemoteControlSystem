@@ -4,6 +4,9 @@
 #include "event/EventBus.h"
 #include "query/QueryBus.h"
 #include "../common/types/CoreTypes.h"
+#include <QLoggingCategory>
+
+Q_LOGGING_CATEGORY(coreArch, "RCS.CoreArchitecture")
 
 namespace RCS {
 
@@ -35,7 +38,7 @@ public:
     bool handle(std::shared_ptr<ICommand> command) override {
         if (!command) return false;
         
-        qDebug() << "测试命令处理器处理命令:" << command->getType();
+        qCDebug(coreArch) << "测试命令处理器处理命令:" << command->getType();
         
         // 模拟处理
         QThread::msleep(10);
@@ -75,7 +78,7 @@ public:
     void handle(std::shared_ptr<IEvent> event) override {
         if (!event) return;
         
-        qDebug() << "测试事件处理器处理事件:" << event->getType();
+        qCDebug(coreArch) << "测试事件处理器处理事件:" << event->getType();
         m_handledEvents.append(event->getType());
     }
     
@@ -118,7 +121,7 @@ public:
             return std::make_shared<QueryResult>(false, QVariant(), "查询对象为空");
         }
         
-        qDebug() << "测试查询处理器处理查询:" << query->getType();
+        qCDebug(coreArch) << "测试查询处理器处理查询:" << query->getType();
         
         // 模拟查询处理
         QThread::msleep(5);
@@ -229,7 +232,7 @@ void CoreArchitecture::shutdown()
 
 bool CoreArchitecture::runSelfTest()
 {
-    qDebug() << "运行核心架构自检...";
+    qCDebug(coreArch) << "运行核心架构自检...";
     
     bool allTestsPassed = true;
     
@@ -258,7 +261,7 @@ bool CoreArchitecture::runSelfTest()
     }
     
     if (allTestsPassed) {
-        qDebug() << "核心架构自检通过";
+        qCDebug(coreArch) << "核心架构自检通过";
     } else {
         qCritical() << "核心架构自检失败";
     }
@@ -324,7 +327,7 @@ void CoreArchitecture::registerCoreServices()
 
 bool CoreArchitecture::testStateStore()
 {
-    qDebug() << "测试状态管理系统...";
+    qCDebug(coreArch) << "测试状态管理系统...";
     
     if (!m_stateStore) {
         qCritical() << "状态存储未创建";
@@ -395,7 +398,7 @@ bool CoreArchitecture::testStateStore()
         // 清理订阅
         m_stateStore->unsubscribe(subscriptionId);
         
-        qDebug() << "状态管理系统测试通过";
+        qCDebug(coreArch) << "状态管理系统测试通过";
         return true;
         
     } catch (const std::exception& e) {
@@ -406,7 +409,7 @@ bool CoreArchitecture::testStateStore()
 
 bool CoreArchitecture::testCommandBus()
 {
-    qDebug() << "测试命令总线...";
+    qCDebug(coreArch) << "测试命令总线...";
     
     if (!m_commandBus) {
         qCritical() << "命令总线未创建";
@@ -442,7 +445,7 @@ bool CoreArchitecture::testCommandBus()
         // 清理
         m_commandBus->unregisterHandler("TEST_COMMAND");
         
-        qDebug() << "命令总线测试通过";
+        qCDebug(coreArch) << "命令总线测试通过";
         return true;
         
     } catch (const std::exception& e) {
@@ -453,7 +456,7 @@ bool CoreArchitecture::testCommandBus()
 
 bool CoreArchitecture::testEventBus()
 {
-    qDebug() << "测试事件总线...";
+    qCDebug(coreArch) << "测试事件总线...";
     
     if (!m_eventBus) {
         qCritical() << "事件总线未创建";
@@ -501,7 +504,7 @@ bool CoreArchitecture::testEventBus()
         m_eventBus->unsubscribe(subscriptionId);
         m_eventBus->unregisterHandler("TEST_EVENT");
         
-        qDebug() << "事件总线测试通过";
+        qCDebug(coreArch) << "事件总线测试通过";
         return true;
         
     } catch (const std::exception& e) {
@@ -512,7 +515,7 @@ bool CoreArchitecture::testEventBus()
 
 bool CoreArchitecture::testQueryBus()
 {
-    qDebug() << "测试查询总线...";
+    qCDebug(coreArch) << "测试查询总线...";
     
     if (!m_queryBus) {
         qCritical() << "查询总线未创建";
@@ -573,7 +576,7 @@ bool CoreArchitecture::testQueryBus()
         // 清理
         m_queryBus->unregisterHandler("TEST_QUERY");
         
-        qDebug() << "查询总线测试通过";
+        qCDebug(coreArch) << "查询总线测试通过";
         return true;
         
     } catch (const std::exception& e) {
