@@ -7,6 +7,7 @@ Rectangle {
     color: "#f5f5f5"
     
     property var viewModel: userManagementViewModel
+    property string selectedUserId: ""  // 当前选中的用户ID
     
     // 信号定义
     signal backRequested()
@@ -20,7 +21,7 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
-        spacing: 20
+        spacing: 10
         
         // 标题栏
         Rectangle {
@@ -187,6 +188,11 @@ Rectangle {
                 contentWidth: userListView.width
                 contentHeight: userListView.contentHeight
                 
+                // 滚动优化参数
+                flickableDirection: Flickable.VerticalFlick
+                maximumFlickVelocity: 2500
+                flickDeceleration: 1500
+                
                 // 滚动条
                 ScrollBar.vertical: ScrollBar {
                     policy: ScrollBar.AsNeeded
@@ -194,37 +200,54 @@ Rectangle {
                 
                 ListView {
                     id: userListView
-                    width: parent.width
+                    width: userListFlickable.width
                     height: contentHeight
                     model: viewModel ? viewModel.filteredUsers : null
                     spacing: 5
                     interactive: false
                     
                     delegate: Rectangle {
-                        width: userListView.width - 5
-                        height: 100
-                        color: index % 2 === 0 ? "#fafafa" : "white"
-                        radius: 4
-                        border.color: "#e0e0e0"
-                        border.width: 1
+                        id: userDelegate
+                        width: userListView.width
+                        height: 120
+                        color: root.selectedUserId === modelData.userId ? "#E3F2FD" : "#f9f9f9"
+                        radius: 6
+                        border.color: root.selectedUserId === modelData.userId ? "#2196F3" : "#BDBDBD"
+                        border.width: root.selectedUserId === modelData.userId ? 3 : 1
+                        
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                root.selectedUserId = modelData.userId
+                            }
+                            z: -1
+                        }
                         
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 15
-                            spacing: 15
+                            anchors.leftMargin: 15
+                            anchors.rightMargin: 15
+                            anchors.topMargin: 15
+                            anchors.bottomMargin: 15
+                            spacing: 0
+                            
+                            // 左侧固定间距
+                            Item {
+                                width: 20
+                            }
                             
                             // 用户头像
                             Rectangle {
-                                width: 50
-                                height: 50
-                                radius: 25
+                                width: 60
+                                height: 60
+                                radius: 30
                                 color: getRoleColor(modelData.role)
                                 Layout.alignment: Qt.AlignVCenter
                                 
                                 Text {
                                     anchors.centerIn: parent
                                     text: getRoleInitial(modelData.role)
-                                    font.pixelSize: 18
+                                    font.pixelSize: 20
                                     font.bold: true
                                     color: "white"
                                 }
@@ -233,6 +256,7 @@ Rectangle {
                             // 用户信息
                             Column {
                                 Layout.fillWidth: true
+                                Layout.maximumWidth: 300
                                 spacing: 5
                                 
                                 Text {
@@ -273,13 +297,14 @@ Rectangle {
                             // 编辑按钮
                             Button {
                                 text: "编辑"
-                                implicitWidth: 90
-                                implicitHeight: 45
-                                font.pixelSize: 15
+                                implicitWidth: 110
+                                implicitHeight: 50
+                                font.pixelSize: 16
                                 Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: 8
                                 background: Rectangle {
                                     color: parent.pressed ? "#1976D2" : "#2196F3"
-                                    radius: 4
+                                    radius: 6
                                 }
                                 onClicked: {
                                     editUserDialog.userId = modelData.userId
@@ -294,10 +319,11 @@ Rectangle {
                             // 禁用/启用按钮
                             Button {
                                 text: modelData.isActive ? "禁用" : "启用"
-                                implicitWidth: 90
-                                implicitHeight: 45
-                                font.pixelSize: 15
+                                implicitWidth: 110
+                                implicitHeight: 50
+                                font.pixelSize: 16
                                 Layout.alignment: Qt.AlignVCenter
+                                Layout.rightMargin: 8
                                 background: Rectangle {
                                     color: {
                                         if (modelData.isActive) {
@@ -306,7 +332,7 @@ Rectangle {
                                             return parent.pressed ? "#388E3C" : "#4CAF50"  // 绿色 - 启用
                                         }
                                     }
-                                    radius: 4
+                                    radius: 6
                                 }
                                 onClicked: {
                                     if (viewModel) {
@@ -318,13 +344,13 @@ Rectangle {
                             // 删除按钮
                             Button {
                                 text: "删除"
-                                implicitWidth: 90
-                                implicitHeight: 45
-                                font.pixelSize: 15
+                                implicitWidth: 110
+                                implicitHeight: 50
+                                font.pixelSize: 16
                                 Layout.alignment: Qt.AlignVCenter
                                 background: Rectangle {
                                     color: parent.pressed ? "#D32F2F" : "#F44336"
-                                    radius: 4
+                                    radius: 6
                                 }
                                 onClicked: {
                                     deleteConfirmDialog.userId = modelData.userId
@@ -737,6 +763,8 @@ Rectangle {
         anchors.centerIn: parent
         parent: root
         
+        property string selectedLogId: ""  // 当前选中的日志ID
+        
         header: Rectangle {
             height: 50
             color: "#FF9800"
@@ -816,6 +844,9 @@ Rectangle {
                                 }
                             }
                             viewModel.loadActivities(userId)
+                            
+                            // 跳转到顶部
+                            loginLogsFlickable.contentY = 0
                         }
                     }
                 }
@@ -835,6 +866,11 @@ Rectangle {
                 contentWidth: loginLogsListView.width
                 contentHeight: loginLogsListView.contentHeight
                 
+                // 滚动优化参数
+                flickableDirection: Flickable.VerticalFlick
+                maximumFlickVelocity: 2500
+                flickDeceleration: 1500
+                
                 // 滚动条
                 ScrollBar.vertical: ScrollBar {
                     policy: ScrollBar.AsNeeded
@@ -842,7 +878,7 @@ Rectangle {
                 
                 ListView {
                     id: loginLogsListView
-                    width: parent.width
+                    width: loginLogsFlickable.width
                     height: contentHeight
                     model: viewModel ? viewModel.activities : null
                     spacing: 5
@@ -850,28 +886,38 @@ Rectangle {
                     
                     delegate: Rectangle {
                         width: loginLogsListView.width
-                        height: 60
-                        color: index % 2 === 0 ? "#fafafa" : "white"
+                        height: 100
+                        color: loginLogsDialog.selectedLogId === modelData.activityId ? "#FFF3E0" : (index % 2 === 0 ? "#fafafa" : "white")
                         radius: 4
-                        border.color: "#e0e0e0"
-                        border.width: 1
+                        border.color: loginLogsDialog.selectedLogId === modelData.activityId ? "#FF9800" : "#BDBDBD"
+                        border.width: loginLogsDialog.selectedLogId === modelData.activityId ? 3 : 1
+                        
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                loginLogsDialog.selectedLogId = modelData.activityId
+                            }
+                            propagateComposedEvents: true
+                            z: -1
+                        }
                         
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 10
+                            anchors.margins: 15
                             spacing: 15
                             
-                            // 用户头像
+                            // 状态图标
                             Rectangle {
                                 width: 40
                                 height: 40
                                 radius: 20
                                 color: modelData.success ? "#4CAF50" : "#F44336"
+                                Layout.alignment: Qt.AlignVCenter
                                 
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData.success ? "✓" : "✗"
-                                    font.pixelSize: 16
+                                    font.pixelSize: 18
                                     font.bold: true
                                     color: "white"
                                 }
@@ -880,18 +926,22 @@ Rectangle {
                             // 日志信息
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 5
+                                Layout.alignment: Qt.AlignVCenter
+                                spacing: 6
                                 
                                 Text {
                                     text: modelData.username + " - " + (modelData.success ? "登录成功" : "登录失败")
-                                    font.pixelSize: 14
+                                    font.pixelSize: 16
                                     font.bold: true
+                                    color: "#333"
+                                    Layout.fillWidth: true
                                 }
                                 
                                 Text {
                                     text: "时间: " + modelData.timestamp + " | IP: " + (modelData.ipAddress || "未知")
-                                    font.pixelSize: 12
+                                    font.pixelSize: 13
                                     color: "#666"
+                                    Layout.fillWidth: true
                                 }
                                 
                                 Text {
@@ -899,6 +949,9 @@ Rectangle {
                                     font.pixelSize: 12
                                     color: "#F44336"
                                     visible: !modelData.success && modelData.errorMessage
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                    Layout.maximumHeight: 30
                                 }
                             }
                         }
