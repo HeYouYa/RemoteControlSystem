@@ -297,7 +297,7 @@ Rectangle {
         id: addUserDialog
         title: "添加用户"
         width: 400
-        height: 300
+        height: 400
         modal: true
         anchors.centerIn: parent
         parent: root
@@ -378,7 +378,7 @@ Rectangle {
         id: editUserDialog
         title: "编辑用户"
         width: 400
-        height: 300
+        height: 400
         modal: true
         anchors.centerIn: parent
         parent: root

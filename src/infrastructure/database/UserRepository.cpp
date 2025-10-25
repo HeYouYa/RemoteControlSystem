@@ -149,10 +149,14 @@ bool UserRepository::createTables()
     QString createActivitiesTable = R"(
         CREATE TABLE user_activities (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
+            activity_id TEXT UNIQUE NOT NULL,
+            user_id TEXT NOT NULL,
             activity_type TEXT NOT NULL,
             description TEXT,
+            details TEXT,
             timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+            ip_address TEXT,
+            user_agent TEXT,
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
     )";
@@ -838,7 +842,11 @@ UserInfo UserRepository::buildUserInfoFromQuery(const QSqlQuery& query) const
     info.username = query.value("username").toString();
     info.displayName = query.value("display_name").toString();
     info.email = query.value("email").toString();
-    info.role = static_cast<UserRole>(query.value("role").toInt());
+    
+    int roleValue = query.value("role").toInt();
+    info.role = static_cast<UserRole>(roleValue);
+    qDebug() << "从数据库加载用户角色:" << info.username << "角色值:" << roleValue << "转换后:" << static_cast<int>(info.role);
+    
     info.permissions = static_cast<Permissions>(query.value("permissions").toInt());
     info.isActive = query.value("is_active").toInt() == 1;
     info.createdTime = QDateTime::fromString(query.value("created_at").toString(), Qt::ISODate);
