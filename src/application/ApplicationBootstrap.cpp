@@ -153,7 +153,7 @@ void ApplicationBootstrap::configureQmlEngine(QQmlApplicationEngine* engine)
         return;
     }
     
-    qCDebug(bootstrap) << "配置QML引擎";
+    qCInfo(bootstrap) << "配置QML引擎";
     
     // 注册QML类型
     registerQmlTypes();
@@ -161,7 +161,7 @@ void ApplicationBootstrap::configureQmlEngine(QQmlApplicationEngine* engine)
     // 设置QML上下文属性
     setupQmlContext(engine);
     
-    qCDebug(bootstrap) << "QML引擎配置完成";
+    qCInfo(bootstrap) << "QML引擎配置完成";
 }
 
 void ApplicationBootstrap::registerMetaTypes()
@@ -511,7 +511,7 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
         return;
     }
     
-    qCDebug(bootstrap) << "设置QML上下文属性";
+    qCInfo(bootstrap) << "设置QML上下文属性";
     
     auto rootContext = engine->rootContext();
     
@@ -603,19 +603,19 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCDebug(bootstrap) << "DeviceConfigTestViewModel 已设置到 QML 上下文";
     
     // 创建并配置 LoginViewModel
-    qCDebug(bootstrap) << "创建 LoginViewModel";
+    qCInfo(bootstrap) << "创建 LoginViewModel";
     auto loginViewModel = new LoginViewModel(engine);
     
     // 注入用户服务
     if (m_userService) {
         loginViewModel->setUserService(m_userService.get());
-        qCDebug(bootstrap) << "LoginViewModel UserService 注入完成";
+        qCInfo(bootstrap) << "LoginViewModel UserService 注入完成";
     } else {
         qCWarning(bootstrap) << "LoginViewModel UserService 获取失败";
     }
     
     rootContext->setContextProperty("loginViewModel", loginViewModel);
-    qCDebug(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
+    qCInfo(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
     
     // 创建并配置 UserManagementViewModel
     qCDebug(bootstrap) << "创建 UserManagementViewModel";

@@ -120,7 +120,7 @@ signals:
     /**
      * @brief 登录失败信号
      */
-    void loginFailed(const QString& error);
+    void loginFailed(const QString& errorMessage);
     
     /**
      * @brief 登出成功信号

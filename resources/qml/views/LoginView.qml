@@ -13,21 +13,14 @@ Rectangle {
     // 信号定义
     signal loginSuccess(string username)
     
-    // 组件加载时检查自动登录
-    Component.onCompleted: {
-        if (viewModel && viewModel.checkAutoLogin()) {
-            console.log("自动登录成功")
-            loginSuccess(viewModel.currentUsername)
-        }
-    }
-    
     // 监听ViewModel的登录状态
     Connections {
-        target: viewModel
+        target: loginViewModel
         
         function onLoginSucceeded() {
-            console.log("登录成功:", viewModel.currentUsername)
-            loginSuccess(viewModel.currentUsername)
+            console.log("QML: 收到loginSucceeded信号，用户名:", loginViewModel ? loginViewModel.currentUsername : "null")
+            console.log("QML: 发出loginSuccess信号")
+            loginSuccess(loginViewModel ? loginViewModel.currentUsername : "")
         }
         
         function onLoginFailed(error) {
@@ -39,6 +32,15 @@ Rectangle {
             if (viewModel && viewModel.errorMessage !== "") {
                 showMessage(viewModel.errorMessage, true)
             }
+        }
+    }
+    
+    // 组件加载时检查自动登录
+    Component.onCompleted: {
+        console.log("LoginView: Component.onCompleted, viewModel:", viewModel)
+        if (viewModel && viewModel.checkAutoLogin()) {
+            console.log("自动登录成功")
+            loginSuccess(viewModel.currentUsername)
         }
     }
     

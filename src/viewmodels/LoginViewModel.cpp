@@ -12,6 +12,7 @@ LoginViewModel::LoginViewModel(QObject* parent)
     , m_isLoggingIn(false)
     , m_rememberMe(false)
 {
+    qInfo() << "LoginViewModel 构造函数被调用";
 }
 
 LoginViewModel::~LoginViewModel()
@@ -44,6 +45,8 @@ void LoginViewModel::setRememberMe(bool remember)
 
 void LoginViewModel::login(const QString& username, const QString& password)
 {
+    qInfo() << "LoginViewModel::login 被调用，用户名:" << username;
+    
     if (!m_userService) {
         setErrorMessage("用户服务未初始化");
         emit loginFailed(m_errorMessage);
@@ -71,6 +74,7 @@ void LoginViewModel::login(const QString& username, const QString& password)
     
     if (result.success) {
         // 登录成功
+        qInfo() << "LoginViewModel: 登录成功，准备发出loginSucceeded信号";
         setCurrentUser(result.userInfo, result.token);
         
         // 如果选择了记住我,保存登录信息
@@ -80,7 +84,7 @@ void LoginViewModel::login(const QString& username, const QString& password)
             clearLoginInfo();
         }
         
-        qInfo() << "登录成功:" << username;
+        qInfo() << "LoginViewModel: 发出loginSucceeded信号";
         emit loginSucceeded();
     } else {
         // 登录失败
