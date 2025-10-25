@@ -112,7 +112,9 @@ void UserManagementViewModel::loadUsers()
     // 转换为QVariantList
     m_users.clear();
     for (const UserInfo& userInfo : userList) {
-        m_users.append(userInfoToVariant(userInfo));
+        QVariantMap variant = userInfoToVariant(userInfo);
+        qDebug() << "加载用户:" << variant;
+        m_users.append(variant);
     }
     
     // 更新统计信息

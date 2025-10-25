@@ -76,6 +76,17 @@ Rectangle {
                         addUserDialog.open()
                     }
                 }
+                
+                Button {
+                    text: "登录日志"
+                    background: Rectangle {
+                        color: parent.pressed ? "#FF9800" : "#FFC107"
+                        radius: 4
+                    }
+                    onClicked: {
+                        loginLogsDialog.open()
+                    }
+                }
             }
         }
         
@@ -287,6 +298,9 @@ Rectangle {
         title: "添加用户"
         width: 400
         height: 300
+        modal: true
+        anchors.centerIn: parent
+        parent: root
         
         ColumnLayout {
             anchors.fill: parent
@@ -365,6 +379,9 @@ Rectangle {
         title: "编辑用户"
         width: 400
         height: 300
+        modal: true
+        anchors.centerIn: parent
+        parent: root
         
         property int userId: 0
         property string username: ""
@@ -451,6 +468,9 @@ Rectangle {
         title: "确认删除"
         width: 300
         height: 150
+        modal: true
+        anchors.centerIn: parent
+        parent: root
         
         property int userId: 0
         property string username: ""
@@ -561,6 +581,133 @@ Rectangle {
         }
     }
     
+    // 登录日志对话框
+    Dialog {
+        id: loginLogsDialog
+        title: "用户登录日志"
+        width: 800
+        height: 500
+        modal: true
+        anchors.centerIn: parent
+        parent: root
+        
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+            
+            // 筛选栏
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                
+                Text {
+                    text: "用户筛选:"
+                    font.pixelSize: 14
+                }
+                
+                ComboBox {
+                    id: logUserFilter
+                    Layout.fillWidth: true
+                    model: ["全部用户"]
+                    onCurrentTextChanged: {
+                        if (viewModel) {
+                            viewModel.loadActivities(currentText === "全部用户" ? "" : currentText)
+                        }
+                    }
+                }
+                
+                Button {
+                    text: "刷新"
+                    onClicked: {
+                        if (viewModel) {
+                            viewModel.loadActivities(logUserFilter.currentText === "全部用户" ? "" : logUserFilter.currentText)
+                        }
+                    }
+                }
+            }
+            
+            // 日志列表
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                
+                ListView {
+                    id: loginLogsListView
+                    model: viewModel ? viewModel.activities : null
+                    spacing: 5
+                    
+                    delegate: Rectangle {
+                        width: loginLogsListView.width
+                        height: 60
+                        color: index % 2 === 0 ? "#fafafa" : "white"
+                        radius: 4
+                        border.color: "#e0e0e0"
+                        border.width: 1
+                        
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 15
+                            
+                            // 用户头像
+                            Rectangle {
+                                width: 40
+                                height: 40
+                                radius: 20
+                                color: model.success ? "#4CAF50" : "#F44336"
+                                
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: model.success ? "✓" : "✗"
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                    color: "white"
+                                }
+                            }
+                            
+                            // 日志信息
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 5
+                                
+                                Text {
+                                    text: model.username + " - " + (model.success ? "登录成功" : "登录失败")
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                
+                                Text {
+                                    text: "时间: " + model.timestamp + " | IP: " + (model.ipAddress || "未知")
+                                    font.pixelSize: 12
+                                    color: "#666"
+                                }
+                                
+                                Text {
+                                    text: model.errorMessage || ""
+                                    font.pixelSize: 12
+                                    color: "#F44336"
+                                    visible: !model.success && model.errorMessage
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 关闭按钮
+            RowLayout {
+                Layout.fillWidth: true
+                
+                Item { Layout.fillWidth: true }
+                
+                Button {
+                    text: "关闭"
+                    onClicked: loginLogsDialog.close()
+                }
+            }
+        }
+    }
+    
     // 消息提示
     function showMessage(message, isError) {
         messageDialog.text = message
@@ -574,6 +721,9 @@ Rectangle {
         title: "提示"
         width: 300
         height: 100
+        modal: true
+        anchors.centerIn: parent
+        parent: root
         
         property bool isError: false
         
