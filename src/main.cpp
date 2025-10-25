@@ -9,8 +9,12 @@
 #include "application/ApplicationBootstrap.h"
 // 串口测试ViewModel
 #include "viewmodels/SerialTestViewModel.h"
+// 用户管理ViewModel
+#include "viewmodels/LoginViewModel.h"
+#include "viewmodels/UserManagementViewModel.h"
 // 核心类型
 #include "common/types/CoreTypes.h"
+#include "application/security/SecurityPolicy.h"
 #include "common/interfaces/ICommunicationService.h"
 
 Q_LOGGING_CATEGORY(mainLog, "RCS.Main")
@@ -78,7 +82,25 @@ void registerMetaTypes()
     qRegisterMetaType<RCS::ConnectionState>("ConnectionState");
     qRegisterMetaType<RCS::ConnectionState>("RCS::ConnectionState");
     
+    // 注册用户相关类型
+    qRegisterMetaType<RCS::UserRole>("UserRole");
+    qRegisterMetaType<RCS::UserRole>("RCS::UserRole");
+    qRegisterMetaType<RCS::UserInfo>("UserInfo");
+    qRegisterMetaType<RCS::UserInfo>("RCS::UserInfo");
+    
     qCInfo(mainLog) << "Qt元类型注册完成";
+}
+
+/**
+ * @brief 注册QML类型
+ */
+void registerQmlTypes()
+{
+    // 注册ViewModel为QML类型
+    qmlRegisterType<RCS::LoginViewModel>("RCS", 1, 0, "LoginViewModel");
+    qmlRegisterType<RCS::UserManagementViewModel>("RCS", 1, 0, "UserManagementViewModel");
+    
+    qCInfo(mainLog) << "QML类型注册完成";
 }
 
 /**
@@ -97,6 +119,9 @@ int main(int argc, char *argv[])
     
     // 注册Qt元类型
     registerMetaTypes();
+    
+    // 注册QML类型
+    registerQmlTypes();
     
     // 打印系统信息
     printSystemInfo(app);

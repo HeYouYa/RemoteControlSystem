@@ -24,7 +24,7 @@ Rectangle {
         }
         
         function onLoginFailed(error) {
-            console.log("登录失败:", error)
+            console.log("QML: 收到loginFailed信号，错误:", error)
             showMessage(error, true)
         }
         
@@ -38,6 +38,8 @@ Rectangle {
     // 组件加载时检查自动登录
     Component.onCompleted: {
         console.log("LoginView: Component.onCompleted, viewModel:", viewModel)
+        console.log("LoginView: loginViewModel:", loginViewModel)
+        console.log("LoginView: Connections target:", loginViewModel)
         if (viewModel && viewModel.checkAutoLogin()) {
             console.log("自动登录成功")
             loginSuccess(viewModel.currentUsername)
