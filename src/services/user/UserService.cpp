@@ -54,12 +54,6 @@ bool UserService::initialize()
         return false;
     }
     
-    // 初始化Repository
-    if (!m_repository->initialize()) {
-        qCritical() << "UserRepository初始化失败";
-        return false;
-    }
-    
     // 创建清理定时器
     m_cleanupTimer = new QTimer(this);
     connect(m_cleanupTimer, &QTimer::timeout, this, &UserService::onCleanupTimer);

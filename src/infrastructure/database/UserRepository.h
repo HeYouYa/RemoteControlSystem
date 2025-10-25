@@ -293,10 +293,16 @@ public:
     
 private:
     /**
-     * @brief 执行SQL Schema文件
+     * @brief 创建数据库表
      * @return 成功返回true
      */
-    bool executeSchemaFile();
+    bool createTables();
+    
+    /**
+     * @brief 创建默认管理员用户
+     * @return 成功返回true
+     */
+    bool createDefaultAdminUser();
     
     /**
      * @brief 从QSqlQuery结果构建UserInfo

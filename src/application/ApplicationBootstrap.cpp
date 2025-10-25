@@ -438,14 +438,14 @@ bool ApplicationBootstrap::configureBaseServices()
         m_userService = std::make_unique<UserService>(this);
         
         // 创建UserRepository并设置数据库路径
-        auto userRepository = std::make_unique<UserRepository>(this);
+        m_userRepository = std::make_unique<UserRepository>(this);
         QString databasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/users.db";
         
         // 设置UserRepository到UserService
-        m_userService->setUserRepository(userRepository.get());
+        m_userService->setUserRepository(m_userRepository.get());
         
         // 初始化UserRepository
-        if (!userRepository->initialize(databasePath)) {
+        if (!m_userRepository->initialize(databasePath)) {
             qCCritical(bootstrap) << "UserRepository 初始化失败";
             return false;
         }
@@ -459,6 +459,7 @@ bool ApplicationBootstrap::configureBaseServices()
         qCDebug(bootstrap) << "UserService 初始化完成";
         
         // 注册到服务容器
+        qCDebug(bootstrap) << "开始注册UserService到容器";
         m_container->registerService(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
         qCDebug(bootstrap) << "UserService 已注册到容器";
         

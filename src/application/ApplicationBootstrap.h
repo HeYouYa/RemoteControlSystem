@@ -19,6 +19,7 @@ class ErrorManager;
 class SecurityManager;
 class MotorService;
 class UserService;
+class UserRepository;
 class PermissionManager;
 class LoginViewModel;
 class UserManagementViewModel;
@@ -127,6 +128,7 @@ private:
     
     // 用户管理组件
     std::unique_ptr<UserService> m_userService;
+    std::unique_ptr<UserRepository> m_userRepository;
     std::unique_ptr<PermissionManager> m_permissionManager;
     
     // 初始化状态
