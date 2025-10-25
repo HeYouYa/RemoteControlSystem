@@ -591,6 +591,8 @@ void UserManagementViewModel::setError(const QString& message)
 QVariantMap UserManagementViewModel::userInfoToVariant(const UserInfo& userInfo) const
 {
     QVariantMap variant;
+    qDebug() << "转换用户信息到Variant:" << userInfo.username << "displayName:" << userInfo.displayName << "role:" << static_cast<int>(userInfo.role);
+    
     variant["userId"] = userInfo.userId;
     variant["username"] = userInfo.username;
     variant["displayName"] = userInfo.displayName;
@@ -639,6 +641,11 @@ QVariantMap UserManagementViewModel::activityToVariant(const UserActivity& activ
     variant["ipAddress"] = activity.ipAddress;
     variant["userAgent"] = activity.userAgent;
     variant["details"] = activity.details;
+    
+    // 为QML界面添加需要的字段
+    variant["username"] = activity.userId; // 暂时使用userId作为username
+    variant["success"] = (activity.activityType == "login_success");
+    variant["errorMessage"] = activity.description.contains("失败") ? activity.description : "";
     
     return variant;
 }
