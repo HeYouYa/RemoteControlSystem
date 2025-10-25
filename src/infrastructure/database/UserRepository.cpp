@@ -10,6 +10,7 @@
 #include <QDebug>
 #include <QMutexLocker>
 #include <QCryptographicHash>
+#include <QRandomGenerator>
 
 namespace RCS {
 
@@ -92,6 +93,7 @@ bool UserRepository::createTables()
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
             display_name TEXT,
             email TEXT,
             role INTEGER NOT NULL DEFAULT 0,
@@ -179,20 +181,34 @@ bool UserRepository::createTables()
     return true;
 }
 
+QString UserRepository::generateSalt() const
+{
+    // 生成16字节随机盐值
+    QByteArray salt;
+    for (int i = 0; i < 16; ++i) {
+        salt.append(static_cast<char>(QRandomGenerator::global()->generate()));
+    }
+    return salt.toHex();
+}
+
 bool UserRepository::createDefaultAdminUser()
 {
     QSqlQuery query(m_db);
     
     // 创建默认管理员用户 (admin/admin123)
-    QString passwordHash = QCryptographicHash::hash("admin123", QCryptographicHash::Sha256).toHex();
+    // 使用与UserService相同的密码哈希算法
+    QString salt = generateSalt();
+    QString password = "admin123";
+    QString passwordHash = QCryptographicHash::hash((password + salt).toUtf8(), QCryptographicHash::Sha256).toHex();
     
     query.prepare(R"(
-        INSERT INTO users (username, password_hash, display_name, role, permissions, is_active)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO users (username, password_hash, salt, display_name, role, permissions, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     )");
     
     query.addBindValue("admin");
     query.addBindValue(passwordHash);
+    query.addBindValue(salt);
     query.addBindValue("Administrator");
     query.addBindValue(2); // Developer role
     query.addBindValue(15); // All permissions (1+2+4+8)
@@ -818,7 +834,7 @@ QVariantMap UserRepository::getActivityStatistics(int days) const
 UserInfo UserRepository::buildUserInfoFromQuery(const QSqlQuery& query) const
 {
     UserInfo info;
-    info.userId = query.value("user_id").toString();
+    info.userId = query.value("id").toString();
     info.username = query.value("username").toString();
     info.displayName = query.value("display_name").toString();
     info.email = query.value("email").toString();
@@ -832,10 +848,10 @@ UserInfo UserRepository::buildUserInfoFromQuery(const QSqlQuery& query) const
         info.lastLoginTime = QDateTime::fromString(lastLoginStr, Qt::ISODate);
     }
     
-    // 解析JSON profile
-    QString profileJson = query.value("profile").toString();
-    if (!profileJson.isEmpty()) {
-        QJsonDocument doc = QJsonDocument::fromJson(profileJson.toUtf8());
+    // 解析JSON metadata
+    QString metadataJson = query.value("metadata").toString();
+    if (!metadataJson.isEmpty()) {
+        QJsonDocument doc = QJsonDocument::fromJson(metadataJson.toUtf8());
         if (doc.isObject()) {
             info.metadata = doc.object().toVariantMap();
         }

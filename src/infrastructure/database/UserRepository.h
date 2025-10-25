@@ -299,6 +299,12 @@ private:
     bool createTables();
     
     /**
+     * @brief 生成盐值
+     * @return 盐值字符串
+     */
+    QString generateSalt() const;
+    
+    /**
      * @brief 创建默认管理员用户
      * @return 成功返回true
      */
