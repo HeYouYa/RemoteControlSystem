@@ -668,24 +668,24 @@ bool UserRepository::createSession(
     
     QSqlQuery query(m_db);
     query.prepare(
-        "INSERT INTO sessions ("
-        "  session_id, user_id, token, refresh_token, created_at, "
-        "  expires_at, last_activity, ip_address, user_agent, is_valid"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"
+        "INSERT INTO user_sessions ("
+        "  session_token, user_id, created_at, expires_at"
+        ") VALUES (?, ?, ?, ?)"
     );
     
     QDateTime now = QDateTime::currentDateTime();
-    query.addBindValue(sessionId);
-    query.addBindValue(userId);
     query.addBindValue(token);
-    query.addBindValue(refreshToken);
-    query.addBindValue(now.toString(Qt::ISODate));
-    query.addBindValue(expiresAt.toString(Qt::ISODate));
-    query.addBindValue(now.toString(Qt::ISODate));
-    query.addBindValue(ipAddress);
-    query.addBindValue(userAgent);
+    query.addBindValue(userId);
+    query.addBindValue(now);
+    query.addBindValue(expiresAt);
     
-    return query.exec();
+    if (!query.exec()) {
+        qWarning() << "创建会话失败:" << query.lastError().text();
+        return false;
+    }
+    
+    qDebug() << "会话创建成功:" << sessionId;
+    return true;
 }
 
 QString UserRepository::validateToken(const QString& token) const
@@ -694,8 +694,8 @@ QString UserRepository::validateToken(const QString& token) const
     
     QSqlQuery query(m_db);
     query.prepare(
-        "SELECT user_id FROM sessions "
-        "WHERE token = ? AND is_valid = 1 AND expires_at > ?"
+        "SELECT user_id FROM user_sessions "
+        "WHERE session_token = ? AND expires_at > ?"
     );
     query.addBindValue(token);
     query.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
