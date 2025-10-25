@@ -13,6 +13,7 @@ Rectangle {
     signal serialTestRequested()
     signal motorTestRequested()
     signal deviceConfigTestRequested()
+    signal userManagementRequested()
     
     // 主布局
     ColumnLayout {
@@ -218,7 +219,7 @@ Rectangle {
                 }
             }
             
-            // 系统设置
+            // 用户管理
             Rectangle {
                 Layout.preferredWidth: 250
                 Layout.preferredHeight: 150
@@ -232,6 +233,51 @@ Rectangle {
                     hoverEnabled: true
                     onEntered: parent.color = "#bb8fce"
                     onExited: parent.color = "#9b59b6"
+                    onClicked: root.userManagementRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "👥"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "用户管理"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "用户增删查改管理"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 系统设置
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#95a5a6"
+                radius: 10
+                border.color: "#7f8c8d"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#bdc3c7"
+                    onExited: parent.color = "#95a5a6"
                     onClicked: root.settingsRequested()
                 }
                 

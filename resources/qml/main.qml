@@ -103,6 +103,9 @@ ApplicationWindow {
             onDeviceConfigTestRequested: {
                 stackView.push(deviceConfigTestView)
             }
+            onUserManagementRequested: {
+                stackView.push(userManagementView)
+            }
         }
     }
     
@@ -150,6 +153,16 @@ ApplicationWindow {
     Component {
         id: deviceConfigTestView
         DeviceConfigTestView {
+            onBackRequested: {
+                stackView.pop()
+            }
+        }
+    }
+    
+    // 用户管理视图
+    Component {
+        id: userManagementView
+        UserManagementView {
             onBackRequested: {
                 stackView.pop()
             }
