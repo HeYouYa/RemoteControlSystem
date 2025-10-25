@@ -116,7 +116,9 @@ public:
     /**
      * @brief 获取当前用户的权限
      */
-    Permissions getCurrentPermissions() const { return m_currentUser.permissions; }
+    Permissions getCurrentPermissions() const { 
+        return m_currentUser.permissions;
+    }
     
     /**
      * @brief 注册操作所需权限

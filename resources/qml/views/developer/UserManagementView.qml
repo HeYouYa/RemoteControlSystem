@@ -8,7 +8,7 @@ Rectangle {
     id: root
     color: "#f5f5f5"
     
-    property var viewModel: null
+    property var viewModel: userManagementViewModel
     
     // 信号定义
     signal backRequested()

@@ -549,8 +549,7 @@ bool AccessController::checkUserPermission(const UserInfo& userInfo, Permission 
         return true;
     }
     
-    QString permissionStr = SecurityPolicyUtils::permissionToString(permission);
-    return userInfo.permissions.contains(permissionStr);
+    return userInfo.permissions & permission;
 }
 
 bool AccessController::shouldLockUser(const UserInfo& userInfo)

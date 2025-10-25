@@ -12,11 +12,17 @@
 #include "../viewmodels/SerialTestViewModel.h"
 #include "../viewmodels/MotorTestViewModel.h"
 #include "../viewmodels/DeviceConfigTestViewModel.h"
+#include "../services/user/UserService.h"
+#include "../infrastructure/database/UserRepository.h"
+#include "../application/security/PermissionManager.h"
+#include "../viewmodels/LoginViewModel.h"
+#include "../viewmodels/UserManagementViewModel.h"
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QQmlContext>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QStandardPaths>
 
 Q_LOGGING_CATEGORY(bootstrap, "RCS.Bootstrap")
 
@@ -427,13 +433,50 @@ bool ApplicationBootstrap::configureBaseServices()
             qCWarning(bootstrap) << "CommandBus 获取失败，命令处理器注册失败";
         }
         
-        // TODO: 注册其他领域服务
-        // - CylinderService
-        // - CameraService
-        // - UserService  
-        // - DataService
+        // 5. 创建并注册 UserService
+        qCDebug(bootstrap) << "创建 UserService";
+        m_userService = std::make_unique<UserService>(this);
         
-        qCDebug(bootstrap) << "领域服务注册完成";
+        // 创建UserRepository并设置数据库路径
+        auto userRepository = std::make_unique<UserRepository>(this);
+        QString databasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/users.db";
+        
+        // 设置UserRepository到UserService
+        m_userService->setUserRepository(userRepository.get());
+        
+        // 初始化UserRepository
+        if (!userRepository->initialize(databasePath)) {
+            qCCritical(bootstrap) << "UserRepository 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "UserRepository 初始化完成，数据库路径:" << databasePath;
+        
+        // 初始化服务
+        if (!m_userService->initialize()) {
+            qCCritical(bootstrap) << "UserService 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "UserService 初始化完成";
+        
+        // 注册到服务容器
+        m_container->registerService(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
+        qCDebug(bootstrap) << "UserService 已注册到容器";
+        
+        // 6. 创建并配置 PermissionManager
+        qCDebug(bootstrap) << "创建 PermissionManager";
+        m_permissionManager = std::make_unique<PermissionManager>(this);
+        
+        // 设置用户服务
+        m_permissionManager->setUserService(m_userService.get());
+        
+        // 初始化权限管理器
+        if (!m_permissionManager->initialize()) {
+            qCCritical(bootstrap) << "PermissionManager 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "PermissionManager 初始化完成";
+        
+        qCDebug(bootstrap) << "用户管理服务注册完成";
         
     } catch (const std::exception& e) {
         qCCritical(bootstrap) << "基础服务配置异常:" << e.what();
@@ -557,6 +600,43 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     
     rootContext->setContextProperty("deviceConfigTestViewModel", deviceConfigTestViewModel);
     qCDebug(bootstrap) << "DeviceConfigTestViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 LoginViewModel
+    qCDebug(bootstrap) << "创建 LoginViewModel";
+    auto loginViewModel = new LoginViewModel(engine);
+    
+    // 注入用户服务
+    if (m_userService) {
+        loginViewModel->setUserService(m_userService.get());
+        qCDebug(bootstrap) << "LoginViewModel UserService 注入完成";
+    } else {
+        qCWarning(bootstrap) << "LoginViewModel UserService 获取失败";
+    }
+    
+    rootContext->setContextProperty("loginViewModel", loginViewModel);
+    qCDebug(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 UserManagementViewModel
+    qCDebug(bootstrap) << "创建 UserManagementViewModel";
+    auto userManagementViewModel = new UserManagementViewModel(engine);
+    
+    // 注入用户服务和权限管理器
+    if (m_userService && m_permissionManager) {
+        userManagementViewModel->setUserService(m_userService.get());
+        userManagementViewModel->setPermissionManager(m_permissionManager.get());
+        qCDebug(bootstrap) << "UserManagementViewModel 依赖注入完成";
+    } else {
+        qCWarning(bootstrap) << "UserManagementViewModel 依赖获取失败";
+    }
+    
+    rootContext->setContextProperty("userManagementViewModel", userManagementViewModel);
+    qCDebug(bootstrap) << "UserManagementViewModel 已设置到 QML 上下文";
+    
+    // 设置权限管理器到QML上下文
+    if (m_permissionManager) {
+        rootContext->setContextProperty("permissionManager", m_permissionManager.get());
+        qCDebug(bootstrap) << "PermissionManager 已设置到 QML 上下文";
+    }
     
     qCDebug(bootstrap) << "QML上下文属性设置完成";
 }

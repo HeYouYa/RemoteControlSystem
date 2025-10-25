@@ -72,7 +72,7 @@ bool PermissionManager::hasPermission(Permission permission) const
         return false;
     }
     
-    return m_currentUser.permissions.testFlag(permission);
+    return m_currentUser.permissions & permission;
 }
 
 bool PermissionManager::checkUserPermission(const QString& userId, Permission permission) const
@@ -103,7 +103,7 @@ bool PermissionManager::canPerformAction(const QString& action) const
     // 检查操作所需权限
     if (m_actionPermissions.contains(action)) {
         Permission requiredPermission = m_actionPermissions[action];
-        if (!m_currentUser.permissions.testFlag(requiredPermission)) {
+        if (!(m_currentUser.permissions & requiredPermission)) {
             qWarning() << "权限不足,操作:" << action << "需要权限:" << static_cast<int>(requiredPermission);
             const_cast<PermissionManager*>(this)->emit permissionDenied(action, "权限不足");
             return false;
@@ -139,7 +139,7 @@ bool PermissionManager::canUserPerformAction(const QString& userId, const QStrin
     // 检查操作所需权限
     if (m_actionPermissions.contains(action)) {
         Permission requiredPermission = m_actionPermissions[action];
-        if (!userInfo.permissions.testFlag(requiredPermission)) {
+        if (!(userInfo.permissions & requiredPermission)) {
             return false;
         }
     }

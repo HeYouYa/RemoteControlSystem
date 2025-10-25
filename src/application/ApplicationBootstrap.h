@@ -18,6 +18,10 @@ class LogManager;
 class ErrorManager;
 class SecurityManager;
 class MotorService;
+class UserService;
+class PermissionManager;
+class LoginViewModel;
+class UserManagementViewModel;
 
 /**
  * @brief 应用程序启动器
@@ -120,6 +124,10 @@ private:
     LogManager* m_logManager;
     ErrorManager* m_errorManager;
     SecurityManager* m_securityManager;
+    
+    // 用户管理组件
+    std::unique_ptr<UserService> m_userService;
+    std::unique_ptr<PermissionManager> m_permissionManager;
     
     // 初始化状态
     bool m_isInitialized = false;

@@ -423,7 +423,7 @@ QVariantMap UserManagementViewModel::userInfoToVariant(const UserInfo& userInfo)
         variant["lastLoginTime"] = "从未登录";
     }
     
-    variant["profile"] = userInfo.profile;
+    variant["metadata"] = userInfo.metadata;
     
     return variant;
 }
@@ -439,7 +439,7 @@ UserInfo UserManagementViewModel::variantToUserInfo(const QVariantMap& variant) 
     userInfo.permissions = static_cast<Permissions>(variant.value("permissions", 
                           static_cast<int>(Permission::Read | Permission::Execute)).toInt());
     userInfo.isActive = variant.value("isActive", true).toBool();
-    userInfo.profile = variant.value("profile").toMap();
+    userInfo.metadata = variant.value("metadata").toMap();
     
     return userInfo;
 }

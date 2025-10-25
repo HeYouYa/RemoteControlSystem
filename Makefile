@@ -70,11 +70,14 @@ SOURCES       = src/main.cpp \
 		src/application/security/SecurityPolicy.cpp \
 		src/application/security/AccessControl.cpp \
 		src/application/security/SecurityManager.cpp \
+		src/application/security/PermissionManager.cpp \
 		src/services/communication/CommunicationService.cpp \
 		src/services/communication/SerialConnectionInstance.cpp \
 		src/services/device/MotorService.cpp \
+		src/services/user/UserService.cpp \
 		src/infrastructure/serialport/SerialPortManager.cpp \
 		src/infrastructure/serialport/MessageProtocol.cpp \
+		src/infrastructure/database/UserRepository.cpp \
 		src/domain/devices/camera/codecs/CameraCodec.cpp \
 		src/domain/devices/motor/codecs/MotorCodec.cpp \
 		src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
@@ -82,7 +85,9 @@ SOURCES       = src/main.cpp \
 		src/handlers/DeviceCommandHandler.cpp \
 		src/viewmodels/SerialTestViewModel.cpp \
 		src/viewmodels/MotorTestViewModel.cpp \
-		src/viewmodels/DeviceConfigTestViewModel.cpp build/release/rcc/qrc_qml.cpp \
+		src/viewmodels/DeviceConfigTestViewModel.cpp \
+		src/viewmodels/LoginViewModel.cpp \
+		src/viewmodels/UserManagementViewModel.cpp build/release/rcc/qrc_qml.cpp \
 		build/release/moc/moc_ServiceContainer.cpp \
 		build/release/moc/moc_StateStore.cpp \
 		build/release/moc/moc_CommandBus.cpp \
@@ -96,6 +101,7 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_ErrorManager.cpp \
 		build/release/moc/moc_AccessControl.cpp \
 		build/release/moc/moc_SecurityManager.cpp \
+		build/release/moc/moc_PermissionManager.cpp \
 		build/release/moc/moc_BaseCommand.cpp \
 		build/release/moc/moc_BaseEvent.cpp \
 		build/release/moc/moc_BaseQuery.cpp \
@@ -110,8 +116,10 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_CommunicationService.cpp \
 		build/release/moc/moc_SerialConnectionInstance.cpp \
 		build/release/moc/moc_MotorService.cpp \
+		build/release/moc/moc_UserService.cpp \
 		build/release/moc/moc_SerialPortManager.cpp \
 		build/release/moc/moc_MessageProtocol.cpp \
+		build/release/moc/moc_UserRepository.cpp \
 		build/release/moc/moc_SerialCommands.cpp \
 		build/release/moc/moc_ConfigCommands.cpp \
 		build/release/moc/moc_ErrorCommands.cpp \
@@ -126,7 +134,9 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_DeviceQueries.cpp \
 		build/release/moc/moc_SerialTestViewModel.cpp \
 		build/release/moc/moc_MotorTestViewModel.cpp \
-		build/release/moc/moc_DeviceConfigTestViewModel.cpp
+		build/release/moc/moc_DeviceConfigTestViewModel.cpp \
+		build/release/moc/moc_LoginViewModel.cpp \
+		build/release/moc/moc_UserManagementViewModel.cpp
 OBJECTS       = build/release/obj/main.o \
 		build/release/obj/ServiceContainer.o \
 		build/release/obj/StateStore.o \
@@ -145,11 +155,14 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/SecurityPolicy.o \
 		build/release/obj/AccessControl.o \
 		build/release/obj/SecurityManager.o \
+		build/release/obj/PermissionManager.o \
 		build/release/obj/CommunicationService.o \
 		build/release/obj/SerialConnectionInstance.o \
 		build/release/obj/MotorService.o \
+		build/release/obj/UserService.o \
 		build/release/obj/SerialPortManager.o \
 		build/release/obj/MessageProtocol.o \
+		build/release/obj/UserRepository.o \
 		build/release/obj/CameraCodec.o \
 		build/release/obj/MotorCodec.o \
 		build/release/obj/CylinderCodec.o \
@@ -158,6 +171,8 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/SerialTestViewModel.o \
 		build/release/obj/MotorTestViewModel.o \
 		build/release/obj/DeviceConfigTestViewModel.o \
+		build/release/obj/LoginViewModel.o \
+		build/release/obj/UserManagementViewModel.o \
 		build/release/obj/qrc_qml.o \
 		build/release/obj/moc_ServiceContainer.o \
 		build/release/obj/moc_StateStore.o \
@@ -172,6 +187,7 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_ErrorManager.o \
 		build/release/obj/moc_AccessControl.o \
 		build/release/obj/moc_SecurityManager.o \
+		build/release/obj/moc_PermissionManager.o \
 		build/release/obj/moc_BaseCommand.o \
 		build/release/obj/moc_BaseEvent.o \
 		build/release/obj/moc_BaseQuery.o \
@@ -186,8 +202,10 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_CommunicationService.o \
 		build/release/obj/moc_SerialConnectionInstance.o \
 		build/release/obj/moc_MotorService.o \
+		build/release/obj/moc_UserService.o \
 		build/release/obj/moc_SerialPortManager.o \
 		build/release/obj/moc_MessageProtocol.o \
+		build/release/obj/moc_UserRepository.o \
 		build/release/obj/moc_SerialCommands.o \
 		build/release/obj/moc_ConfigCommands.o \
 		build/release/obj/moc_ErrorCommands.o \
@@ -202,7 +220,9 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_DeviceQueries.o \
 		build/release/obj/moc_SerialTestViewModel.o \
 		build/release/obj/moc_MotorTestViewModel.o \
-		build/release/obj/moc_DeviceConfigTestViewModel.o
+		build/release/obj/moc_DeviceConfigTestViewModel.o \
+		build/release/obj/moc_LoginViewModel.o \
+		build/release/obj/moc_UserManagementViewModel.o
 DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		/usr/lib/x86_64-linux-gnu/qt5/mkspecs/common/unix.conf \
 		/usr/lib/x86_64-linux-gnu/qt5/mkspecs/common/linux.conf \
@@ -327,6 +347,7 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/application/security/SecurityPolicy.h \
 		src/application/security/AccessControl.h \
 		src/application/security/SecurityManager.h \
+		src/application/security/PermissionManager.h \
 		src/common/types/CoreTypes.h \
 		src/common/base/BaseCommand.h \
 		src/common/base/BaseEvent.h \
@@ -342,8 +363,10 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/services/communication/CommunicationService.h \
 		src/services/communication/SerialConnectionInstance.h \
 		src/services/device/MotorService.h \
+		src/services/user/UserService.h \
 		src/infrastructure/serialport/SerialPortManager.h \
 		src/infrastructure/serialport/MessageProtocol.h \
+		src/infrastructure/database/UserRepository.h \
 		src/domain/devices/camera/codecs/CameraCodec.h \
 		src/domain/devices/motor/codecs/MotorCodec.h \
 		src/domain/devices/cylinder/codecs/CylinderCodec.h \
@@ -363,7 +386,9 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/handlers/DeviceCommandHandler.h \
 		src/viewmodels/SerialTestViewModel.h \
 		src/viewmodels/MotorTestViewModel.h \
-		src/viewmodels/DeviceConfigTestViewModel.h src/main.cpp \
+		src/viewmodels/DeviceConfigTestViewModel.h \
+		src/viewmodels/LoginViewModel.h \
+		src/viewmodels/UserManagementViewModel.h src/main.cpp \
 		src/core/container/ServiceContainer.cpp \
 		src/core/state/StateStore.cpp \
 		src/core/command/CommandBus.cpp \
@@ -381,11 +406,14 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/application/security/SecurityPolicy.cpp \
 		src/application/security/AccessControl.cpp \
 		src/application/security/SecurityManager.cpp \
+		src/application/security/PermissionManager.cpp \
 		src/services/communication/CommunicationService.cpp \
 		src/services/communication/SerialConnectionInstance.cpp \
 		src/services/device/MotorService.cpp \
+		src/services/user/UserService.cpp \
 		src/infrastructure/serialport/SerialPortManager.cpp \
 		src/infrastructure/serialport/MessageProtocol.cpp \
+		src/infrastructure/database/UserRepository.cpp \
 		src/domain/devices/camera/codecs/CameraCodec.cpp \
 		src/domain/devices/motor/codecs/MotorCodec.cpp \
 		src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
@@ -393,7 +421,9 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/handlers/DeviceCommandHandler.cpp \
 		src/viewmodels/SerialTestViewModel.cpp \
 		src/viewmodels/MotorTestViewModel.cpp \
-		src/viewmodels/DeviceConfigTestViewModel.cpp
+		src/viewmodels/DeviceConfigTestViewModel.cpp \
+		src/viewmodels/LoginViewModel.cpp \
+		src/viewmodels/UserManagementViewModel.cpp
 QMAKE_TARGET  = RemoteControlSystem_V2
 DESTDIR       = build/release/bin/
 TARGET        = build/release/bin/RemoteControlSystem_V2
@@ -637,8 +667,8 @@ distdir: FORCE
 	$(COPY_FILE) --parents $(DIST) $(DISTDIR)/
 	$(COPY_FILE) --parents resources/qml.qrc $(DISTDIR)/
 	$(COPY_FILE) --parents /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp $(DISTDIR)/
-	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/state/StateStore.h src/core/command/CommandBus.h src/core/event/EventBus.h src/core/query/QueryBus.h src/core/CoreArchitecture.h src/application/ApplicationBootstrap.h src/application/config/ApplicationConfig.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorHandler.h src/application/error/ErrorManager.h src/application/security/SecurityPolicy.h src/application/security/AccessControl.h src/application/security/SecurityManager.h src/common/types/CoreTypes.h src/common/base/BaseCommand.h src/common/base/BaseEvent.h src/common/base/BaseQuery.h src/common/interfaces/IService.h src/common/interfaces/IStateStore.h src/common/interfaces/ICommand.h src/common/interfaces/IEvent.h src/common/interfaces/IQuery.h src/common/interfaces/IDeviceService.h src/common/interfaces/ICommunicationService.h src/common/interfaces/IUserService.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/device/MotorService.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/commands/SerialCommands.h src/commands/ConfigCommands.h src/commands/ErrorCommands.h src/commands/SecurityCommands.h src/commands/DeviceCommands.h src/events/SerialEvents.h src/events/ConfigEvents.h src/events/ErrorEvents.h src/events/SecurityEvents.h src/events/DeviceEvents.h src/queries/SerialQueries.h src/queries/DeviceQueries.h src/handlers/SerialCommandHandler.h src/handlers/DeviceCommandHandler.h src/viewmodels/SerialTestViewModel.h src/viewmodels/MotorTestViewModel.h src/viewmodels/DeviceConfigTestViewModel.h $(DISTDIR)/
-	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/state/StateStore.cpp src/core/command/CommandBus.cpp src/core/event/EventBus.cpp src/core/query/QueryBus.cpp src/core/CoreArchitecture.cpp src/application/ApplicationBootstrap.cpp src/application/config/ApplicationConfig.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorHandler.cpp src/application/error/ErrorManager.cpp src/application/security/SecurityPolicy.cpp src/application/security/AccessControl.cpp src/application/security/SecurityManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/device/MotorService.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/handlers/SerialCommandHandler.cpp src/handlers/DeviceCommandHandler.cpp src/viewmodels/SerialTestViewModel.cpp src/viewmodels/MotorTestViewModel.cpp src/viewmodels/DeviceConfigTestViewModel.cpp $(DISTDIR)/
+	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/state/StateStore.h src/core/command/CommandBus.h src/core/event/EventBus.h src/core/query/QueryBus.h src/core/CoreArchitecture.h src/application/ApplicationBootstrap.h src/application/config/ApplicationConfig.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorHandler.h src/application/error/ErrorManager.h src/application/security/SecurityPolicy.h src/application/security/AccessControl.h src/application/security/SecurityManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseCommand.h src/common/base/BaseEvent.h src/common/base/BaseQuery.h src/common/interfaces/IService.h src/common/interfaces/IStateStore.h src/common/interfaces/ICommand.h src/common/interfaces/IEvent.h src/common/interfaces/IQuery.h src/common/interfaces/IDeviceService.h src/common/interfaces/ICommunicationService.h src/common/interfaces/IUserService.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/device/MotorService.h src/services/user/UserService.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/database/UserRepository.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/commands/SerialCommands.h src/commands/ConfigCommands.h src/commands/ErrorCommands.h src/commands/SecurityCommands.h src/commands/DeviceCommands.h src/events/SerialEvents.h src/events/ConfigEvents.h src/events/ErrorEvents.h src/events/SecurityEvents.h src/events/DeviceEvents.h src/queries/SerialQueries.h src/queries/DeviceQueries.h src/handlers/SerialCommandHandler.h src/handlers/DeviceCommandHandler.h src/viewmodels/SerialTestViewModel.h src/viewmodels/MotorTestViewModel.h src/viewmodels/DeviceConfigTestViewModel.h src/viewmodels/LoginViewModel.h src/viewmodels/UserManagementViewModel.h $(DISTDIR)/
+	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/state/StateStore.cpp src/core/command/CommandBus.cpp src/core/event/EventBus.cpp src/core/query/QueryBus.cpp src/core/CoreArchitecture.cpp src/application/ApplicationBootstrap.cpp src/application/config/ApplicationConfig.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorHandler.cpp src/application/error/ErrorManager.cpp src/application/security/SecurityPolicy.cpp src/application/security/AccessControl.cpp src/application/security/SecurityManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/device/MotorService.cpp src/services/user/UserService.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/database/UserRepository.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/handlers/SerialCommandHandler.cpp src/handlers/DeviceCommandHandler.cpp src/viewmodels/SerialTestViewModel.cpp src/viewmodels/MotorTestViewModel.cpp src/viewmodels/DeviceConfigTestViewModel.cpp src/viewmodels/LoginViewModel.cpp src/viewmodels/UserManagementViewModel.cpp $(DISTDIR)/
 
 
 clean: compiler_clean 
@@ -670,12 +700,13 @@ build/release/rcc/qrc_qml.cpp: resources/qml.qrc \
 		resources/qml/main.qml \
 		resources/qml/styles/AppStyle.qml \
 		resources/qml/views/ThreeDView.qml \
-		resources/qml/views/DeviceConfigTestView.qml \
-		resources/qml/views/SerialTestView.qml \
-		resources/qml/views/MotorTestView.qml \
-		resources/qml/views/OperationView.qml \
 		resources/qml/views/SettingsView.qml \
 		resources/qml/views/LoginView.qml \
+		resources/qml/views/developer/DeveloperView.qml \
+		resources/qml/views/developer/DeviceConfigTestView.qml \
+		resources/qml/views/developer/SerialTestView.qml \
+		resources/qml/views/developer/MotorTestView.qml \
+		resources/qml/views/developer/UserManagementView.qml \
 		resources/qml/components/ControlButton.qml \
 		resources/qml/components/ParameterPanel.qml \
 		resources/qml/components/DeviceStatusIndicator.qml
@@ -687,9 +718,9 @@ compiler_moc_predefs_clean:
 build/release/moc/moc_predefs.h: /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 	g++ -pipe -O2 -std=gnu++1z -Wall -W -dM -E -o build/release/moc/moc_predefs.h /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 
-compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp
+compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_UserManagementViewModel.cpp
 compiler_moc_header_clean:
-	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp
+	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_UserManagementViewModel.cpp
 build/release/moc/moc_ServiceContainer.cpp: src/core/container/ServiceContainer.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
@@ -793,6 +824,14 @@ build/release/moc/moc_SecurityManager.cpp: src/application/security/SecurityMana
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/application/security/SecurityManager.h -o build/release/moc/moc_SecurityManager.cpp
 
+build/release/moc/moc_PermissionManager.cpp: src/application/security/PermissionManager.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/application/security/PermissionManager.h -o build/release/moc/moc_PermissionManager.cpp
+
 build/release/moc/moc_BaseCommand.cpp: src/common/base/BaseCommand.h \
 		src/common/interfaces/ICommand.h \
 		build/release/moc/moc_predefs.h \
@@ -893,6 +932,16 @@ build/release/moc/moc_MotorService.cpp: src/services/device/MotorService.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/device/MotorService.h -o build/release/moc/moc_MotorService.cpp
 
+build/release/moc/moc_UserService.cpp: src/services/user/UserService.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/user/UserService.h -o build/release/moc/moc_UserService.cpp
+
 build/release/moc/moc_SerialPortManager.cpp: src/infrastructure/serialport/SerialPortManager.h \
 		src/common/types/CoreTypes.h \
 		build/release/moc/moc_predefs.h \
@@ -904,6 +953,14 @@ build/release/moc/moc_MessageProtocol.cpp: src/infrastructure/serialport/Message
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/infrastructure/serialport/MessageProtocol.h -o build/release/moc/moc_MessageProtocol.cpp
+
+build/release/moc/moc_UserRepository.cpp: src/infrastructure/database/UserRepository.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/infrastructure/database/UserRepository.h -o build/release/moc/moc_UserRepository.cpp
 
 build/release/moc/moc_SerialCommands.cpp: src/commands/SerialCommands.h \
 		src/common/base/BaseCommand.h \
@@ -1027,6 +1084,22 @@ build/release/moc/moc_DeviceConfigTestViewModel.cpp: src/viewmodels/DeviceConfig
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/DeviceConfigTestViewModel.h -o build/release/moc/moc_DeviceConfigTestViewModel.cpp
 
+build/release/moc/moc_LoginViewModel.cpp: src/viewmodels/LoginViewModel.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/LoginViewModel.h -o build/release/moc/moc_LoginViewModel.cpp
+
+build/release/moc/moc_UserManagementViewModel.cpp: src/viewmodels/UserManagementViewModel.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/UserManagementViewModel.h -o build/release/moc/moc_UserManagementViewModel.cpp
+
 compiler_moc_objc_header_make_all:
 compiler_moc_objc_header_clean:
 compiler_moc_source_make_all:
@@ -1124,7 +1197,12 @@ build/release/obj/ApplicationBootstrap.o: src/application/ApplicationBootstrap.c
 		src/viewmodels/SerialTestViewModel.h \
 		src/core/command/CommandBus.h \
 		src/viewmodels/MotorTestViewModel.h \
-		src/viewmodels/DeviceConfigTestViewModel.h
+		src/viewmodels/DeviceConfigTestViewModel.h \
+		src/services/user/UserService.h \
+		src/common/interfaces/IUserService.h \
+		src/application/security/PermissionManager.h \
+		src/viewmodels/LoginViewModel.h \
+		src/viewmodels/UserManagementViewModel.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ApplicationBootstrap.o src/application/ApplicationBootstrap.cpp
 
 build/release/obj/ApplicationConfig.o: src/application/config/ApplicationConfig.cpp src/application/config/ApplicationConfig.h \
@@ -1215,6 +1293,15 @@ build/release/obj/SecurityManager.o: src/application/security/SecurityManager.cp
 		src/common/interfaces/ICommand.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SecurityManager.o src/application/security/SecurityManager.cpp
 
+build/release/obj/PermissionManager.o: src/application/security/PermissionManager.cpp src/application/security/PermissionManager.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		src/services/user/UserService.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/PermissionManager.o src/application/security/PermissionManager.cpp
+
 build/release/obj/CommunicationService.o: src/services/communication/CommunicationService.cpp src/services/communication/CommunicationService.h \
 		src/common/interfaces/ICommunicationService.h \
 		src/common/interfaces/IService.h \
@@ -1251,6 +1338,17 @@ build/release/obj/MotorService.o: src/services/device/MotorService.cpp src/servi
 		src/events/SerialEvents.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/MotorService.o src/services/device/MotorService.cpp
 
+build/release/obj/UserService.o: src/services/user/UserService.cpp src/services/user/UserService.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h \
+		src/infrastructure/database/UserRepository.h \
+		src/events/UserEvents.h \
+		src/common/base/BaseEvent.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserService.o src/services/user/UserService.cpp
+
 build/release/obj/SerialPortManager.o: src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/SerialPortManager.h \
 		src/common/types/CoreTypes.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SerialPortManager.o src/infrastructure/serialport/SerialPortManager.cpp
@@ -1258,6 +1356,12 @@ build/release/obj/SerialPortManager.o: src/infrastructure/serialport/SerialPortM
 build/release/obj/MessageProtocol.o: src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/serialport/MessageProtocol.h \
 		src/common/types/CoreTypes.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/MessageProtocol.o src/infrastructure/serialport/MessageProtocol.cpp
+
+build/release/obj/UserRepository.o: src/infrastructure/database/UserRepository.cpp src/infrastructure/database/UserRepository.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserRepository.o src/infrastructure/database/UserRepository.cpp
 
 build/release/obj/CameraCodec.o: src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/camera/codecs/CameraCodec.h \
 		src/common/types/CoreTypes.h
@@ -1338,6 +1442,25 @@ build/release/obj/DeviceConfigTestViewModel.o: src/viewmodels/DeviceConfigTestVi
 		src/common/interfaces/IStateStore.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/DeviceConfigTestViewModel.o src/viewmodels/DeviceConfigTestViewModel.cpp
 
+build/release/obj/LoginViewModel.o: src/viewmodels/LoginViewModel.cpp src/viewmodels/LoginViewModel.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		src/services/user/UserService.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/LoginViewModel.o src/viewmodels/LoginViewModel.cpp
+
+build/release/obj/UserManagementViewModel.o: src/viewmodels/UserManagementViewModel.cpp src/viewmodels/UserManagementViewModel.h \
+		src/common/interfaces/IUserService.h \
+		src/common/interfaces/IService.h \
+		src/common/types/CoreTypes.h \
+		src/services/user/UserService.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h \
+		src/application/security/PermissionManager.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserManagementViewModel.o src/viewmodels/UserManagementViewModel.cpp
+
 build/release/obj/qrc_qml.o: build/release/rcc/qrc_qml.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/qrc_qml.o build/release/rcc/qrc_qml.cpp
 
@@ -1379,6 +1502,9 @@ build/release/obj/moc_AccessControl.o: build/release/moc/moc_AccessControl.cpp
 
 build/release/obj/moc_SecurityManager.o: build/release/moc/moc_SecurityManager.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_SecurityManager.o build/release/moc/moc_SecurityManager.cpp
+
+build/release/obj/moc_PermissionManager.o: build/release/moc/moc_PermissionManager.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_PermissionManager.o build/release/moc/moc_PermissionManager.cpp
 
 build/release/obj/moc_BaseCommand.o: build/release/moc/moc_BaseCommand.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_BaseCommand.o build/release/moc/moc_BaseCommand.cpp
@@ -1422,11 +1548,17 @@ build/release/obj/moc_SerialConnectionInstance.o: build/release/moc/moc_SerialCo
 build/release/obj/moc_MotorService.o: build/release/moc/moc_MotorService.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_MotorService.o build/release/moc/moc_MotorService.cpp
 
+build/release/obj/moc_UserService.o: build/release/moc/moc_UserService.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_UserService.o build/release/moc/moc_UserService.cpp
+
 build/release/obj/moc_SerialPortManager.o: build/release/moc/moc_SerialPortManager.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_SerialPortManager.o build/release/moc/moc_SerialPortManager.cpp
 
 build/release/obj/moc_MessageProtocol.o: build/release/moc/moc_MessageProtocol.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_MessageProtocol.o build/release/moc/moc_MessageProtocol.cpp
+
+build/release/obj/moc_UserRepository.o: build/release/moc/moc_UserRepository.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_UserRepository.o build/release/moc/moc_UserRepository.cpp
 
 build/release/obj/moc_SerialCommands.o: build/release/moc/moc_SerialCommands.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_SerialCommands.o build/release/moc/moc_SerialCommands.cpp
@@ -1472,6 +1604,12 @@ build/release/obj/moc_MotorTestViewModel.o: build/release/moc/moc_MotorTestViewM
 
 build/release/obj/moc_DeviceConfigTestViewModel.o: build/release/moc/moc_DeviceConfigTestViewModel.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_DeviceConfigTestViewModel.o build/release/moc/moc_DeviceConfigTestViewModel.cpp
+
+build/release/obj/moc_LoginViewModel.o: build/release/moc/moc_LoginViewModel.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_LoginViewModel.o build/release/moc/moc_LoginViewModel.cpp
+
+build/release/obj/moc_UserManagementViewModel.o: build/release/moc/moc_UserManagementViewModel.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_UserManagementViewModel.o build/release/moc/moc_UserManagementViewModel.cpp
 
 ####### Install
 

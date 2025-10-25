@@ -11,13 +11,13 @@ namespace RCS {
 // UserInfo 实现
 bool UserInfo::hasPermission(Permission permission) const
 {
-    QString permissionStr = SecurityPolicyUtils::permissionToString(permission);
-    return permissions.contains(permissionStr);
+    return permissions & permission;
 }
 
 bool UserInfo::hasPermission(const QString& permissionStr) const
 {
-    return permissions.contains(permissionStr);
+    Permission permission = SecurityPolicyUtils::stringToPermission(permissionStr);
+    return permissions & permission;
 }
 
 QString UserInfo::toString() const
@@ -39,7 +39,7 @@ QVariantMap UserInfo::toVariantMap() const
     map["displayName"] = displayName;
     map["email"] = email;
     map["role"] = static_cast<int>(role);
-    map["permissions"] = permissions;
+    map["permissions"] = static_cast<int>(permissions);
     map["createdTime"] = createdTime.toString(Qt::ISODate);
     map["lastLoginTime"] = lastLoginTime.toString(Qt::ISODate);
     map["isActive"] = isActive;
@@ -57,7 +57,7 @@ UserInfo UserInfo::fromVariantMap(const QVariantMap& map)
     info.displayName = map.value("displayName").toString();
     info.email = map.value("email").toString();
     info.role = static_cast<UserRole>(map.value("role", 0).toInt());
-    info.permissions = map.value("permissions").toStringList();
+    info.permissions = static_cast<Permissions>(map.value("permissions", 0).toInt());
     info.createdTime = QDateTime::fromString(map.value("createdTime").toString(), Qt::ISODate);
     info.lastLoginTime = QDateTime::fromString(map.value("lastLoginTime").toString(), Qt::ISODate);
     info.isActive = map.value("isActive", true).toBool();
@@ -318,48 +318,18 @@ UserRole SecurityPolicyUtils::stringToRole(const QString& roleStr)
 QString SecurityPolicyUtils::permissionToString(Permission permission)
 {
     switch (permission) {
-    case Permission::SystemView:
-        return "SystemView";
-    case Permission::SystemControl:
-        return "SystemControl";
-    case Permission::SystemConfig:
-        return "SystemConfig";
-    case Permission::SystemMaintenance:
-        return "SystemMaintenance";
-    case Permission::DeviceView:
-        return "DeviceView";
-    case Permission::DeviceControl:
-        return "DeviceControl";
-    case Permission::DeviceConfig:
-        return "DeviceConfig";
-    case Permission::DeviceMaintenance:
-        return "DeviceMaintenance";
-    case Permission::UserView:
-        return "UserView";
-    case Permission::UserManage:
-        return "UserManage";
-    case Permission::UserConfig:
-        return "UserConfig";
-    case Permission::DataView:
-        return "DataView";
-    case Permission::DataExport:
-        return "DataExport";
-    case Permission::DataImport:
-        return "DataImport";
-    case Permission::DataDelete:
-        return "DataDelete";
-    case Permission::LogView:
-        return "LogView";
-    case Permission::LogExport:
-        return "LogExport";
-    case Permission::LogDelete:
-        return "LogDelete";
-    case Permission::SecurityView:
-        return "SecurityView";
-    case Permission::SecurityConfig:
-        return "SecurityConfig";
-    case Permission::SecurityAudit:
-        return "SecurityAudit";
+    case Permission::None:
+        return "None";
+    case Permission::Read:
+        return "Read";
+    case Permission::Write:
+        return "Write";
+    case Permission::Execute:
+        return "Execute";
+    case Permission::Admin:
+        return "Admin";
+    case Permission::All:
+        return "All";
     }
     return "Unknown";
 }
@@ -367,28 +337,13 @@ QString SecurityPolicyUtils::permissionToString(Permission permission)
 Permission SecurityPolicyUtils::stringToPermission(const QString& permissionStr)
 {
     QString str = permissionStr;
-    if (str == "SystemView") return Permission::SystemView;
-    if (str == "SystemControl") return Permission::SystemControl;
-    if (str == "SystemConfig") return Permission::SystemConfig;
-    if (str == "SystemMaintenance") return Permission::SystemMaintenance;
-    if (str == "DeviceView") return Permission::DeviceView;
-    if (str == "DeviceControl") return Permission::DeviceControl;
-    if (str == "DeviceConfig") return Permission::DeviceConfig;
-    if (str == "DeviceMaintenance") return Permission::DeviceMaintenance;
-    if (str == "UserView") return Permission::UserView;
-    if (str == "UserManage") return Permission::UserManage;
-    if (str == "UserConfig") return Permission::UserConfig;
-    if (str == "DataView") return Permission::DataView;
-    if (str == "DataExport") return Permission::DataExport;
-    if (str == "DataImport") return Permission::DataImport;
-    if (str == "DataDelete") return Permission::DataDelete;
-    if (str == "LogView") return Permission::LogView;
-    if (str == "LogExport") return Permission::LogExport;
-    if (str == "LogDelete") return Permission::LogDelete;
-    if (str == "SecurityView") return Permission::SecurityView;
-    if (str == "SecurityConfig") return Permission::SecurityConfig;
-    if (str == "SecurityAudit") return Permission::SecurityAudit;
-    return Permission::SystemView;
+    if (str == "None") return Permission::None;
+    if (str == "Read") return Permission::Read;
+    if (str == "Write") return Permission::Write;
+    if (str == "Execute") return Permission::Execute;
+    if (str == "Admin") return Permission::Admin;
+    if (str == "All") return Permission::All;
+    return Permission::None;
 }
 
 QString SecurityPolicyUtils::authMethodToString(AuthenticationMethod method)
@@ -506,51 +461,21 @@ SecurityEventType SecurityPolicyUtils::stringToEventType(const QString& typeStr)
     return SecurityEventType::LoginSuccess;
 }
 
-QStringList SecurityPolicyUtils::getDefaultPermissions(UserRole role)
+Permissions SecurityPolicyUtils::getDefaultPermissions(UserRole role)
 {
-    QStringList permissions;
-    
     switch (role) {
     case UserRole::Operator:
-        permissions << permissionToString(Permission::SystemView)
-                   << permissionToString(Permission::DeviceView)
-                   << permissionToString(Permission::DeviceControl)
-                   << permissionToString(Permission::DataView);
-        break;
+        return Permissions(Permission::Read | Permission::Execute);
         
     case UserRole::Engineer:
-        permissions << permissionToString(Permission::SystemView)
-                   << permissionToString(Permission::SystemControl)
-                   << permissionToString(Permission::DeviceView)
-                   << permissionToString(Permission::DeviceControl)
-                   << permissionToString(Permission::DeviceConfig)
-                   << permissionToString(Permission::DataView)
-                   << permissionToString(Permission::DataExport)
-                   << permissionToString(Permission::LogView);
-        break;
+        return Permissions(Permission::Read | Permission::Write | Permission::Execute);
         
     case UserRole::Developer:
-        // 开发人员拥有所有权限
-        permissions << permissionToString(Permission::SystemView)
-                   << permissionToString(Permission::SystemControl)
-                   << permissionToString(Permission::SystemConfig)
-                   << permissionToString(Permission::DeviceView)
-                   << permissionToString(Permission::DeviceControl)
-                   << permissionToString(Permission::DeviceConfig)
-                   << permissionToString(Permission::DeviceMaintenance)
-                   << permissionToString(Permission::UserView)
-                   << permissionToString(Permission::UserManage)
-                   << permissionToString(Permission::DataView)
-                   << permissionToString(Permission::DataExport)
-                   << permissionToString(Permission::DataImport)
-                   << permissionToString(Permission::LogView)
-                   << permissionToString(Permission::LogExport)
-                   << permissionToString(Permission::SecurityView)
-                   << permissionToString(Permission::SecurityAudit);
-        break;
+        return Permission::All;
+        
+    default:
+        return Permission::None;
     }
-    
-    return permissions;
 }
 
 bool SecurityPolicyUtils::validatePassword(const QString& password, const SecurityPolicyConfig& config, QString& errorMessage)

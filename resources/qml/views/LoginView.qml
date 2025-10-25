@@ -8,7 +8,7 @@ Rectangle {
     color: "#f5f5f5"
     
     // 绑定LoginViewModel
-    property var viewModel: null
+    property var viewModel: loginViewModel
     
     // 信号定义
     signal loginSuccess(string username)

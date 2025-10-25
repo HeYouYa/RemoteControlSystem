@@ -573,7 +573,7 @@ bool UserService::hasPermission(const QString& userId, Permission permission) co
         return false;
     }
     
-    return userInfo.permissions.testFlag(permission);
+    return userInfo.permissions & permission;
 }
 
 UserOperationResult UserService::setPermissions(const QString& userId, Permissions permissions)

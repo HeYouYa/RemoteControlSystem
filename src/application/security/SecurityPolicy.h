@@ -16,40 +16,15 @@ namespace RCS {
 /**
  * @brief 权限类型
  */
-enum class Permission {
-    // 系统权限
-    SystemView = 0,         // 系统查看
-    SystemControl,          // 系统控制
-    SystemConfig,           // 系统配置
-    SystemMaintenance,      // 系统维护
-    
-    // 设备权限
-    DeviceView,             // 设备查看
-    DeviceControl,          // 设备控制
-    DeviceConfig,           // 设备配置
-    DeviceMaintenance,      // 设备维护
-    
-    // 用户权限
-    UserView,               // 用户查看
-    UserManage,             // 用户管理
-    UserConfig,             // 用户配置
-    
-    // 数据权限
-    DataView,               // 数据查看
-    DataExport,             // 数据导出
-    DataImport,             // 数据导入
-    DataDelete,             // 数据删除
-    
-    // 日志权限
-    LogView,                // 日志查看
-    LogExport,              // 日志导出
-    LogDelete,              // 日志删除
-    
-    // 安全权限
-    SecurityView,           // 安全查看
-    SecurityConfig,         // 安全配置
-    SecurityAudit           // 安全审计
+enum Permission {
+    None = 0,
+    Read = 1,
+    Write = 2,
+    Execute = 4,
+    Admin = 8,
+    All = Read | Write | Execute | Admin
 };
+Q_DECLARE_FLAGS(Permissions, Permission)
 
 /**
  * @brief 认证方式
@@ -99,7 +74,7 @@ struct UserInfo {
     QString displayName;                // 显示名称
     QString email;                      // 邮箱
     UserRole role = UserRole::Operator;    // 用户角色
-    QStringList permissions;            // 权限列表
+    Permissions permissions;            // 权限
     QDateTime createdTime;              // 创建时间
     QDateTime lastLoginTime;            // 最后登录时间
     bool isActive = true;               // 是否激活
@@ -295,7 +270,7 @@ public:
     /**
      * @brief 获取角色的默认权限列表
      */
-    static QStringList getDefaultPermissions(UserRole role);
+    static Permissions getDefaultPermissions(UserRole role);
     
     /**
      * @brief 检查密码强度

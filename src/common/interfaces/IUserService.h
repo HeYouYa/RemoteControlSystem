@@ -7,39 +7,9 @@
 #include <memory>
 #include "IService.h"
 #include "../types/CoreTypes.h"
+#include "../../application/security/SecurityPolicy.h"
 
 namespace RCS {
-
-/**
- * @brief 用户权限
- */
-enum class Permission {
-    None = 0,
-    Read = 1,
-    Write = 2,
-    Execute = 4,
-    Admin = 8,
-    All = Read | Write | Execute | Admin
-};
-Q_DECLARE_FLAGS(Permissions, Permission)
-
-/**
- * @brief 用户信息
- */
-struct UserInfo {
-    QString userId;              // 用户ID
-    QString username;            // 用户名
-    QString displayName;         // 显示名称
-    QString email;               // 邮箱
-    UserRole role;               // 用户角色
-    Permissions permissions;     // 权限
-    QVariantMap profile;         // 用户配置文件
-    QDateTime createdTime;       // 创建时间
-    QDateTime lastLoginTime;     // 最后登录时间
-    bool isActive = true;        // 是否激活
-    
-    UserInfo() = default;
-};
 
 /**
  * @brief 登录结果
@@ -274,9 +244,7 @@ signals:
 } // namespace RCS
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(RCS::Permissions)
-Q_DECLARE_METATYPE(RCS::Permission)
 Q_DECLARE_METATYPE(RCS::Permissions)
-Q_DECLARE_METATYPE(RCS::UserInfo)
 Q_DECLARE_METATYPE(RCS::LoginResult)
 Q_DECLARE_METATYPE(RCS::UserOperationResult)
 Q_DECLARE_METATYPE(RCS::UserActivity)

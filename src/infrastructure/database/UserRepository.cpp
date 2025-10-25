@@ -141,8 +141,8 @@ bool UserRepository::createUser(const UserInfo& userInfo, const QString& passwor
     query.addBindValue(userInfo.isActive ? 1 : 0);
     query.addBindValue(userInfo.createdTime.toString(Qt::ISODate));
     
-    // 转换profile为JSON
-    QJsonDocument doc = QJsonDocument::fromVariant(userInfo.profile);
+    // 转换metadata为JSON
+    QJsonDocument doc = QJsonDocument::fromVariant(userInfo.metadata);
     query.addBindValue(doc.toJson(QJsonDocument::Compact));
     
     if (!query.exec()) {
@@ -173,7 +173,7 @@ bool UserRepository::updateUser(const UserInfo& userInfo)
     query.addBindValue(static_cast<int>(userInfo.permissions));
     query.addBindValue(userInfo.isActive ? 1 : 0);
     
-    QJsonDocument doc = QJsonDocument::fromVariant(userInfo.profile);
+    QJsonDocument doc = QJsonDocument::fromVariant(userInfo.metadata);
     query.addBindValue(doc.toJson(QJsonDocument::Compact));
     query.addBindValue(userInfo.userId);
     
@@ -746,7 +746,7 @@ UserInfo UserRepository::buildUserInfoFromQuery(const QSqlQuery& query) const
     if (!profileJson.isEmpty()) {
         QJsonDocument doc = QJsonDocument::fromJson(profileJson.toUtf8());
         if (doc.isObject()) {
-            info.profile = doc.object().toVariantMap();
+            info.metadata = doc.object().toVariantMap();
         }
     }
     
