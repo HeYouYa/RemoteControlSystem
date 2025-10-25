@@ -14,6 +14,7 @@ UserManagementViewModel::UserManagementViewModel(QObject* parent)
     , m_inactiveUsers(0)
     , m_isLoading(false)
 {
+    qDebug() << "UserManagementViewModel 构造函数被调用";
 }
 
 UserManagementViewModel::~UserManagementViewModel()
@@ -111,11 +112,14 @@ void UserManagementViewModel::loadUsers()
     
     // 转换为QVariantList
     m_users.clear();
+    qDebug() << "开始转换用户列表，共" << userList.size() << "个用户";
     for (const UserInfo& userInfo : userList) {
+        qDebug() << "处理用户:" << userInfo.username << "displayName:" << userInfo.displayName << "role:" << static_cast<int>(userInfo.role);
         QVariantMap variant = userInfoToVariant(userInfo);
-        qDebug() << "加载用户:" << variant;
+        qDebug() << "转换后的Variant:" << variant;
         m_users.append(variant);
     }
+    qDebug() << "用户列表转换完成，m_users大小:" << m_users.size();
     
     // 更新统计信息
     updateStatistics();

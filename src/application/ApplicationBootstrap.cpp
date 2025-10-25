@@ -659,20 +659,20 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCInfo(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
     
     // 创建并配置 UserManagementViewModel
-    qCDebug(bootstrap) << "创建 UserManagementViewModel";
+    qCInfo(bootstrap) << "创建 UserManagementViewModel";
     auto userManagementViewModel = new UserManagementViewModel(engine);
     
     // 注入用户服务和权限管理器
     if (m_userService && m_permissionManager) {
         userManagementViewModel->setUserService(m_userService.get());
         userManagementViewModel->setPermissionManager(m_permissionManager.get());
-        qCDebug(bootstrap) << "UserManagementViewModel 依赖注入完成";
+        qCInfo(bootstrap) << "UserManagementViewModel 依赖注入完成";
     } else {
         qCWarning(bootstrap) << "UserManagementViewModel 依赖获取失败";
     }
     
     rootContext->setContextProperty("userManagementViewModel", userManagementViewModel);
-    qCDebug(bootstrap) << "UserManagementViewModel 已设置到 QML 上下文";
+    qCInfo(bootstrap) << "UserManagementViewModel 已设置到 QML 上下文";
     
     // 设置权限管理器到QML上下文
     if (m_permissionManager) {
