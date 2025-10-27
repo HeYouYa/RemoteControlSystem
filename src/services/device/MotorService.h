@@ -41,6 +41,7 @@ public:
     void setEventBus(IEventBus* eventBus);
     void setStateStore(IStateStore* stateStore);
     void setCommunicationService(ICommunicationService* commService);
+    void setLogService(class LogService* logService);
     
     /**
      * @brief 设置串口连接ID
@@ -175,6 +176,7 @@ private:
     IEventBus* m_eventBus;
     IStateStore* m_stateStore;
     ICommunicationService* m_commService;
+    class LogService* m_logService;
     
     // 电机状态管理
     QMap<quint8, MotorState> m_motors;  // motorId -> MotorState

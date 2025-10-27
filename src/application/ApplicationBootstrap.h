@@ -23,6 +23,8 @@ class UserRepository;
 class PermissionManager;
 class LoginViewModel;
 class UserManagementViewModel;
+class LogService;
+class LogRepository;
 
 /**
  * @brief 应用程序启动器
@@ -145,6 +147,10 @@ private:
     std::unique_ptr<UserService> m_userService;
     std::unique_ptr<UserRepository> m_userRepository;
     std::unique_ptr<PermissionManager> m_permissionManager;
+    
+    // 日志管理组件
+    std::unique_ptr<LogService> m_logService;
+    std::unique_ptr<LogRepository> m_logRepository;
     
     // 初始化状态
     bool m_isInitialized = false;

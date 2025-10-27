@@ -13,6 +13,7 @@ namespace RCS {
 
 // 前向声明
 class UserRepository;
+class LogService;
 
 /**
  * @brief 用户服务
@@ -51,6 +52,7 @@ public:
      */
     void setEventBus(IEventBus* eventBus);
     void setUserRepository(UserRepository* repository);
+    void setLogService(LogService* logService);
     
     // ==================== 认证相关 ====================
     
@@ -190,6 +192,7 @@ private:
     
     UserRepository* m_repository;                   // 数据仓储
     IEventBus* m_eventBus;                          // 事件总线
+    LogService* m_logService;                       // 日志服务
     QTimer* m_cleanupTimer;                         // 清理定时器
     mutable QMutex m_mutex;                         // 线程安全锁
     bool m_initialized;                             // 是否已初始化

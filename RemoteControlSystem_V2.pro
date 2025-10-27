@@ -73,11 +73,15 @@ SOURCES += \
     $$PWD/src/services/device/MotorService.cpp \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.cpp \
+    # 服务层 - 日志服务
+    $$PWD/src/services/log/LogService.cpp \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
     # 基础设施层 - 数据库
     $$PWD/src/infrastructure/database/UserRepository.cpp \
+    $$PWD/src/infrastructure/database/LogRepository.cpp \
+    $$PWD/src/infrastructure/database/DatabaseUtils.cpp \
     # 设备编解码器
     $$PWD/src/domain/devices/camera/codecs/CameraCodec.cpp \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.cpp \
@@ -138,11 +142,15 @@ HEADERS += \
     $$PWD/src/services/device/MotorService.h \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.h \
+    # 服务层 - 日志服务
+    $$PWD/src/services/log/LogService.h \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \
     # 基础设施层 - 数据库
     $$PWD/src/infrastructure/database/UserRepository.h \
+    $$PWD/src/infrastructure/database/LogRepository.h \
+    $$PWD/src/infrastructure/database/DatabaseUtils.h \
     # 设备编解码器
     $$PWD/src/domain/devices/camera/codecs/CameraCodec.h \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.h \

@@ -1,10 +1,12 @@
 #include "UserRepository.h"
+#include "DatabaseUtils.h"
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QSqlRecord>
 #include <QVariant>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QFile>
 #include <QUuid>
 #include <QFile>
 #include <QDebug>
@@ -48,16 +50,16 @@ bool UserRepository::initialize(const QString& dbPath)
     qInfo() << "用户数据库已打开:" << dbPath;
     
     // 检查是否需要创建表
-    QSqlQuery query(m_db);
-    query.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='users'");
-    
-    if (!query.next()) {
+    if (!DatabaseUtils::tableExists(m_db, "users")) {
         qInfo() << "检测到新数据库,创建表结构...";
         if (!createTables()) {
             qCritical() << "表创建失败";
             m_db.close();
             return false;
         }
+        
+        // 设置数据库版本
+        DatabaseUtils::setDatabaseVersion(m_db, 1);
         
         // 创建默认管理员用户
         if (!createDefaultAdminUser()) {
@@ -85,103 +87,27 @@ void UserRepository::close()
 
 bool UserRepository::createTables()
 {
-    QSqlQuery query(m_db);
+    // 查找SQL Schema文件
+    QString schemaPath = ":/database/users_schema.sql";
     
-    // 创建用户表
-    QString createUsersTable = R"(
-        CREATE TABLE users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL,
-            salt TEXT NOT NULL,
-            display_name TEXT,
-            email TEXT,
-            role INTEGER NOT NULL DEFAULT 0,
-            permissions INTEGER DEFAULT 1,
-            is_active INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            last_login_at TEXT,
-            metadata TEXT
-        )
-    )";
+    // 如果资源文件不存在，尝试从源码目录加载
+    if (!QFile::exists(schemaPath)) {
+        schemaPath = "src/infrastructure/database/users_schema.sql";
+        qDebug() << "尝试从源码目录加载Schema:" << schemaPath;
+        if (!QFile::exists(schemaPath)) {
+            qCritical() << "找不到users_schema.sql文件";
+            return false;
+        }
+        qInfo() << "找到users_schema.sql文件:" << schemaPath;
+    }
     
-    if (!query.exec(createUsersTable)) {
-        qCritical() << "创建users表失败:" << query.lastError().text();
+    // 使用DatabaseUtils执行SQL文件
+    if (!DatabaseUtils::executeSqlFile(m_db, schemaPath)) {
+        qCritical() << "执行users_schema.sql失败";
         return false;
     }
     
-    // 创建用户会话表
-    QString createSessionsTable = R"(
-        CREATE TABLE user_sessions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            session_token TEXT UNIQUE NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            expires_at TEXT NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id)
-        )
-    )";
-    
-    if (!query.exec(createSessionsTable)) {
-        qCritical() << "创建user_sessions表失败:" << query.lastError().text();
-        return false;
-    }
-    
-    // 创建登录日志表
-    QString createLoginLogsTable = R"(
-        CREATE TABLE login_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            login_time TEXT NOT NULL DEFAULT (datetime('now')),
-            ip_address TEXT,
-            user_agent TEXT,
-            success INTEGER NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id)
-        )
-    )";
-    
-    if (!query.exec(createLoginLogsTable)) {
-        qCritical() << "创建login_logs表失败:" << query.lastError().text();
-        return false;
-    }
-    
-    // 创建用户活动表
-    QString createActivitiesTable = R"(
-        CREATE TABLE user_activities (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            activity_id TEXT UNIQUE NOT NULL,
-            user_id TEXT NOT NULL,
-            activity_type TEXT NOT NULL,
-            description TEXT,
-            details TEXT,
-            timestamp TEXT NOT NULL DEFAULT (datetime('now')),
-            ip_address TEXT,
-            user_agent TEXT,
-            FOREIGN KEY (user_id) REFERENCES users(id)
-        )
-    )";
-    
-    if (!query.exec(createActivitiesTable)) {
-        qCritical() << "创建user_activities表失败:" << query.lastError().text();
-        return false;
-    }
-    
-    // 创建权限表
-    QString createPermissionsTable = R"(
-        CREATE TABLE permissions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT UNIQUE NOT NULL,
-            description TEXT,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    )";
-    
-    if (!query.exec(createPermissionsTable)) {
-        qCritical() << "创建permissions表失败:" << query.lastError().text();
-        return false;
-    }
-    
-    qInfo() << "数据库表创建成功";
+    qInfo() << "用户数据库表创建成功";
     return true;
 }
 

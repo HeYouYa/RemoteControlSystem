@@ -4,6 +4,7 @@
 #include "../../infrastructure/serialport/MessageProtocol.h"
 #include "../../events/DeviceEvents.h"
 #include "../../events/SerialEvents.h"
+#include "../../services/log/LogService.h"
 #include <QDebug>
 #include <QUuid>
 #include <QLoggingCategory>
@@ -17,6 +18,7 @@ MotorService::MotorService(QObject* parent)
     , m_eventBus(nullptr)
     , m_stateStore(nullptr)
     , m_commService(nullptr)
+    , m_logService(nullptr)
 {
     qDebug() << "[MotorService] 创建电机服务";
 }
@@ -70,6 +72,12 @@ void MotorService::setCommunicationService(ICommunicationService* commService)
     m_commService = commService;
 }
 
+void MotorService::setLogService(LogService* logService)
+{
+    m_logService = logService;
+    qDebug() << "[MotorService] LogService已注入";
+}
+
 void MotorService::setSerialConnection(const QString& connectionId)
 {
     QMutexLocker locker(&m_mutex);
@@ -95,6 +103,13 @@ bool MotorService::registerMotor(quint8 motorId, const MotorParams& params)
     m_motors.insert(motorId, state);
     
     qDebug() << "[MotorService] 注册电机:" << motorId << params.id;
+    
+    // 记录设备日志：注册电机
+    if (m_logService) {
+        m_logService->logDevice(QString::number(motorId), "motor", "registered",
+                               LogLevel::Info, 
+                               QString("注册电机: ID=%1, 名称=%2").arg(motorId).arg(params.id));
+    }
     
     // 更新StateStore
     updateStateStore(motorId);
@@ -173,6 +188,26 @@ bool MotorService::controlMotor(quint8 motorId, MotorControlType controlType, qi
     
     if (!success) {
         publishMotorError(motorId, "发送控制命令失败");
+        
+        // 记录设备日志：控制失败
+        if (m_logService) {
+            m_logService->logDevice(QString::number(motorId), "motor", "control_failed",
+                                   LogLevel::Warning, "发送控制命令失败");
+        }
+    } else {
+        // 记录设备日志：控制成功
+        if (m_logService) {
+            QString controlTypeStr;
+            switch(controlType) {
+                case MotorControlType::Speed: controlTypeStr = "速度"; break;
+                case MotorControlType::Position: controlTypeStr = "位置"; break;
+                case MotorControlType::Torque: controlTypeStr = "力矩"; break;
+                case MotorControlType::Stop: controlTypeStr = "停止"; break;
+            }
+            m_logService->logDevice(QString::number(motorId), "motor", "control_success",
+                                   LogLevel::Info, 
+                                   QString("电机控制: %1=%2").arg(controlTypeStr).arg(safeValue));
+        }
     }
     
     return success;

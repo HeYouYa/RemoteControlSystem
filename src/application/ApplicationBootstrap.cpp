@@ -17,6 +17,8 @@
 #include "../application/security/PermissionManager.h"
 #include "../viewmodels/LoginViewModel.h"
 #include "../viewmodels/UserManagementViewModel.h"
+#include "../services/log/LogService.h"
+#include "../infrastructure/database/LogRepository.h"
 #include <QApplication>
 #include <QLoggingCategory>
 #include <QDir>
@@ -116,6 +118,13 @@ bool ApplicationBootstrap::initialize()
         
         m_isInitialized = true;
         
+        // 记录系统日志：应用启动成功
+        if (m_logService) {
+            m_logService->logSystem(LogLevel::Info, LogCategory::System,
+                                   "远程控制系统V2启动成功",
+                                   QString("版本: 2.0.0, Qt: %1").arg(QT_VERSION_STR));
+        }
+        
         qCInfo(bootstrap) << "应用程序初始化完成";
         emit initialized();
         
@@ -154,6 +163,12 @@ void ApplicationBootstrap::shutdown()
         }
         
         m_isInitialized = false;
+        
+        // 记录系统日志：应用关闭
+        if (m_logService) {
+            m_logService->logSystem(LogLevel::Info, LogCategory::System,
+                                   "远程控制系统V2正常关闭");
+        }
         
         qCInfo(bootstrap) << "应用程序已关闭";
         emit shutdownSignal();
@@ -389,40 +404,32 @@ bool ApplicationBootstrap::configureBaseServices()
         qCDebug(bootstrap) << "创建 CommunicationService";
         auto commService = std::make_shared<CommunicationService>(this);
         
-        // 2. 注入核心架构依赖
-        auto eventBus = m_coreArchitecture->getEventBus();
-        auto stateStore = m_coreArchitecture->getStateStore();
+        // 2. 注册到服务容器
+        m_container->registerService<ICommunicationService>(commService);
+        qCDebug(bootstrap) << "CommunicationService 已注册到容器";
         
-        if (eventBus && stateStore) {
-            commService->setEventBus(eventBus.get());
-            commService->setStateStore(stateStore.get());
-            qCDebug(bootstrap) << "核心架构依赖注入完成";
-        } else {
-            qCWarning(bootstrap) << "核心架构组件获取失败，依赖注入未完成";
-        }
+        // 3. 自动注入核心架构依赖
+        m_container->injectDependencies(commService);
+        qCDebug(bootstrap) << "CommunicationService 自动依赖注入完成";
         
-        // 3. 初始化服务
+        // 4. 初始化服务
         if (!commService->initialize()) {
             qCCritical(bootstrap) << "CommunicationService 初始化失败";
             return false;
         }
         qCDebug(bootstrap) << "CommunicationService 初始化完成";
         
-        // 4. 注册到服务容器
-        m_container->registerService<ICommunicationService>(commService);
-        qCDebug(bootstrap) << "CommunicationService 已注册到容器";
-        
-        // 4.5 创建并注册 MotorService
+        // 5. 创建并注册 MotorService
         qCDebug(bootstrap) << "创建 MotorService";
         auto motorService = std::make_shared<MotorService>(this);
         
-        // 注入依赖
-        if (eventBus && stateStore) {
-            motorService->setEventBus(eventBus.get());
-            motorService->setStateStore(stateStore.get());
-            motorService->setCommunicationService(commService.get());
-            qCDebug(bootstrap) << "MotorService 依赖注入完成";
-        }
+        // 注册到服务容器
+        m_container->registerService(motorService);
+        qCDebug(bootstrap) << "MotorService 已注册到容器";
+        
+        // 自动注入依赖
+        m_container->injectDependencies(motorService);
+        qCDebug(bootstrap) << "MotorService 自动依赖注入完成";
         
         // 初始化服务
         if (!motorService->initialize()) {
@@ -431,18 +438,15 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "MotorService 初始化完成";
         
-        // 注册到服务容器
-        m_container->registerService(motorService);
-        qCDebug(bootstrap) << "MotorService 已注册到容器";
-        
         // 4.6 初始化电机配置
         initializeMotors(motorService.get());
         
-        // 5. 注册命令处理器
+        // 6. 注册命令处理器
         qCDebug(bootstrap) << "注册命令处理器...";
         auto commandBus = m_coreArchitecture->getCommandBus();
+        auto eventBus = m_coreArchitecture->getEventBus();
         
-        if (commandBus) {
+        if (commandBus && eventBus) {
             // 创建串口命令处理器（使用 shared_ptr）
             auto serialCmdHandler = std::make_shared<SerialCommandHandler>(
                 commService.get(),
@@ -515,6 +519,49 @@ bool ApplicationBootstrap::configureBaseServices()
         qCDebug(bootstrap) << "PermissionManager 初始化完成";
         
         qCDebug(bootstrap) << "用户管理服务注册完成";
+        
+        // 7. 创建并配置 LogService
+        qCDebug(bootstrap) << "创建 LogService";
+        m_logService = std::make_unique<LogService>(this);
+        
+        // 创建LogRepository并设置数据库路径
+        m_logRepository = std::make_unique<LogRepository>(this);
+        QString logDatabasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/logs.db";
+        
+        // 初始化LogRepository
+        if (!m_logRepository->initialize(logDatabasePath)) {
+            qCCritical(bootstrap) << "LogRepository 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "LogRepository 初始化完成，数据库路径:" << logDatabasePath;
+        
+        // 设置LogService的特殊依赖（Repository和PermissionManager不是通用依赖）
+        m_logService->setLogRepository(m_logRepository.get());
+        m_logService->setPermissionManager(m_permissionManager.get());
+        
+        // 注册到服务容器（必须在初始化前注册，以便其他服务可以获取）
+        m_container->registerService(std::shared_ptr<LogService>(m_logService.get(), [](LogService*){}));
+        qCDebug(bootstrap) << "LogService 已注册到容器";
+        
+        // 自动注入EventBus到LogService
+        m_container->injectDependencies(std::shared_ptr<LogService>(m_logService.get(), [](LogService*){}));
+        qCDebug(bootstrap) << "LogService 自动依赖注入完成";
+        
+        // 初始化LogService
+        if (!m_logService->initialize()) {
+            qCCritical(bootstrap) << "LogService 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "LogService 初始化完成";
+        
+        // 自动注入LogService到已注册的所有Service
+        qCDebug(bootstrap) << "开始为所有Service注入LogService";
+        m_container->injectDependencies(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
+        m_container->injectDependencies(commService);
+        m_container->injectDependencies(motorService);
+        qCDebug(bootstrap) << "LogService已自动注入到所有Service";
+        
+        qCDebug(bootstrap) << "日志管理服务注册完成";
         
     } catch (const std::exception& e) {
         qCCritical(bootstrap) << "基础服务配置异常:" << e.what();

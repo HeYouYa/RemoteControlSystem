@@ -109,7 +109,12 @@ public:
             auto instance = factoryIt.value()();
             m_services[typeName] = instance;
             qDebug() << "创建单例服务实例:" << typeName;
-            return std::static_pointer_cast<T>(instance);
+            
+            // 自动注入通用依赖
+            auto servicePtr = std::static_pointer_cast<T>(instance);
+            injectCommonDependencies(servicePtr.get());
+            
+            return servicePtr;
         }
         
         // 检查是否有瞬态工厂
@@ -117,11 +122,27 @@ public:
         if (transientIt != m_transientFactories.end()) {
             auto instance = transientIt.value()();
             qDebug() << "创建瞬态服务实例:" << typeName;
-            return std::static_pointer_cast<T>(instance);
+            
+            // 自动注入通用依赖
+            auto servicePtr = std::static_pointer_cast<T>(instance);
+            injectCommonDependencies(servicePtr.get());
+            
+            return servicePtr;
         }
         
         qWarning() << "未找到服务:" << typeName;
         return nullptr;
+    }
+    
+    /**
+     * @brief 手动触发依赖注入（用于已注册的实例）
+     * @tparam T 服务类型
+     */
+    template<typename T>
+    void injectDependencies(std::shared_ptr<T> service) {
+        if (service) {
+            injectCommonDependencies(service.get());
+        }
     }
     
     /**
@@ -207,6 +228,17 @@ private:
     QString getTypeName() const {
         return QString::fromStdString(typeid(T).name());
     }
+    
+    /**
+     * @brief 自动注入通用依赖
+     * @tparam T 服务类型
+     * @param service 服务指针
+     */
+    template<typename T>
+    void injectCommonDependencies(T* service);
 };
 
 } // namespace RCS
+
+// 包含模板实现
+#include "ServiceContainer_impl.h"

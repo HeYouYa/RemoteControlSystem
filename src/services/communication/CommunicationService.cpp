@@ -1,5 +1,6 @@
 #include "CommunicationService.h"
 #include "../../events/SerialEvents.h"
+#include "../log/LogService.h"
 #include <QDebug>
 #include <QUuid>
 
@@ -26,6 +27,12 @@ CommunicationService::~CommunicationService()
 {
     shutdown();
     qCDebug(communicationService) << "销毁通信服务";
+}
+
+void CommunicationService::setLogService(LogService* logService)
+{
+    m_logService = logService;
+    qCDebug(communicationService) << "LogService已注入";
 }
 
 bool CommunicationService::initialize()
@@ -238,6 +245,20 @@ bool CommunicationService::sendMessage(const QString& connectionId, const Commun
         QMutexLocker statsLocker(&m_connectionsMutex);
         m_stats.totalMessagesSent++;
         updateServiceStatistics("sendMessage");
+        
+        // 记录网络日志：发送成功
+        if (m_logService) {
+            m_logService->logNetwork("serial", "send", LogLevel::Debug,
+                                    QString("发送消息: %1, 大小: %2字节")
+                                    .arg(message.messageId).arg(message.payload.size()),
+                                    message.payload.size(), 0);
+        }
+    } else {
+        // 记录网络日志：发送失败
+        if (m_logService) {
+            m_logService->logNetwork("serial", "send_failed", LogLevel::Warning,
+                                    QString("发送消息失败: %1").arg(message.messageId));
+        }
     }
     
     return success;

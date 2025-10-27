@@ -15,10 +15,10 @@ Rectangle {
     
     // 监听ViewModel的登录状态
     Connections {
-        target: loginViewModel
+        target: viewModel
         
         function onLoginSucceeded() {
-            loginSuccess(loginViewModel ? loginViewModel.currentUsername : "")
+            loginSuccess(viewModel ? viewModel.currentUsername : "")
         }
         
         function onLoginFailed(error) {
@@ -35,9 +35,13 @@ Rectangle {
     // 组件加载时检查自动登录
     Component.onCompleted: {
         // 使用直接连接方式确保信号连接可靠
-        if (loginViewModel) {
-            loginViewModel.loginSucceeded.connect(function() {
-                loginSuccess(loginViewModel.currentUsername)
+        if (viewModel) {
+            viewModel.loginSucceeded.connect(function() {
+                loginSuccess(viewModel.currentUsername)
+            })
+            
+            viewModel.loginFailed.connect(function(error) {
+                showMessage(error, true)
             })
         }
         
@@ -176,7 +180,7 @@ Rectangle {
                             Layout.fillWidth: true
                             placeholderText: "请输入密码"
                             text: ""
-                            echoMode: TextInput.Password
+                            echoMode: showPasswordCheckBox.checked ? TextInput.Normal : TextInput.Password
                             selectByMouse: true
                             enabled: !viewModel || !viewModel.isLoggingIn
                             
@@ -184,16 +188,34 @@ Rectangle {
                         }
                     }
                     
-                    // 记住我选项
-                    CheckBox {
-                        id: rememberCheckBox
-                        text: "记住我"
-                        checked: viewModel ? viewModel.rememberMe : false
-                        enabled: !viewModel || !viewModel.isLoggingIn
+                    // 选项区域
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 15
                         
-                        onCheckedChanged: {
-                            if (viewModel) {
-                                viewModel.rememberMe = checked
+                        // 显示密码选项
+                        CheckBox {
+                            id: showPasswordCheckBox
+                            text: "显示密码"
+                            checked: false
+                            enabled: !viewModel || !viewModel.isLoggingIn
+                        }
+                        
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                        
+                        // 记住我选项
+                        CheckBox {
+                            id: rememberCheckBox
+                            text: "记住我"
+                            checked: viewModel ? viewModel.rememberMe : false
+                            enabled: !viewModel || !viewModel.isLoggingIn
+                            
+                            onCheckedChanged: {
+                                if (viewModel) {
+                                    viewModel.rememberMe = checked
+                                }
                             }
                         }
                     }
@@ -229,6 +251,46 @@ Rectangle {
                     if (validateInput()) {
                         performLogin()
                     }
+                }
+            }
+            
+            // 错误提示区域（放在登录按钮和版本号之间）
+            Rectangle {
+                id: errorMessageBox
+                Layout.fillWidth: true
+                Layout.preferredHeight: 50
+                color: "#ffebee"
+                radius: 5
+                border.color: "#f44336"
+                border.width: 1
+                visible: false
+                
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 10
+                    
+                    Text {
+                        text: "✖"
+                        color: "#f44336"
+                        font.pixelSize: 16
+                        font.bold: true
+                    }
+                    
+                    Text {
+                        id: errorMessageText
+                        Layout.fillWidth: true
+                        color: "#d32f2f"
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                
+                Timer {
+                    id: errorMessageTimer
+                    interval: 5000
+                    onTriggered: errorMessageBox.visible = false
                 }
             }
             
@@ -268,38 +330,6 @@ Rectangle {
         running: visible
     }
     
-    // 消息提示
-    Rectangle {
-        id: messageBox
-        width: parent.width * 0.8
-        height: 60
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: 50
-        color: messageIsError ? "#f44336" : "#4caf50"
-        radius: 5
-        visible: false
-        
-        property bool messageIsError: true
-        
-        Text {
-            id: messageText
-            anchors.centerIn: parent
-            anchors.margins: 10
-            width: parent.width - 20
-            color: "white"
-            font.pixelSize: 14
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-        }
-        
-        Timer {
-            id: messageTimer
-            interval: 3000
-            onTriggered: messageBox.visible = false
-        }
-    }
-    
     // 验证输入
     function validateInput() {
         if (usernameField.text.trim() === "") {
@@ -324,15 +354,27 @@ Rectangle {
             return
         }
         
+        // 清除之前的错误提示
+        errorMessageBox.visible = false
+        
         // 调用ViewModel的login方法
         viewModel.login(usernameField.text, passwordField.text)
+        
+        // 延迟检查登录结果（给ViewModel时间处理）
+        Qt.callLater(function() {
+            if (viewModel.errorMessage !== "") {
+                showMessage(viewModel.errorMessage, true)
+            }
+        })
     }
     
-    // 显示消息
+    // 显示消息（错误提示）
     function showMessage(message, isError) {
-        messageText.text = message
-        messageBox.messageIsError = isError !== undefined ? isError : true
-        messageBox.visible = true
-        messageTimer.start()
+        if (isError === undefined || isError === true) {
+            // 显示错误消息在登录面板内
+            errorMessageText.text = message
+            errorMessageBox.visible = true
+            errorMessageTimer.restart()
+        }
     }
 }

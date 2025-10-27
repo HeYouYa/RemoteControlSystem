@@ -43,6 +43,7 @@ public:
     // 核心架构依赖注入接口
     void setEventBus(IEventBus* eventBus) { m_eventBus = eventBus; }
     void setStateStore(IStateStore* stateStore) { m_stateStore = stateStore; }
+    void setLogService(class LogService* logService);
     IEventBus* getEventBus() const { return m_eventBus; }
     IStateStore* getStateStore() const { return m_stateStore; }
     
@@ -67,6 +68,7 @@ private:
     // ✅ 核心架构依赖
     IEventBus* m_eventBus = nullptr;
     IStateStore* m_stateStore = nullptr;
+    class LogService* m_logService = nullptr;
     
     // 连接管理
     mutable QMutex m_connectionsMutex;

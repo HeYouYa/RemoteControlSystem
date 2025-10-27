@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_active INTEGER DEFAULT 1,            -- 是否激活: 1=激活, 0=停用
     created_at TEXT NOT NULL,               -- 创建时间(ISO 8601格式)
     last_login_at TEXT,                     -- 最后登录时间
-    profile TEXT,                           -- JSON格式的扩展信息
+    metadata TEXT,                          -- JSON格式的扩展信息
     CONSTRAINT chk_role CHECK (role >= 0 AND role <= 2),
     CONSTRAINT chk_active CHECK (is_active IN (0, 1))
 );
@@ -56,30 +56,21 @@ CREATE INDEX IF NOT EXISTS idx_activities_timestamp ON user_activities(timestamp
 -- ================================================
 -- 会话表
 -- ================================================
-CREATE TABLE IF NOT EXISTS sessions (
+CREATE TABLE IF NOT EXISTS user_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id TEXT UNIQUE NOT NULL,        -- UUID格式的会话ID
-    user_id TEXT NOT NULL,                  -- 用户ID
-    token TEXT UNIQUE NOT NULL,             -- 访问令牌(SHA256哈希)
-    refresh_token TEXT UNIQUE,              -- 刷新令牌(SHA256哈希)
+    session_token TEXT UNIQUE NOT NULL,     -- 会话令牌
+    user_id INTEGER NOT NULL,               -- 用户ID (关联users表的id)
     created_at TEXT NOT NULL,               -- 创建时间
     expires_at TEXT NOT NULL,               -- 过期时间
-    last_activity TEXT NOT NULL,            -- 最后活动时间
-    ip_address TEXT,                        -- IP地址
-    user_agent TEXT,                        -- 用户代理
-    is_valid INTEGER DEFAULT 1,             -- 是否有效: 1=有效, 0=失效
-    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-    CONSTRAINT chk_valid CHECK (is_valid IN (0, 1))
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- Token索引(用于快速验证)
-CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON user_sessions(session_token);
 -- 用户ID索引(用于查询用户的所有会话)
-CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id);
 -- 过期时间索引(用于清理过期会话)
-CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
--- 有效性索引
-CREATE INDEX IF NOT EXISTS idx_sessions_valid ON sessions(is_valid);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
 
 -- ================================================
 -- 密码历史表(防止重复使用旧密码)
@@ -116,11 +107,11 @@ INSERT OR IGNORE INTO users (
     permissions,
     is_active,
     created_at,
-    profile
+    metadata
 ) VALUES (
     '00000000-0000-0000-0000-000000000001',
     'admin',
-    '8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918',  -- admin123
+    '612a79a4b3230d155fd7779c8153b63f78c5b1fa30c0e5c48a0a830bc8cffbda',  -- SHA256(admin123 + default_salt_2024)
     'default_salt_2024',
     '系统管理员',
     'admin@example.com',
@@ -169,13 +160,13 @@ END;
 -- ================================================
 -- 触发器: 自动更新最后登录时间
 -- ================================================
--- 注意: 这个触发器在sessions表插入新记录时更新users表
+-- 注意: 这个触发器在user_sessions表插入新记录时更新users表
 CREATE TRIGGER IF NOT EXISTS trg_update_last_login
-AFTER INSERT ON sessions
+AFTER INSERT ON user_sessions
 FOR EACH ROW
 BEGIN
     UPDATE users 
     SET last_login_at = datetime('now')
-    WHERE user_id = NEW.user_id;
+    WHERE id = NEW.user_id;
 END;
 

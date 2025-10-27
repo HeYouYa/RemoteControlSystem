@@ -1,6 +1,7 @@
 #include "UserService.h"
 #include "../../infrastructure/database/UserRepository.h"
 #include "../../events/UserEvents.h"
+#include "../log/LogService.h"
 #include <QCryptographicHash>
 #include <QUuid>
 #include <QDateTime>
@@ -14,6 +15,7 @@ UserService::UserService(QObject* parent)
     : IUserService(parent)
     , m_repository(nullptr)
     , m_eventBus(nullptr)
+    , m_logService(nullptr)
     , m_cleanupTimer(nullptr)
     , m_initialized(false)
     , m_tokenExpiryHours(24)
@@ -38,6 +40,12 @@ void UserService::setEventBus(IEventBus* eventBus)
 void UserService::setUserRepository(UserRepository* repository)
 {
     m_repository = repository;
+}
+
+void UserService::setLogService(LogService* logService)
+{
+    m_logService = logService;
+    qDebug() << "UserService: LogService已注入";
 }
 
 bool UserService::initialize()
@@ -145,6 +153,13 @@ LoginResult UserService::login(const QString& username, const QString& password)
         result.success = false;
         result.errorMessage = "用户名或密码错误";
         logLoginActivity(userInfo.userId, false);
+        
+        // 记录安全日志：登录失败
+        if (m_logService) {
+            m_logService->logSecurity("auth_failure", LogLevel::Warning, userInfo.userId,
+                                     QString("用户 %1 登录失败：密码错误").arg(username));
+        }
+        
         return result;
     }
     
@@ -159,6 +174,13 @@ LoginResult UserService::login(const QString& username, const QString& password)
         result.success = false;
         result.errorMessage = "创建会话失败";
         logLoginActivity(userInfo.userId, false);
+        
+        // 记录安全日志：会话创建失败
+        if (m_logService) {
+            m_logService->logSecurity("session_creation_failed", LogLevel::Critical, userInfo.userId,
+                                     QString("用户 %1 创建会话失败").arg(username));
+        }
+        
         return result;
     }
     
@@ -167,6 +189,12 @@ LoginResult UserService::login(const QString& username, const QString& password)
     
     // 记录登录活动
     logLoginActivity(userInfo.userId, true);
+    
+    // 记录安全日志：登录成功
+    if (m_logService) {
+        m_logService->logSecurity("auth_success", LogLevel::Info, userInfo.userId,
+                                 QString("用户 %1 登录成功").arg(username));
+    }
     
     // 构建成功结果
     result.success = true;
@@ -305,6 +333,13 @@ UserOperationResult UserService::createUser(const UserInfo& userInfo, const QStr
     if (!m_repository->createUser(newUserInfo, passwordHash, salt)) {
         result.success = false;
         result.message = "创建用户失败";
+        
+        // 记录操作日志：创建失败
+        if (m_logService) {
+            m_logService->logOperation("system", "user_create", newUserInfo.username, 
+                                      "failure", "创建用户失败");
+        }
+        
         return result;
     }
     
@@ -319,6 +354,14 @@ UserOperationResult UserService::createUser(const UserInfo& userInfo, const QStr
     activity.description = QString("创建用户: %1").arg(newUserInfo.username);
     activity.timestamp = QDateTime::currentDateTime();
     m_repository->saveActivity(activity);
+    
+    // 记录操作日志：创建成功
+    if (m_logService) {
+        m_logService->logOperation(newUserInfo.userId, "user_create", newUserInfo.username,
+                                  "success", QString("创建用户成功: %1, 角色: %2")
+                                  .arg(newUserInfo.username)
+                                  .arg(static_cast<int>(newUserInfo.role)));
+    }
     
     // 发布事件
     publishUserInfoChanged(newUserInfo);
@@ -396,18 +439,38 @@ UserOperationResult UserService::deleteUser(const QString& userId)
     
     // 获取用户信息用于记录
     UserInfo userInfo = m_repository->getUserById(userId);
+    QString username = userInfo.username;
     
     // 删除用户(会级联删除会话和活动记录)
     if (!m_repository->deleteUser(userId)) {
         result.success = false;
         result.message = "删除用户失败";
+        
+        // 记录操作日志：删除失败
+        if (m_logService) {
+            m_logService->logOperation(userId, "user_delete", username, 
+                                      "failure", "删除用户失败");
+        }
+        
         return result;
+    }
+    
+    // 记录操作日志：删除成功
+    if (m_logService) {
+        m_logService->logOperation(userId, "user_delete", username,
+                                  "success", QString("删除用户成功: %1").arg(username));
+    }
+    
+    // 记录安全日志：敏感操作
+    if (m_logService) {
+        m_logService->logSecurity("user_deleted", LogLevel::Warning, userId,
+                                 QString("用户 %1 被删除").arg(username));
     }
     
     result.success = true;
     result.message = "用户删除成功";
     
-    qInfo() << "用户删除成功:" << userInfo.username;
+    qInfo() << "用户删除成功:" << username;
     return result;
 }
 
