@@ -109,6 +109,10 @@ ApplicationWindow {
             onLogViewerRequested: {
                 stackView.push(logViewerComponent)
             }
+            
+            onJoystickTestRequested: {
+                stackView.push(joystickTestComponent)
+            }
         }
     }
     
@@ -176,6 +180,16 @@ ApplicationWindow {
     Component {
         id: logViewerComponent
         LogViewer {
+            onBackRequested: {
+                stackView.pop()
+            }
+        }
+    }
+    
+    // 手柄测试
+    Component {
+        id: joystickTestComponent
+        JoystickTestView {
             onBackRequested: {
                 stackView.pop()
             }

@@ -75,6 +75,8 @@ SOURCES += \
     $$PWD/src/services/user/UserService.cpp \
     # 服务层 - 日志服务
     $$PWD/src/services/log/LogService.cpp \
+    # 服务层 - 手柄服务
+    $$PWD/src/services/input/JoystickService.cpp \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
@@ -95,7 +97,9 @@ SOURCES += \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp \
     $$PWD/src/viewmodels/LoginViewModel.cpp \
     $$PWD/src/viewmodels/UserManagementViewModel.cpp \
-    $$PWD/src/viewmodels/LogViewModel.cpp
+    $$PWD/src/viewmodels/LogViewModel.cpp \
+    $$PWD/src/viewmodels/JoystickViewModel.cpp \
+    $$PWD/src/infrastructure/input/JoystickHardware.cpp
 
 # 头文件
 HEADERS += \
@@ -145,6 +149,8 @@ HEADERS += \
     $$PWD/src/services/user/UserService.h \
     # 服务层 - 日志服务
     $$PWD/src/services/log/LogService.h \
+    # 服务层 - 手柄服务
+    $$PWD/src/services/input/JoystickService.h \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \
@@ -178,7 +184,9 @@ HEADERS += \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.h \
     $$PWD/src/viewmodels/LoginViewModel.h \
     $$PWD/src/viewmodels/UserManagementViewModel.h \
-    $$PWD/src/viewmodels/LogViewModel.h
+    $$PWD/src/viewmodels/LogViewModel.h \
+    $$PWD/src/viewmodels/JoystickViewModel.h \
+    $$PWD/src/infrastructure/input/JoystickHardware.h
 
 # 资源文件
 RESOURCES += \

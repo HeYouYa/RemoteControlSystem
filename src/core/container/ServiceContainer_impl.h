@@ -14,6 +14,7 @@ class IQueryBus;
 class LogService;
 class UserService;
 class MotorService;
+class JoystickService;
 class CommunicationService;
 class ICommunicationService;
 class PermissionManager;
@@ -23,6 +24,7 @@ class LogRepository;
 class LoginViewModel;
 class UserManagementViewModel;
 class LogViewModel;
+class JoystickViewModel;
 
 // ==================== SFINAE检测宏 ====================
 // 通用宏：自动生成setter方法检测结构
@@ -51,6 +53,7 @@ HAS_SETTER(ConfigurationManager);
 HAS_SETTER(CommunicationService);
 HAS_SETTER(MotorService);
 HAS_SETTER(UserService);
+HAS_SETTER(JoystickService);
 
 // Repository
 HAS_SETTER(UserRepository);
@@ -97,6 +100,7 @@ void ServiceContainer::injectCommonDependencies(T* service) {
     AUTO_INJECT(CommunicationService, ICommunicationService);
     AUTO_INJECT(MotorService, MotorService);
     AUTO_INJECT(UserService, UserService);
+    AUTO_INJECT(JoystickService, JoystickService);
     
     // ==================== Repository ====================
     AUTO_INJECT(UserRepository, UserRepository);

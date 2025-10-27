@@ -1,0 +1,110 @@
+#ifndef RCS_JOYSTICK_HARDWARE_H
+#define RCS_JOYSTICK_HARDWARE_H
+
+#include <QObject>
+#include <QTimer>
+#include <QMutex>
+#include <QDateTime>
+#include <QMap>
+#include <QSocketNotifier>
+#include <QLoggingCategory>
+#include <linux/joystick.h>
+#include "../../common/types/CoreTypes.h"
+
+Q_DECLARE_LOGGING_CATEGORY(joystickHardware)
+
+namespace RCS {
+
+// 按钮按下状态：用于检测长按
+struct ButtonPressState {
+    QDateTime pressTime;      // 记录按钮被按下的时间
+    QTimer *timer;            // 与按钮关联的定时器，用于检测长按
+    bool longPressed = false; // 标记按钮是否已经被长时间按下
+};
+
+/**
+ * @brief 手柄硬件抽象层
+ * 
+ * 直接读取/dev/input/jsX设备文件，通过USB端口识别左右手柄
+ * 从V1移植并适配V2架构
+ */
+class JoystickHardware : public QObject
+{
+    Q_OBJECT
+
+public:
+    // ========== 构造与销毁 ==========
+    // 构造
+    explicit JoystickHardware(QObject *parent = nullptr);
+    // 析构
+    ~JoystickHardware();
+
+    // ========== 公共API ==========
+    // 扫描并连接手柄设备
+    void scanJoysticks();
+    // 获取手柄状态
+    JoystickState getJoystickState() const;
+    // 是否有手柄连接
+    bool isConnected() const;
+    // 已连接手柄数量
+    int getConnectedCount() const;
+    // 获取指定手柄序列号
+    QString getJoystickSerial(int joystickId) const;
+
+signals:
+    // ========== 信号 ==========
+    // 按钮变化（0释放/1按下/2长按）
+    void joystickButtonChanged(int js, int button, int buttonState);
+    // 轴变化（-1.0~1.0）
+    void joystickAxisChanged(int js, int axis, double value);
+    // 手柄连接/断开
+    void joystickConnected(int index);
+    void joystickDisconnected(int index);
+
+private slots:
+    // ========== 槽函数 ==========
+    // 读取手柄数据
+    void onJoystickData(int deviceId);
+    // 检查按钮长按超时
+    void checkButtonPressTimeout(int index, int button);
+    // 热插拔扫描定时回调
+    void onHotplugTimeout();
+
+private:
+    // ========== 成员 ==========
+    mutable QMutex m_mutex;
+    QMap<int, QMap<int, ButtonPressState>> m_buttonPressStates;
+    JoystickState m_state;
+    int m_connectedCount;
+    // 直接读取相关
+    QMap<int, int> m_joystickFds;
+    QMap<int, QSocketNotifier*> m_joystickNotifiers;
+    QMap<int, QString> m_joystickPaths;
+    QMap<int, QString> m_joystickSerials;
+    // 热插拔扫描
+    QTimer* m_hotplugTimer;
+    bool m_hotplugBusy = false;
+
+    // ========== 内部方法 ==========
+    // 管理按钮状态与长按
+    void checkButtonState(int js, int button, bool pressed);
+    // 扫描并连接直接读取手柄
+    void scanDirectJoysticks();
+    // 连接/断开指定路径手柄
+    void connectDirectJoystick(const QString& devicePath, int deviceId);
+    void disconnectDirectJoystick(int deviceId);
+    // 处理手柄事件
+    void processJoystickEvent(int deviceId, const struct js_event& event);
+    // 序列号/USB端口辅助
+    QString getJoystickSerialFromPath(const QString& devicePath) const;
+    QMap<QString, QString> getUsbPortMapping(const QStringList& devicePaths);
+    QString getUsbPortFromDevice(const QString& devicePath);
+    // 热插拔扫描控制
+    void startHotplugScanning();
+    void stopHotplugScanning();
+    void refreshJoystickConnections();
+};
+
+} // namespace RCS
+
+#endif // RCS_JOYSTICK_HARDWARE_H 

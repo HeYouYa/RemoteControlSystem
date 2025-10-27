@@ -15,6 +15,7 @@ Rectangle {
     signal deviceConfigTestRequested()
     signal userManagementRequested()
     signal logViewerRequested()
+    signal joystickTestRequested()
     
     // 主布局
     ColumnLayout {
@@ -304,6 +305,53 @@ Rectangle {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: "系统日志查询分析"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 手柄测试
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#9b59b6"
+                radius: 10
+                border.color: "#8e44ad"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    
+                    onEntered: parent.color = "#8e44ad"
+                    onExited: parent.color = "#9b59b6"
+                    onClicked: root.joystickTestRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "🎮"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "手柄测试"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "手柄输入监控"
                         font.pixelSize: 12
                         color: "#ecf0f1"
                     }

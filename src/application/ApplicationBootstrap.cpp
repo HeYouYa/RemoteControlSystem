@@ -18,8 +18,10 @@
 #include "../viewmodels/LoginViewModel.h"
 #include "../viewmodels/UserManagementViewModel.h"
 #include "../viewmodels/LogViewModel.h"
+#include "../viewmodels/JoystickViewModel.h"
 #include "../services/log/LogService.h"
 #include "../infrastructure/database/LogRepository.h"
+#include "../services/input/JoystickService.h"
 #include <QApplication>
 #include <QLoggingCategory>
 #include <QDir>
@@ -442,6 +444,25 @@ bool ApplicationBootstrap::configureBaseServices()
         // 4.6 初始化电机配置
         initializeMotors(motorService.get());
         
+        // 4.7 创建 JoystickService
+        qCDebug(bootstrap) << "创建 JoystickService";
+        auto joystickService = std::make_shared<JoystickService>(this);
+        
+        // 注册到服务容器
+        m_container->registerService(joystickService);
+        qCDebug(bootstrap) << "JoystickService 已注册到容器";
+        
+        // 自动注入依赖
+        m_container->injectDependencies(joystickService);
+        qCDebug(bootstrap) << "JoystickService 自动依赖注入完成";
+        
+        // 初始化服务
+        if (!joystickService->initialize()) {
+            qCWarning(bootstrap) << "JoystickService 初始化失败（非致命）";
+        } else {
+            qCDebug(bootstrap) << "JoystickService 初始化完成";
+        }
+        
         // 6. 注册命令处理器
         qCDebug(bootstrap) << "注册命令处理器...";
         auto commandBus = m_coreArchitecture->getCommandBus();
@@ -694,6 +715,17 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     
     rootContext->setContextProperty("logViewModel", logViewModel);
     qCInfo(bootstrap) << "LogViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 JoystickViewModel
+    qCInfo(bootstrap) << "创建 JoystickViewModel";
+    auto joystickViewModel = new JoystickViewModel(engine);
+    
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<JoystickViewModel>(joystickViewModel, [](JoystickViewModel*){}));
+    qCInfo(bootstrap) << "JoystickViewModel 自动依赖注入完成";
+    
+    rootContext->setContextProperty("joystickViewModel", joystickViewModel);
+    qCInfo(bootstrap) << "JoystickViewModel 已设置到 QML 上下文";
     
     // 设置权限管理器到QML上下文
     if (m_permissionManager) {

@@ -166,5 +166,37 @@
         "portname": "/dev/ttyUSB0",
         "stopbit": 1
     },
+    "joysticks": {
+        "left": {
+            "id": 0,
+            "name": "左手柄",
+            "usb_port": "3-2",
+            "button_mappings": {
+                "0": {"target": "motor", "id": 1, "scale": 1.0, "invert": false},
+                "1": {"target": "motor", "id": 1, "scale": 1.0, "invert": true},
+                "2": {"target": "motor", "id": 2, "scale": 1.0, "invert": false},
+                "3": {"target": "motor", "id": 2, "scale": 1.0, "invert": true}
+            },
+            "axis_mappings": {
+                "0": {"target": "motor", "id": 1, "scale": 1.0, "invert": false},
+                "1": {"target": "motor", "id": 2, "scale": 1.0, "invert": false}
+            }
+        },
+        "right": {
+            "id": 1,
+            "name": "右手柄",
+            "usb_port": "3-3",
+            "button_mappings": {
+                "0": {"target": "motor", "id": 4, "scale": 1.0, "invert": false},
+                "1": {"target": "motor", "id": 4, "scale": 1.0, "invert": true},
+                "2": {"target": "motor", "id": 5, "scale": 1.0, "invert": false},
+                "3": {"target": "motor", "id": 5, "scale": 1.0, "invert": true}
+            },
+            "axis_mappings": {
+                "0": {"target": "motor", "id": 4, "scale": 1.0, "invert": false},
+                "1": {"target": "motor", "id": 5, "scale": 1.0, "invert": false}
+            }
+        }
+    },
     "version": "2.0"
 }
