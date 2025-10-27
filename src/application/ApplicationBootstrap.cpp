@@ -17,6 +17,7 @@
 #include "../application/security/PermissionManager.h"
 #include "../viewmodels/LoginViewModel.h"
 #include "../viewmodels/UserManagementViewModel.h"
+#include "../viewmodels/LogViewModel.h"
 #include "../services/log/LogService.h"
 #include "../infrastructure/database/LogRepository.h"
 #include <QApplication>
@@ -518,6 +519,10 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "PermissionManager 初始化完成";
         
+        // 注册到服务容器
+        m_container->registerService(std::shared_ptr<PermissionManager>(m_permissionManager.get(), [](PermissionManager*){}));
+        qCDebug(bootstrap) << "PermissionManager 已注册到容器";
+        
         qCDebug(bootstrap) << "用户管理服务注册完成";
         
         // 7. 创建并配置 LogService
@@ -586,6 +591,9 @@ void ApplicationBootstrap::registerQmlTypes()
     qmlRegisterType<RCS::LoginViewModel>("RCS", 1, 0, "LoginViewModel");
     qmlRegisterType<RCS::UserManagementViewModel>("RCS", 1, 0, "UserManagementViewModel");
     
+    // 注册日志管理ViewModel
+    qmlRegisterType<RCS::LogViewModel>("RCS", 1, 0, "LogViewModel");
+    
     // TODO: 在Phase 5中注册其他ViewModel类型到QML
     // 例如:
     // qmlRegisterType<CameraViewModel>("RCS", 1, 0, "CameraViewModel");
@@ -622,29 +630,9 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCDebug(bootstrap) << "创建 SerialTestViewModel";
     auto serialTestViewModel = new SerialTestViewModel(engine);
     
-    // 注入核心架构依赖
-    qCDebug(bootstrap) << "检查 m_coreArchitecture:" << (m_coreArchitecture ? "存在" : "不存在");
-    if (m_coreArchitecture) {
-        auto commandBus = m_coreArchitecture->getCommandBus();
-        auto eventBus = m_coreArchitecture->getEventBus();
-        auto stateStore = m_coreArchitecture->getStateStore();
-        
-        qCDebug(bootstrap) << "获取核心组件:"
-                          << "CommandBus=" << (commandBus ? "存在" : "不存在")
-                          << "EventBus=" << (eventBus ? "存在" : "不存在")
-                          << "StateStore=" << (stateStore ? "存在" : "不存在");
-        
-        if (commandBus && eventBus && stateStore) {
-            serialTestViewModel->setCommandBus(commandBus.get());
-            serialTestViewModel->setEventBus(eventBus.get());
-            serialTestViewModel->setStateStore(stateStore.get());
-            qCDebug(bootstrap) << "SerialTestViewModel 核心架构依赖注入完成";
-        } else {
-            qCWarning(bootstrap) << "核心组件获取失败，SerialTestViewModel 依赖注入未完成";
-        }
-    } else {
-        qCCritical(bootstrap) << "m_coreArchitecture 为空！SerialTestViewModel 无法注入依赖";
-    }
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<SerialTestViewModel>(serialTestViewModel, [](SerialTestViewModel*){}));
+    qCDebug(bootstrap) << "SerialTestViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("serialTestViewModel", serialTestViewModel);
     qCDebug(bootstrap) << "SerialTestViewModel 已设置到 QML 上下文";
@@ -653,21 +641,9 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCDebug(bootstrap) << "创建 MotorTestViewModel";
     auto motorTestViewModel = new MotorTestViewModel(engine);
     
-    // 注入核心架构依赖
-    if (m_coreArchitecture) {
-        auto commandBus = m_coreArchitecture->getCommandBus();
-        auto eventBus = m_coreArchitecture->getEventBus();
-        auto stateStore = m_coreArchitecture->getStateStore();
-        
-        if (commandBus && eventBus && stateStore) {
-            motorTestViewModel->setCommandBus(commandBus.get());
-            motorTestViewModel->setEventBus(eventBus.get());
-            motorTestViewModel->setStateStore(stateStore.get());
-            qCDebug(bootstrap) << "MotorTestViewModel 依赖注入完成";
-        } else {
-            qCWarning(bootstrap) << "MotorTestViewModel 核心组件获取失败";
-        }
-    }
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<MotorTestViewModel>(motorTestViewModel, [](MotorTestViewModel*){}));
+    qCDebug(bootstrap) << "MotorTestViewModel 自动依赖注入完成";
     
     // 初始化 MotorTestViewModel
     motorTestViewModel->initialize();
@@ -679,13 +655,9 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCDebug(bootstrap) << "创建 DeviceConfigTestViewModel";
     auto deviceConfigTestViewModel = new DeviceConfigTestViewModel(engine);
     
-    // 注入 ConfigurationManager
-    if (m_configManager) {
-        deviceConfigTestViewModel->setConfigurationManager(m_configManager.get());
-        qCDebug(bootstrap) << "DeviceConfigTestViewModel ConfigurationManager 注入完成";
-    } else {
-        qCWarning(bootstrap) << "DeviceConfigTestViewModel ConfigurationManager 获取失败";
-    }
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<DeviceConfigTestViewModel>(deviceConfigTestViewModel, [](DeviceConfigTestViewModel*){}));
+    qCDebug(bootstrap) << "DeviceConfigTestViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("deviceConfigTestViewModel", deviceConfigTestViewModel);
     qCDebug(bootstrap) << "DeviceConfigTestViewModel 已设置到 QML 上下文";
@@ -694,19 +666,9 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCInfo(bootstrap) << "创建 LoginViewModel";
     auto loginViewModel = new LoginViewModel(engine);
     
-    // 注入用户服务
-    if (m_userService) {
-        loginViewModel->setUserService(m_userService.get());
-        qCInfo(bootstrap) << "LoginViewModel UserService 注入完成";
-    } else {
-        qCWarning(bootstrap) << "LoginViewModel UserService 获取失败";
-    }
-    
-    // 注入权限管理器
-    if (m_permissionManager) {
-        loginViewModel->setPermissionManager(m_permissionManager.get());
-        qCInfo(bootstrap) << "LoginViewModel PermissionManager 注入完成";
-    }
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<LoginViewModel>(loginViewModel, [](LoginViewModel*){}));
+    qCInfo(bootstrap) << "LoginViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("loginViewModel", loginViewModel);
     qCInfo(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
@@ -715,17 +677,23 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCInfo(bootstrap) << "创建 UserManagementViewModel";
     auto userManagementViewModel = new UserManagementViewModel(engine);
     
-    // 注入用户服务和权限管理器
-    if (m_userService && m_permissionManager) {
-        userManagementViewModel->setUserService(m_userService.get());
-        userManagementViewModel->setPermissionManager(m_permissionManager.get());
-        qCInfo(bootstrap) << "UserManagementViewModel 依赖注入完成";
-    } else {
-        qCWarning(bootstrap) << "UserManagementViewModel 依赖获取失败";
-    }
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<UserManagementViewModel>(userManagementViewModel, [](UserManagementViewModel*){}));
+    qCInfo(bootstrap) << "UserManagementViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("userManagementViewModel", userManagementViewModel);
     qCInfo(bootstrap) << "UserManagementViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 LogViewModel
+    qCInfo(bootstrap) << "创建 LogViewModel";
+    auto logViewModel = new LogViewModel(engine);
+    
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<LogViewModel>(logViewModel, [](LogViewModel*){}));
+    qCInfo(bootstrap) << "LogViewModel 自动依赖注入完成";
+    
+    rootContext->setContextProperty("logViewModel", logViewModel);
+    qCInfo(bootstrap) << "LogViewModel 已设置到 QML 上下文";
     
     // 设置权限管理器到QML上下文
     if (m_permissionManager) {

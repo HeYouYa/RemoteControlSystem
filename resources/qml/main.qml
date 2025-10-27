@@ -106,6 +106,9 @@ ApplicationWindow {
             onUserManagementRequested: {
                 stackView.push(userManagementView)
             }
+            onLogViewerRequested: {
+                stackView.push(logViewerComponent)
+            }
         }
     }
     
@@ -163,6 +166,16 @@ ApplicationWindow {
     Component {
         id: userManagementView
         UserManagementView {
+            onBackRequested: {
+                stackView.pop()
+            }
+        }
+    }
+    
+    // 日志查看器
+    Component {
+        id: logViewerComponent
+        LogViewer {
             onBackRequested: {
                 stackView.pop()
             }

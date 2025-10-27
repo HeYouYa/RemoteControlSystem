@@ -94,7 +94,8 @@ SOURCES += \
     $$PWD/src/viewmodels/MotorTestViewModel.cpp \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp \
     $$PWD/src/viewmodels/LoginViewModel.cpp \
-    $$PWD/src/viewmodels/UserManagementViewModel.cpp
+    $$PWD/src/viewmodels/UserManagementViewModel.cpp \
+    $$PWD/src/viewmodels/LogViewModel.cpp
 
 # 头文件
 HEADERS += \
@@ -176,7 +177,8 @@ HEADERS += \
     $$PWD/src/viewmodels/MotorTestViewModel.h \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.h \
     $$PWD/src/viewmodels/LoginViewModel.h \
-    $$PWD/src/viewmodels/UserManagementViewModel.h
+    $$PWD/src/viewmodels/UserManagementViewModel.h \
+    $$PWD/src/viewmodels/LogViewModel.h
 
 # 资源文件
 RESOURCES += \

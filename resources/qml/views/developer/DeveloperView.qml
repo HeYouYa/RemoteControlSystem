@@ -14,6 +14,7 @@ Rectangle {
     signal motorTestRequested()
     signal deviceConfigTestRequested()
     signal userManagementRequested()
+    signal logViewerRequested()
     
     // 主布局
     ColumnLayout {
@@ -30,12 +31,12 @@ Rectangle {
             color: "white"
         }
         
-        // 功能按钮网格
+        // 功能按钮网格（3x3布局）
         GridLayout {
             Layout.alignment: Qt.AlignCenter
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: 2
+            columns: 3
             rowSpacing: 20
             columnSpacing: 20
             
@@ -258,6 +259,51 @@ Rectangle {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: "用户增删查改管理"
+                        font.pixelSize: 12
+                        color: "#ecf0f1"
+                    }
+                }
+            }
+            
+            // 日志查看器
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#16a085"
+                radius: 10
+                border.color: "#138d75"
+                border.width: 2
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#48c9b0"
+                    onExited: parent.color = "#16a085"
+                    onClicked: root.logViewerRequested()
+                }
+                
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "📊"
+                        font.pixelSize: 48
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "日志查看器"
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: "white"
+                    }
+                    
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "系统日志查询分析"
                         font.pixelSize: 12
                         color: "#ecf0f1"
                     }
