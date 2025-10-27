@@ -241,6 +241,18 @@ bool MotorService::stopMotor(quint8 motorId)
     
     if (!success) {
         publishMotorError(motorId, "发送停止命令失败");
+        
+        // 记录设备日志：停止失败
+        if (m_logService) {
+            m_logService->logDevice(QString::number(motorId), "motor", "stop_failed",
+                                   LogLevel::Warning, "发送停止命令失败");
+        }
+    } else {
+        // 记录设备日志：停止成功
+        if (m_logService) {
+            m_logService->logDevice(QString::number(motorId), "motor", "stopped",
+                                   LogLevel::Info, QString("电机 %1 停止").arg(motorId));
+        }
     }
     
     return success;

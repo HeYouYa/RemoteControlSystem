@@ -224,6 +224,9 @@ UserOperationResult UserService::logout(const QString& token)
         return result;
     }
     
+    // 获取用户信息
+    UserInfo userInfo = m_repository->getUserById(userId);
+    
     // 使会话失效
     if (!m_repository->invalidateSession(token)) {
         result.success = false;
@@ -239,6 +242,12 @@ UserOperationResult UserService::logout(const QString& token)
     activity.description = "用户登出";
     activity.timestamp = QDateTime::currentDateTime();
     m_repository->saveActivity(activity);
+    
+    // 记录安全日志：用户登出
+    if (m_logService) {
+        m_logService->logSecurity("logout", LogLevel::Info, userId,
+                                 QString("用户 %1 登出").arg(userInfo.username));
+    }
     
     // 发布事件
     publishUserLoggedOut(userId);
@@ -399,9 +408,19 @@ UserOperationResult UserService::updateUser(const QString& userId, const UserInf
     UserInfo updatedInfo = userInfo;
     updatedInfo.userId = userId; // 确保ID不变
     
+    // 获取旧的用户信息用于对比
+    UserInfo oldInfo = m_repository->getUserById(userId);
+    
     if (!m_repository->updateUser(updatedInfo)) {
         result.success = false;
         result.message = "更新用户失败";
+        
+        // 记录操作日志：更新失败
+        if (m_logService) {
+            m_logService->logOperation("system", "user_update", userId,
+                                      "failure", "更新用户失败");
+        }
+        
         return result;
     }
     
@@ -413,6 +432,21 @@ UserOperationResult UserService::updateUser(const QString& userId, const UserInf
     activity.description = QString("更新用户信息: %1").arg(userInfo.username);
     activity.timestamp = QDateTime::currentDateTime();
     m_repository->saveActivity(activity);
+    
+    // 记录操作日志：更新成功
+    if (m_logService) {
+        m_logService->logOperation(userId, "user_update", userInfo.username,
+                                  "success", QString("更新用户成功: %1").arg(userInfo.username));
+        
+        // 如果修改了角色或权限，记录安全日志
+        if (oldInfo.role != updatedInfo.role || oldInfo.permissions != updatedInfo.permissions) {
+            m_logService->logSecurity("user_permission_changed", LogLevel::Warning, userId,
+                                     QString("用户 %1 的权限被修改，角色: %2->%3")
+                                     .arg(userInfo.username)
+                                     .arg(static_cast<int>(oldInfo.role))
+                                     .arg(static_cast<int>(updatedInfo.role)));
+        }
+    }
     
     // 发布事件
     publishUserInfoChanged(updatedInfo);
@@ -499,6 +533,13 @@ UserOperationResult UserService::changePassword(const QString& userId, const QSt
     if (!verifyPassword(oldPassword, storedHash, salt)) {
         result.success = false;
         result.message = "原密码错误";
+        
+        // 记录安全日志：密码验证失败
+        if (m_logService) {
+            m_logService->logSecurity("password_verify_failed", LogLevel::Warning, userId,
+                                     QString("用户 %1 修改密码时原密码错误").arg(userInfo.username));
+        }
+        
         return result;
     }
     
@@ -543,6 +584,12 @@ UserOperationResult UserService::changePassword(const QString& userId, const QSt
     activity.timestamp = QDateTime::currentDateTime();
     m_repository->saveActivity(activity);
     
+    // 记录安全日志：密码修改成功
+    if (m_logService) {
+        m_logService->logSecurity("password_changed", LogLevel::Info, userId,
+                                 QString("用户 %1 修改密码成功").arg(userInfo.username));
+    }
+    
     result.success = true;
     result.message = "密码修改成功,请重新登录";
     
@@ -575,10 +622,20 @@ UserOperationResult UserService::resetPassword(const QString& userId, const QStr
     QString newSalt = generateSalt();
     QString newHash = hashPassword(newPassword, newSalt);
     
+    // 获取目标用户信息
+    UserInfo targetUser = m_repository->getUserById(userId);
+    
     // 更新密码
     if (!m_repository->updatePassword(userId, newHash, newSalt)) {
         result.success = false;
         result.message = "密码重置失败";
+        
+        // 记录安全日志：重置失败
+        if (m_logService) {
+            m_logService->logSecurity("password_reset_failed", LogLevel::Critical, userId,
+                                     QString("管理员重置用户 %1 密码失败").arg(targetUser.username));
+        }
+        
         return result;
     }
     
@@ -593,6 +650,12 @@ UserOperationResult UserService::resetPassword(const QString& userId, const QStr
     activity.description = "管理员重置密码";
     activity.timestamp = QDateTime::currentDateTime();
     m_repository->saveActivity(activity);
+    
+    // 记录安全日志：管理员重置密码（高危操作）
+    if (m_logService) {
+        m_logService->logSecurity("password_reset", LogLevel::Warning, "system",
+                                 QString("管理员重置用户 %1 的密码").arg(targetUser.username));
+    }
     
     result.success = true;
     result.message = "密码重置成功";
@@ -682,9 +745,19 @@ UserOperationResult UserService::setUserActive(const QString& userId, bool activ
         return result;
     }
     
+    // 获取用户信息
+    UserInfo userInfo = m_repository->getUserById(userId);
+    
     if (!m_repository->setUserActive(userId, active)) {
         result.success = false;
         result.message = "状态更新失败";
+        
+        // 记录操作日志：状态修改失败
+        if (m_logService) {
+            m_logService->logOperation("system", "user_status_change", userId,
+                                      "failure", "状态更新失败");
+        }
+        
         return result;
     }
     
@@ -701,6 +774,16 @@ UserOperationResult UserService::setUserActive(const QString& userId, bool activ
     activity.description = active ? "激活用户" : "停用用户";
     activity.timestamp = QDateTime::currentDateTime();
     m_repository->saveActivity(activity);
+    
+    // 记录操作日志 + 安全日志
+    if (m_logService) {
+        m_logService->logOperation("system", "user_status_change", userInfo.username,
+                                  "success", active ? "启用用户" : "禁用用户");
+        
+        m_logService->logSecurity(active ? "user_enabled" : "user_disabled",
+                                 LogLevel::Warning, userId,
+                                 QString("用户 %1 被%2").arg(userInfo.username, active ? "启用" : "禁用"));
+    }
     
     result.success = true;
     result.message = active ? "用户已激活" : "用户已停用";
