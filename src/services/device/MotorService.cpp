@@ -375,24 +375,33 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
     MotorInfo info = infoOpt.value();
     
     // 更新本地状态
+    QDateTime now = QDateTime::currentDateTime();
+    QDateTime lastUpdate = m_motors[motorId].lastUpdateTime;
+    
     m_motors[motorId].currentInfo = info;
-    m_motors[motorId].lastUpdateTime = QDateTime::currentDateTime();
+    m_motors[motorId].lastUpdateTime = now;
     
-    qDebug() << "[MotorService] 电机" << motorId << "状态更新:"
-             << "速度=" << info.speed_rpm
-             << "位置=" << info.position
-             << "温度=" << info.temperature
-             << "电压=" << info.voltage
-             << "力矩=" << info.torque;
+    // 节流：只在距离上次更新超过100ms时才打印日志和发布事件
+    qint64 elapsedMs = lastUpdate.msecsTo(now);
+    bool shouldUpdate = (elapsedMs >= 100);
     
-    // 温度保护检查
-    checkTemperatureProtection(motorId, info.temperature);
-    
-    // 发布状态变化事件
-    publishMotorStateChanged(motorId, info);
-    
-    // 更新StateStore
-    updateStateStore(motorId);
+    if (shouldUpdate) {
+        qCDebug(motorService) << "电机" << motorId << "状态:"
+                 << "速度=" << info.speed_rpm
+                 << "位置=" << info.position
+                 << "温度=" << info.temperature
+                 << "电压=" << info.voltage
+                 << "力矩=" << info.torque;
+        
+        // 温度保护检查
+        checkTemperatureProtection(motorId, info.temperature);
+        
+        // 发布状态变化事件
+        publishMotorStateChanged(motorId, info);
+        
+        // 更新StateStore
+        updateStateStore(motorId);
+    }
 }
 
 void MotorService::publishMotorStateChanged(quint8 motorId, const MotorInfo& info)
