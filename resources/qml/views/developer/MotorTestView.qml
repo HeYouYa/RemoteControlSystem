@@ -256,39 +256,40 @@ Item {
                 Layout.fillHeight: true
                 spacing: 15
                 
-                // 实时状态显示
+                // 实时状态显示 - 一行显示5个参数
                 GroupBox {
                     title: "实时状态"
                     Layout.fillWidth: true
+                    font.pixelSize: 16
+                    font.bold: true
                     
-                    GridLayout {
+                    RowLayout {
                         anchors.fill: parent
-                        columns: 4
-                        rowSpacing: 10
-                        columnSpacing: 20
+                        spacing: 15
                         
                         // 速度
                         Rectangle {
-                            Layout.preferredWidth: 150
+                            Layout.fillWidth: true
                             Layout.preferredHeight: 80
                             color: "#e3f2fd"
-                            radius: 4
+                            radius: 6
                             border.color: "#2196f3"
-                            border.width: 1
+                            border.width: 2
                             
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 5
+                                spacing: 8
                                 
                                 Label {
                                     text: "速度"
-                                    font.pixelSize: 12
+                                    font.pixelSize: 15
+                                    font.bold: true
                                     color: "#666"
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
                                     text: motorTestViewModel.currentSpeed + " RPM"
-                                    font.pixelSize: 18
+                                    font.pixelSize: 22
                                     font.bold: true
                                     color: "#2196f3"
                                     Layout.alignment: Qt.AlignHCenter
@@ -298,26 +299,27 @@ Item {
                         
                         // 位置
                         Rectangle {
-                            Layout.preferredWidth: 150
+                            Layout.fillWidth: true
                             Layout.preferredHeight: 80
                             color: "#f3e5f5"
-                            radius: 4
+                            radius: 6
                             border.color: "#9c27b0"
-                            border.width: 1
+                            border.width: 2
                             
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 5
+                                spacing: 8
                                 
                                 Label {
                                     text: "位置"
-                                    font.pixelSize: 12
+                                    font.pixelSize: 15
+                                    font.bold: true
                                     color: "#666"
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
                                     text: motorTestViewModel.currentPosition.toString()
-                                    font.pixelSize: 18
+                                    font.pixelSize: 22
                                     font.bold: true
                                     color: "#9c27b0"
                                     Layout.alignment: Qt.AlignHCenter
@@ -327,26 +329,27 @@ Item {
                         
                         // 力矩
                         Rectangle {
-                            Layout.preferredWidth: 150
+                            Layout.fillWidth: true
                             Layout.preferredHeight: 80
                             color: "#fff3e0"
-                            radius: 4
+                            radius: 6
                             border.color: "#ff9800"
-                            border.width: 1
+                            border.width: 2
                             
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 5
+                                spacing: 8
                                 
                                 Label {
                                     text: "力矩"
-                                    font.pixelSize: 12
+                                    font.pixelSize: 15
+                                    font.bold: true
                                     color: "#666"
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
                                     text: motorTestViewModel.currentTorque + " %"
-                                    font.pixelSize: 18
+                                    font.pixelSize: 22
                                     font.bold: true
                                     color: "#ff9800"
                                     Layout.alignment: Qt.AlignHCenter
@@ -356,26 +359,27 @@ Item {
                         
                         // 温度
                         Rectangle {
-                            Layout.preferredWidth: 150
+                            Layout.fillWidth: true
                             Layout.preferredHeight: 80
                             color: "#ffebee"
-                            radius: 4
+                            radius: 6
                             border.color: "#f44336"
-                            border.width: 1
+                            border.width: 2
                             
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 5
+                                spacing: 8
                                 
                                 Label {
                                     text: "温度"
-                                    font.pixelSize: 12
+                                    font.pixelSize: 15
+                                    font.bold: true
                                     color: "#666"
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
                                     text: motorTestViewModel.currentTemperature + " °C"
-                                    font.pixelSize: 18
+                                    font.pixelSize: 22
                                     font.bold: true
                                     color: motorTestViewModel.currentTemperature > 60 ? "#f44336" : "#4caf50"
                                     Layout.alignment: Qt.AlignHCenter
@@ -385,26 +389,27 @@ Item {
                         
                         // 电压
                         Rectangle {
-                            Layout.preferredWidth: 150
+                            Layout.fillWidth: true
                             Layout.preferredHeight: 80
                             color: "#e8f5e9"
-                            radius: 4
+                            radius: 6
                             border.color: "#4caf50"
-                            border.width: 1
+                            border.width: 2
                             
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 5
+                                spacing: 8
                                 
                                 Label {
                                     text: "电压"
-                                    font.pixelSize: 12
+                                    font.pixelSize: 15
+                                    font.bold: true
                                     color: "#666"
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
                                     text: motorTestViewModel.currentVoltage.toFixed(2) + " V"
-                                    font.pixelSize: 18
+                                    font.pixelSize: 22
                                     font.bold: true
                                     color: "#4caf50"
                                     Layout.alignment: Qt.AlignHCenter
