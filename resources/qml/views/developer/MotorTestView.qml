@@ -424,6 +424,7 @@ Item {
                     title: "数据监视器"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    Layout.minimumHeight: 200
                     
                     ColumnLayout {
                         anchors.fill: parent

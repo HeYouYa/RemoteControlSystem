@@ -839,6 +839,45 @@ void ApplicationBootstrap::initializeMotors(MotorService* motorService)
     }
     
     qCDebug(bootstrap) << "电机配置初始化完成";
+    
+    // 创建串口连接（用于电机通信）
+    auto commService = m_container->getService<ICommunicationService>();
+    if (commService) {
+        // 从配置文件读取串口参数
+        QJsonObject serialPortConfig = deviceConfig["serialport"].toObject();
+        QString portName = serialPortConfig["portname"].toString("/dev/ttyUSB0");
+        int baudRate = serialPortConfig["baudrate"].toInt(115200);
+        
+        qCDebug(bootstrap) << "创建串口连接:" << portName << "波特率:" << baudRate;
+        
+        ConnectionConfig config;
+        config.type = CommunicationType::SerialPort;
+        config.name = "MotorSerialPort";
+        config.parameters["portName"] = portName;
+        config.parameters["baudRate"] = baudRate;
+        config.parameters["dataBits"] = serialPortConfig["databit"].toInt(8);
+        config.parameters["stopBits"] = serialPortConfig["stopbit"].toInt(1);
+        
+        QString checkbit = serialPortConfig["checkbit"].toString("无");
+        if (checkbit == "奇校验") {
+            config.parameters["parity"] = QSerialPort::OddParity;
+        } else if (checkbit == "偶校验") {
+            config.parameters["parity"] = QSerialPort::EvenParity;
+        } else {
+            config.parameters["parity"] = QSerialPort::NoParity;
+        }
+        
+        QString connectionId = commService->createConnection(config);
+        if (!connectionId.isEmpty()) {
+            qCDebug(bootstrap) << "串口连接创建成功:" << connectionId;
+            
+            // 设置到MotorService
+            motorService->setSerialConnection(connectionId);
+            qCDebug(bootstrap) << "MotorService 串口连接ID已设置";
+        } else {
+            qCWarning(bootstrap) << "串口连接创建失败";
+        }
+    }
 }
 
 void ApplicationBootstrap::setupApplicationProperties()
