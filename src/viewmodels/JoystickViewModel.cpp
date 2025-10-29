@@ -202,3 +202,5 @@ void JoystickViewModel::setStatusMessage(const QString& message)
 
 } // namespace RCS
 
+
+

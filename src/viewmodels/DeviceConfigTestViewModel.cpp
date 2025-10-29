@@ -269,6 +269,56 @@ void DeviceConfigTestViewModel::updateSerialPortConfig(const QVariantMap& config
     setStatusMessage("串口配置已修改");
 }
 
+void DeviceConfigTestViewModel::updateLeftJoystickConfig(const QVariantMap& config)
+{
+    qCDebug(deviceConfigTestViewModel) << "更新左手柄配置";
+    
+    m_leftJoystickConfig = config;
+    emit leftJoystickConfigChanged();
+    markAsModified();
+    setStatusMessage("左手柄配置已修改");
+}
+
+void DeviceConfigTestViewModel::updateRightJoystickConfig(const QVariantMap& config)
+{
+    qCDebug(deviceConfigTestViewModel) << "更新右手柄配置";
+    
+    m_rightJoystickConfig = config;
+    emit rightJoystickConfigChanged();
+    markAsModified();
+    setStatusMessage("右手柄配置已修改");
+}
+
+void DeviceConfigTestViewModel::updateJoystickButtonMapping(bool isLeft, int buttonId, int motorId, bool useFixed)
+{
+    qCDebug(deviceConfigTestViewModel) << "更新手柄按钮映射:" 
+        << (isLeft ? "左手柄" : "右手柄") 
+        << "按钮" << buttonId 
+        << "-> 电机" << motorId 
+        << (useFixed ? "固定值模式" : "轴值比例模式");
+    
+    QVariantMap& config = isLeft ? m_leftJoystickConfig : m_rightJoystickConfig;
+    QVariantMap buttonMappings = config["button_mappings"].toMap();
+    
+    QVariantMap mapping;
+    mapping["motor_id"] = motorId;
+    mapping["use_fixed"] = useFixed;
+    
+    buttonMappings[QString::number(buttonId)] = mapping;
+    config["button_mappings"] = buttonMappings;
+    
+    if (isLeft) {
+        emit leftJoystickConfigChanged();
+    } else {
+        emit rightJoystickConfigChanged();
+    }
+    
+    markAsModified();
+    setStatusMessage(QString("%1按钮%2配置已修改")
+        .arg(isLeft ? "左手柄" : "右手柄")
+        .arg(buttonId));
+}
+
 QString DeviceConfigTestViewModel::validateConfig()
 {
     qCDebug(deviceConfigTestViewModel) << "验证配置合法性";
@@ -425,6 +475,14 @@ void DeviceConfigTestViewModel::parseDeviceConfig(const QJsonObject& config)
     }
     m_serialPortConfig = jsonObjectToVariantMap(serialPort);
     
+    // 解析手柄配置
+    QJsonObject joysticks = config["joysticks"].toObject();
+    QJsonObject leftJoy = joysticks["left"].toObject();
+    QJsonObject rightJoy = joysticks["right"].toObject();
+    
+    m_leftJoystickConfig = jsonObjectToVariantMap(leftJoy);
+    m_rightJoystickConfig = jsonObjectToVariantMap(rightJoy);
+    
     // 生成JSON文本显示
     m_currentConfigJson = formatJsonForDisplay(config);
     
@@ -433,6 +491,8 @@ void DeviceConfigTestViewModel::parseDeviceConfig(const QJsonObject& config)
     emit cylinderConfigsChanged();
     emit cameraConfigsChanged();
     emit serialPortConfigChanged();
+    emit leftJoystickConfigChanged();
+    emit rightJoystickConfigChanged();
     emit currentConfigJsonChanged();
 }
 
@@ -472,6 +532,12 @@ void DeviceConfigTestViewModel::buildDeviceConfig()
     
     // 构建串口配置
     config["serialport"] = variantMapToJsonObject(m_serialPortConfig);
+    
+    // 构建手柄配置
+    QJsonObject joysticks;
+    joysticks["left"] = variantMapToJsonObject(m_leftJoystickConfig);
+    joysticks["right"] = variantMapToJsonObject(m_rightJoystickConfig);
+    config["joysticks"] = joysticks;
     
     m_deviceConfig = config;
     m_currentConfigJson = formatJsonForDisplay(config);

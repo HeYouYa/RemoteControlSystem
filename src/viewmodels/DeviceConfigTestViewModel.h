@@ -40,6 +40,10 @@ class DeviceConfigTestViewModel : public QObject
     // 串口配置
     Q_PROPERTY(QVariantMap serialPortConfig READ serialPortConfig NOTIFY serialPortConfigChanged)
     
+    // 手柄配置
+    Q_PROPERTY(QVariantMap leftJoystickConfig READ leftJoystickConfig NOTIFY leftJoystickConfigChanged)
+    Q_PROPERTY(QVariantMap rightJoystickConfig READ rightJoystickConfig NOTIFY rightJoystickConfigChanged)
+    
     // 状态信息
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(bool isModified READ isModified NOTIFY isModifiedChanged)
@@ -58,6 +62,8 @@ public:
     QVariantList cylinderConfigs() const { return m_cylinderConfigs; }
     QVariantList cameraConfigs() const { return m_cameraConfigs; }
     QVariantMap serialPortConfig() const { return m_serialPortConfig; }
+    QVariantMap leftJoystickConfig() const { return m_leftJoystickConfig; }
+    QVariantMap rightJoystickConfig() const { return m_rightJoystickConfig; }
     
     QString statusMessage() const { return m_statusMessage; }
     bool isModified() const { return m_isModified; }
@@ -145,6 +151,28 @@ public slots:
      */
     void updateSerialPortConfig(const QVariantMap& config);
     
+    // ============ 手柄配置编辑 ============
+    /**
+     * @brief 更新左手柄配置
+     * @param config 手柄配置
+     */
+    void updateLeftJoystickConfig(const QVariantMap& config);
+    
+    /**
+     * @brief 更新右手柄配置
+     * @param config 手柄配置
+     */
+    void updateRightJoystickConfig(const QVariantMap& config);
+    
+    /**
+     * @brief 更新手柄按钮映射
+     * @param isLeft true=左手柄, false=右手柄
+     * @param buttonId 按钮ID (0-5)
+     * @param motorId 电机ID (1-6)
+     * @param useFixed 是否使用固定值模式
+     */
+    Q_INVOKABLE void updateJoystickButtonMapping(bool isLeft, int buttonId, int motorId, bool useFixed);
+    
     // ============ 配置验证 ============
     /**
      * @brief 验证配置的合法性
@@ -164,6 +192,8 @@ signals:
     void cylinderConfigsChanged();
     void cameraConfigsChanged();
     void serialPortConfigChanged();
+    void leftJoystickConfigChanged();
+    void rightJoystickConfigChanged();
     void statusMessageChanged();
     void isModifiedChanged();
     
@@ -205,6 +235,8 @@ private:
     QVariantList m_cylinderConfigs;
     QVariantList m_cameraConfigs;
     QVariantMap m_serialPortConfig;
+    QVariantMap m_leftJoystickConfig;
+    QVariantMap m_rightJoystickConfig;
     
     // 状态
     QString m_statusMessage;

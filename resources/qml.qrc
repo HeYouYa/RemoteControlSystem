@@ -15,6 +15,7 @@
         <file>qml/components/DeviceStatusIndicator.qml</file>
         <file>qml/components/ControlButton.qml</file>
         <file>qml/components/ParameterPanel.qml</file>
+        <file>qml/components/JoystickConfigPanel.qml</file>
         <file>qml/styles/AppStyle.qml</file>
     </qresource>
 </RCC>

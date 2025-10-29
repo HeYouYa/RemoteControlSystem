@@ -1,6 +1,7 @@
 import QtQuick 2.12
 import QtQuick.Controls 2.12
 import QtQuick.Layouts 1.12
+import "../../components"
 
 Rectangle {
     id: root
@@ -213,9 +214,10 @@ Rectangle {
                                 border.width: expanded ? 2 : 1
                                 radius: 6
                                 
+                                property int motorIndex: index
                                 property bool expanded: {
                                     var container = parent.parent.parent.parent
-                                    return container.motorExpandedStates ? container.motorExpandedStates[index] : false
+                                    return container.motorExpandedStates ? container.motorExpandedStates[motorIndex] : false
                                 }
                                 property bool componentCompleted: false
                                 
@@ -260,7 +262,7 @@ Rectangle {
                                                 
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: index + 1
+                                                    text: motorDelegate.motorIndex + 1
                                                     font.pixelSize: 16
                                                     font.bold: true
                                                     color: "white"
@@ -271,7 +273,7 @@ Rectangle {
                                                     onClicked: {
                                                         var container = motorDelegate.parent.parent.parent.parent
                                                         var newStates = container.motorExpandedStates.slice()
-                                                        newStates[index] = !newStates[index]
+                                                        newStates[motorDelegate.motorIndex] = !newStates[motorDelegate.motorIndex]
                                                         container.motorExpandedStates = newStates
                                                     }
                                                     cursorShape: Qt.PointingHandCursor
@@ -280,7 +282,7 @@ Rectangle {
                                             
                                             // 电机标题
                                             Text {
-                                                text: "电机 " + (index + 1)
+                                                text: "电机 " + (motorDelegate.motorIndex + 1)
                                                 font.pixelSize: 15
                                                 font.bold: true
                                                 color: "#333"
@@ -291,7 +293,7 @@ Rectangle {
                                                     onClicked: {
                                                         var container = motorDelegate.parent.parent.parent.parent
                                                         var newStates = container.motorExpandedStates.slice()
-                                                        newStates[index] = !newStates[index]
+                                                        newStates[motorDelegate.motorIndex] = !newStates[motorDelegate.motorIndex]
                                                         container.motorExpandedStates = newStates
                                                     }
                                                     cursorShape: Qt.PointingHandCursor
@@ -307,13 +309,13 @@ Rectangle {
                                                 Layout.preferredHeight: 32
                                                 Layout.alignment: Qt.AlignVCenter
                                                 onClicked: {
-                                                    deviceConfigTestViewModel.resetMotorConfig(index + 1)
+                                                    deviceConfigTestViewModel.resetMotorConfig(motorDelegate.motorIndex + 1)
                                                 }
                                                 
                                                 MouseArea {
                                                     anchors.fill: parent
                                                     onClicked: {
-                                                        deviceConfigTestViewModel.resetMotorConfig(index + 1)
+                                                        deviceConfigTestViewModel.resetMotorConfig(motorDelegate.motorIndex + 1)
                                                         mouse.accepted = true
                                                     }
                                                 }
@@ -332,7 +334,7 @@ Rectangle {
                                                     onClicked: {
                                                         var container = motorDelegate.parent.parent.parent.parent
                                                         var newStates = container.motorExpandedStates.slice()
-                                                        newStates[index] = !newStates[index]
+                                                        newStates[motorDelegate.motorIndex] = !newStates[motorDelegate.motorIndex]
                                                         container.motorExpandedStates = newStates
                                                     }
                                                     cursorShape: Qt.PointingHandCursor
@@ -380,7 +382,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "最大:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -410,7 +412,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "最小:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -455,7 +457,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "最大:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -485,7 +487,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "最小:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -530,7 +532,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "力矩:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -555,7 +557,7 @@ Rectangle {
                                                             }
                                                         }
                                                     }
-                                                    Text { 
+                                                    Text {
                                                         text: "%"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 25
@@ -566,7 +568,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "温度:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -591,7 +593,7 @@ Rectangle {
                                                             }
                                                         }
                                                     }
-                                                    Text { 
+                                                    Text {
                                                         text: "°C"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 20
@@ -617,7 +619,7 @@ Rectangle {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
+                                                    Text {
                                                         text: "模式:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
@@ -631,24 +633,27 @@ Rectangle {
                                                         Layout.preferredHeight: 35
                                                         font.pixelSize: 12
                                                         
-                                                    onActivated: {
-                                                        if (motorDelegate.componentCompleted) {
-                                                            var container = motorDelegate.parent.parent.parent.parent
-                                                            container.scrollView.saveScrollPosition()
-                                                            var config = deviceConfigTestViewModel.getMotorConfig(index + 1)
-                                                            config.control_mode = currentIndex
-                                                            deviceConfigTestViewModel.updateMotorConfig(index + 1, config)
-                                                            Qt.callLater(container.scrollView.restoreScrollPosition)
+                                                        onActivated: {
+                                                            if (motorDelegate.componentCompleted) {
+                                                                console.log("修改电机" + (motorDelegate.motorIndex + 1) + "的控制模式为:", currentIndex)
+                                                                var container = motorDelegate.parent.parent.parent.parent
+                                                                container.scrollView.saveScrollPosition()
+                                                                var config = deviceConfigTestViewModel.getMotorConfig(motorDelegate.motorIndex + 1)
+                                                                config.control_mode = currentIndex
+                                                                deviceConfigTestViewModel.updateMotorConfig(motorDelegate.motorIndex + 1, config)
+                                                                Qt.callLater(container.scrollView.restoreScrollPosition)
+                                                            }
                                                         }
-                                                    }
                                                     }
                                                 }
                                                 
+                                                // 速度控制值
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 10
-                                                    Text { 
-                                                        text: "控制值:"
+                                                    visible: controlModeCombo.currentIndex === 0
+                                                    Text {
+                                                        text: "速度值:"
                                                         font.pixelSize: 12
                                                         Layout.preferredWidth: 45
                                                         Layout.alignment: Qt.AlignVCenter
@@ -656,21 +661,103 @@ Rectangle {
                                                     SpinBox {
                                                         from: -10000
                                                         to: 10000
-                                                        value: modelData.control_value || 0
+                                                        value: modelData.speed_value || 0
                                                         editable: true
-                                                        Layout.preferredWidth: 130
+                                                        Layout.preferredWidth: 110
                                                         Layout.preferredHeight: 35
                                                         
-                                                    onValueModified: {
-                                                        if (motorDelegate.componentCompleted) {
-                                                            var container = motorDelegate.parent.parent.parent.parent
-                                                            container.scrollView.saveScrollPosition()
-                                                            var config = deviceConfigTestViewModel.getMotorConfig(index + 1)
-                                                            config.control_value = value
-                                                            deviceConfigTestViewModel.updateMotorConfig(index + 1, config)
-                                                            Qt.callLater(container.scrollView.restoreScrollPosition)
+                                                        onValueModified: {
+                                                            if (motorDelegate.componentCompleted) {
+                                                                var container = motorDelegate.parent.parent.parent.parent
+                                                                container.scrollView.saveScrollPosition()
+                                                                var config = deviceConfigTestViewModel.getMotorConfig(index + 1)
+                                                                config.speed_value = value
+                                                                deviceConfigTestViewModel.updateMotorConfig(index + 1, config)
+                                                                Qt.callLater(container.scrollView.restoreScrollPosition)
+                                                            }
                                                         }
                                                     }
+                                                    Text {
+                                                        text: "RPM"
+                                                        font.pixelSize: 12
+                                                        Layout.preferredWidth: 20
+                                                        Layout.alignment: Qt.AlignVCenter
+                                                    }
+                                                }
+                                                
+                                                // 位置控制值
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 10
+                                                    visible: controlModeCombo.currentIndex === 1
+                                                    Text {
+                                                        text: "位置值:"
+                                                        font.pixelSize: 12
+                                                        Layout.preferredWidth: 45
+                                                        Layout.alignment: Qt.AlignVCenter
+                                                    }
+                                                    SpinBox {
+                                                        from: -10000
+                                                        to: 10000
+                                                        value: modelData.position_value || 0
+                                                        editable: true
+                                                        Layout.preferredWidth: 110
+                                                        Layout.preferredHeight: 35
+                                                        
+                                                        onValueModified: {
+                                                            if (motorDelegate.componentCompleted) {
+                                                                var container = motorDelegate.parent.parent.parent.parent
+                                                                container.scrollView.saveScrollPosition()
+                                                                var config = deviceConfigTestViewModel.getMotorConfig(index + 1)
+                                                                config.position_value = value
+                                                                deviceConfigTestViewModel.updateMotorConfig(index + 1, config)
+                                                                Qt.callLater(container.scrollView.restoreScrollPosition)
+                                                            }
+                                                        }
+                                                    }
+                                                    Text {
+                                                        text: "mm"
+                                                        font.pixelSize: 12
+                                                        Layout.preferredWidth: 20
+                                                        Layout.alignment: Qt.AlignVCenter
+                                                    }
+                                                }
+                                                
+                                                // 力矩控制值
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 10
+                                                    visible: controlModeCombo.currentIndex === 2
+                                                    Text {
+                                                        text: "力矩值:"
+                                                        font.pixelSize: 12
+                                                        Layout.preferredWidth: 45
+                                                        Layout.alignment: Qt.AlignVCenter
+                                                    }
+                                                    SpinBox {
+                                                        from: 0
+                                                        to: 100
+                                                        value: modelData.torque_value || 0
+                                                        editable: true
+                                                        Layout.preferredWidth: 110
+                                                        Layout.preferredHeight: 35
+                                                        
+                                                        onValueModified: {
+                                                            if (motorDelegate.componentCompleted) {
+                                                                var container = motorDelegate.parent.parent.parent.parent
+                                                                container.scrollView.saveScrollPosition()
+                                                                var config = deviceConfigTestViewModel.getMotorConfig(index + 1)
+                                                                config.torque_value = value
+                                                                deviceConfigTestViewModel.updateMotorConfig(index + 1, config)
+                                                                Qt.callLater(container.scrollView.restoreScrollPosition)
+                                                            }
+                                                        }
+                                                    }
+                                                    Text {
+                                                        text: "%"
+                                                        font.pixelSize: 12
+                                                        Layout.preferredWidth: 20
+                                                        Layout.alignment: Qt.AlignVCenter
                                                     }
                                                 }
                                             }
@@ -735,7 +822,7 @@ Rectangle {
                                 columnSpacing: 15
                                 
                                 Text { text: "设备ID:"; font.pixelSize: 14; font.bold: true }
-                                Text { 
+                                Text {
                                     text: modelData.device_id || (index + 1)
                                     font.pixelSize: 14
                                     color: "#2196F3"
@@ -744,28 +831,28 @@ Rectangle {
                                 Item { width: 1; height: 1 }
                                 
                                 Text { text: "最大位置:"; font.pixelSize: 14 }
-                                Text { 
+                                Text {
                                     text: modelData.maxPosition || 100
                                     font.pixelSize: 14
                                     color: "#333"
                                 }
                                 
                                 Text { text: "最小位置:"; font.pixelSize: 14 }
-                                Text { 
+                                Text {
                                     text: modelData.minPosition || 0
                                     font.pixelSize: 14
                                     color: "#333"
                                 }
                                 
                                 Text { text: "安全边界:"; font.pixelSize: 14 }
-                                Text { 
+                                Text {
                                     text: modelData.safetyMargin || 5
                                     font.pixelSize: 14
                                     color: "#333"
                                 }
                                 
                                 Text { text: "位置传感器:"; font.pixelSize: 14 }
-                                Text { 
+                                Text {
                                     text: modelData.hasPositionSensor ? "✓ 已启用" : "✗ 未启用"
                                     font.pixelSize: 14
                                     color: modelData.hasPositionSensor ? "#4CAF50" : "#F44336"
@@ -887,7 +974,7 @@ Rectangle {
                         columnSpacing: 20
                         Layout.fillWidth: true
                         
-                        Text { 
+                        Text {
                             text: "端口名:"
                             font.pixelSize: 14
                             font.bold: true
@@ -914,7 +1001,7 @@ Rectangle {
                             }
                         }
                         
-                        Text { 
+                        Text {
                             text: "波特率:"
                             font.pixelSize: 14
                             Layout.preferredWidth: 80
@@ -933,7 +1020,7 @@ Rectangle {
                             }
                         }
                         
-                        Text { 
+                        Text {
                             text: "数据位:"
                             font.pixelSize: 14
                             Layout.preferredWidth: 80
@@ -952,7 +1039,7 @@ Rectangle {
                             }
                         }
                         
-                        Text { 
+                        Text {
                             text: "停止位:"
                             font.pixelSize: 14
                             Layout.preferredWidth: 80
@@ -971,7 +1058,7 @@ Rectangle {
                             }
                         }
                         
-                        Text { 
+                        Text {
                             text: "校验位:"
                             font.pixelSize: 14
                             Layout.preferredWidth: 80
@@ -1000,793 +1087,37 @@ Rectangle {
                 color: "#fff"
                 border.color: "#ddd"
                 
-                Flickable {
+                RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 10
-                    clip: true
-                    contentWidth: joystickContentColumn.width
-                    contentHeight: joystickContentColumn.height
+                    anchors.margins: 20
+                    spacing: 20
                     
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
+                    // 左手柄配置
+                    JoystickConfigPanel {
+                        joystickName: "左手柄"
+                        joystickId: 0
+                        usbPort: "3-2"
+                        isLeft: true
+                        themeColor: "#2196F3"
+                        backgroundColor: "#f0f8ff"
+                        joystickConfig: deviceConfigTestViewModel.leftJoystickConfig
                     }
                     
-                    ColumnLayout {
-                        id: joystickContentColumn
-                        width: parent.width - 30
-                        spacing: 15
-                        
-                        // 左手柄配置
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: leftJoystickContent.height + 20
-                            color: "#f9f9f9"
-                            border.color: "#2196F3"
-                            border.width: 2
-                            radius: 8
-                            
-                            ColumnLayout {
-                                id: leftJoystickContent
-                                anchors.fill: parent
-                                anchors.margins: 15
-                                spacing: 12
-                                
-                                // 标题栏
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    
-                                    Rectangle {
-                                        Layout.preferredWidth: 40
-                                        Layout.preferredHeight: 40
-                                        radius: 20
-                                        color: "#2196F3"
-                                        
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "L"
-                                            font.pixelSize: 18
-                                            font.bold: true
-                                            color: "white"
-                                        }
-                                    }
-                                    
-                                    Text {
-                                        text: "左手柄配置"
-                                        font.pixelSize: 16
-                                        font.bold: true
-                                        color: "#333"
-                                        Layout.fillWidth: true
-                                    }
-                                    
-                                    Button {
-                                        text: "重置"
-                                        Layout.preferredHeight: 32
-                                        onClicked: {
-                                            // TODO: 实现左手柄重置功能
-                                            console.log("重置左手柄配置")
-                                        }
-                                    }
-                                }
-                                
-                                // 基本信息
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: 2
-                                    rowSpacing: 10
-                                    columnSpacing: 20
-                                    
-                                    Text { text: "设备ID:"; font.pixelSize: 14; font.bold: true }
-                                    Text { 
-                                        text: "0"
-                                        font.pixelSize: 14
-                                        color: "#2196F3"
-                                    }
-                                    
-                                    Text { text: "USB端口:"; font.pixelSize: 14; font.bold: true }
-                                    Text { 
-                                        text: "3-2"
-                                        font.pixelSize: 14
-                                        color: "#333"
-                                    }
-                                    
-                                    Text { text: "设备名称:"; font.pixelSize: 14; font.bold: true }
-                                    TextField {
-                                        text: "左手柄"
-                                        font.pixelSize: 14
-                                        Layout.preferredWidth: 200
-                                        placeholderText: "输入手柄名称"
-                                        
-                                        onEditingFinished: {
-                                            // TODO: 更新手柄名称
-                                            console.log("更新左手柄名称:", text)
-                                        }
-                                    }
-                                }
-                                
-                                // 按钮映射
-                                GroupBox {
-                                    title: "按钮映射"
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    
-                                    GridLayout {
-                                        anchors.fill: parent
-                                        columns: 4
-                                        rowSpacing: 8
-                                        columnSpacing: 15
-                                        
-                                        Text { text: "按钮"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "目标设备"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "缩放"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "反转"; font.pixelSize: 12; font.bold: true }
-                                        
-                                        Text { text: "按钮0"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 0
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮0映射
-                                                console.log("按钮0映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮0缩放
-                                                console.log("按钮0缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮0反转
-                                                console.log("按钮0反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "按钮1"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 0
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮1映射
-                                                console.log("按钮1映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮1缩放
-                                                console.log("按钮1缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: true
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮1反转
-                                                console.log("按钮1反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "按钮2"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 1
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮2映射
-                                                console.log("按钮2映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮2缩放
-                                                console.log("按钮2缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮2反转
-                                                console.log("按钮2反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "按钮3"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 1
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮3映射
-                                                console.log("按钮3映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮3缩放
-                                                console.log("按钮3缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: true
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮3反转
-                                                console.log("按钮3反转:", checked)
-                                            }
-                                        }
-                                    }
-                                }
-                                
-                                // 轴映射
-                                GroupBox {
-                                    title: "轴映射"
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    
-                                    GridLayout {
-                                        anchors.fill: parent
-                                        columns: 4
-                                        rowSpacing: 8
-                                        columnSpacing: 15
-                                        
-                                        Text { text: "轴"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "目标设备"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "缩放"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "反转"; font.pixelSize: 12; font.bold: true }
-                                        
-                                        Text { text: "X轴(0)"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 0
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新X轴映射
-                                                console.log("X轴映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新X轴缩放
-                                                console.log("X轴缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新X轴反转
-                                                console.log("X轴反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "Y轴(1)"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 1
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新Y轴映射
-                                                console.log("Y轴映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新Y轴缩放
-                                                console.log("Y轴缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新Y轴反转
-                                                console.log("Y轴反转:", checked)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        // 右手柄配置
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: rightJoystickContent.height + 20
-                            color: "#f9f9f9"
-                            border.color: "#FF9800"
-                            border.width: 2
-                            radius: 8
-                            
-                            ColumnLayout {
-                                id: rightJoystickContent
-                                anchors.fill: parent
-                                anchors.margins: 15
-                                spacing: 12
-                                
-                                // 标题栏
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    
-                                    Rectangle {
-                                        Layout.preferredWidth: 40
-                                        Layout.preferredHeight: 40
-                                        radius: 20
-                                        color: "#FF9800"
-                                        
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "R"
-                                            font.pixelSize: 18
-                                            font.bold: true
-                                            color: "white"
-                                        }
-                                    }
-                                    
-                                    Text {
-                                        text: "右手柄配置"
-                                        font.pixelSize: 16
-                                        font.bold: true
-                                        color: "#333"
-                                        Layout.fillWidth: true
-                                    }
-                                    
-                                    Button {
-                                        text: "重置"
-                                        Layout.preferredHeight: 32
-                                        onClicked: {
-                                            // TODO: 实现右手柄重置功能
-                                            console.log("重置右手柄配置")
-                                        }
-                                    }
-                                }
-                                
-                                // 基本信息
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: 2
-                                    rowSpacing: 10
-                                    columnSpacing: 20
-                                    
-                                    Text { text: "设备ID:"; font.pixelSize: 14; font.bold: true }
-                                    Text { 
-                                        text: "1"
-                                        font.pixelSize: 14
-                                        color: "#FF9800"
-                                    }
-                                    
-                                    Text { text: "USB端口:"; font.pixelSize: 14; font.bold: true }
-                                    Text { 
-                                        text: "3-3"
-                                        font.pixelSize: 14
-                                        color: "#333"
-                                    }
-                                    
-                                    Text { text: "设备名称:"; font.pixelSize: 14; font.bold: true }
-                                    TextField {
-                                        text: "右手柄"
-                                        font.pixelSize: 14
-                                        Layout.preferredWidth: 200
-                                        placeholderText: "输入手柄名称"
-                                        
-                                        onEditingFinished: {
-                                            // TODO: 更新手柄名称
-                                            console.log("更新右手柄名称:", text)
-                                        }
-                                    }
-                                }
-                                
-                                // 按钮映射
-                                GroupBox {
-                                    title: "按钮映射"
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    
-                                    GridLayout {
-                                        anchors.fill: parent
-                                        columns: 4
-                                        rowSpacing: 8
-                                        columnSpacing: 15
-                                        
-                                        Text { text: "按钮"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "目标设备"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "缩放"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "反转"; font.pixelSize: 12; font.bold: true }
-                                        
-                                        Text { text: "按钮0"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 3
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮0映射
-                                                console.log("右手柄按钮0映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮0缩放
-                                                console.log("右手柄按钮0缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮0反转
-                                                console.log("右手柄按钮0反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "按钮1"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 3
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮1映射
-                                                console.log("右手柄按钮1映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮1缩放
-                                                console.log("右手柄按钮1缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: true
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮1反转
-                                                console.log("右手柄按钮1反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "按钮2"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 4
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮2映射
-                                                console.log("右手柄按钮2映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮2缩放
-                                                console.log("右手柄按钮2缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮2反转
-                                                console.log("右手柄按钮2反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "按钮3"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 4
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新按钮3映射
-                                                console.log("右手柄按钮3映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新按钮3缩放
-                                                console.log("右手柄按钮3缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: true
-                                            
-                                            onToggled: {
-                                                // TODO: 更新按钮3反转
-                                                console.log("右手柄按钮3反转:", checked)
-                                            }
-                                        }
-                                    }
-                                }
-                                
-                                // 轴映射
-                                GroupBox {
-                                    title: "轴映射"
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    
-                                    GridLayout {
-                                        anchors.fill: parent
-                                        columns: 4
-                                        rowSpacing: 8
-                                        columnSpacing: 15
-                                        
-                                        Text { text: "轴"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "目标设备"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "缩放"; font.pixelSize: 12; font.bold: true }
-                                        Text { text: "反转"; font.pixelSize: 12; font.bold: true }
-                                        
-                                        Text { text: "X轴(0)"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 3
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新X轴映射
-                                                console.log("右手柄X轴映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新X轴缩放
-                                                console.log("右手柄X轴缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新X轴反转
-                                                console.log("右手柄X轴反转:", checked)
-                                            }
-                                        }
-                                        
-                                        Text { text: "Y轴(1)"; font.pixelSize: 12 }
-                                        ComboBox {
-                                            model: ["电机1", "电机2", "电机3", "电机4", "电机5", "电机6"]
-                                            currentIndex: 4
-                                            Layout.preferredWidth: 100
-                                            font.pixelSize: 11
-                                            
-                                            onActivated: {
-                                                // TODO: 更新Y轴映射
-                                                console.log("右手柄Y轴映射到:", model[currentIndex])
-                                            }
-                                        }
-                                        SpinBox {
-                                            from: 0
-                                            to: 200
-                                            value: 100
-                                            Layout.preferredWidth: 80
-                                            font.pixelSize: 11
-                                            
-                                            onValueModified: {
-                                                // TODO: 更新Y轴缩放
-                                                console.log("右手柄Y轴缩放:", value)
-                                            }
-                                        }
-                                        Text { 
-                                            text: "%"
-                                            font.pixelSize: 11
-                                            Layout.preferredWidth: 15
-                                            Layout.alignment: Qt.AlignVCenter
-                                        }
-                                        CheckBox {
-                                            checked: false
-                                            
-                                            onToggled: {
-                                                // TODO: 更新Y轴反转
-                                                console.log("右手柄Y轴反转:", checked)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        // 操作按钮
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 10
-                            spacing: 15
-                            
-                            Button {
-                                text: "应用配置"
-                                highlighted: true
-                                Layout.preferredHeight: 40
-                                Layout.preferredWidth: 120
-                                
-                                onClicked: {
-                                    // TODO: 应用手柄配置
-                                    console.log("应用手柄配置")
-                                }
-                            }
-                            
-                            Button {
-                                text: "测试映射"
-                                Layout.preferredHeight: 40
-                                Layout.preferredWidth: 120
-                                
-                                onClicked: {
-                                    // TODO: 测试手柄映射
-                                    console.log("测试手柄映射")
-                                }
-                            }
-                            
-                            Button {
-                                text: "恢复默认"
-                                Layout.preferredHeight: 40
-                                Layout.preferredWidth: 120
-                                
-                                onClicked: {
-                                    // TODO: 恢复默认配置
-                                    console.log("恢复默认手柄配置")
-                                }
-                            }
-                            
-                            Item { Layout.fillWidth: true }
-                        }
+                    // 右手柄配置
+                    JoystickConfigPanel {
+                        joystickName: "右手柄"
+                        joystickId: 1
+                        usbPort: "3-3"
+                        isLeft: false
+                        themeColor: "#FF9800"
+                        backgroundColor: "#fff8f0"
+                        joystickConfig: deviceConfigTestViewModel.rightJoystickConfig
                     }
                 }
             }
+
+
+
         }
     }
     
@@ -1835,4 +1166,3 @@ Rectangle {
         onAccepted: deviceConfigTestViewModel.resetAllToDefaults()
     }
 }
-

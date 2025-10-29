@@ -73,12 +73,75 @@
             "safetyMargin": 5
         }
     },
+    "joysticks": {
+        "left": {
+            "button_mappings": {
+                "0": {
+                    "device_id": 1,
+                    "use_fixed": true
+                },
+                "1": {
+                    "motor_id": 2,
+                    "use_fixed": true
+                },
+                "2": {
+                    "motor_id": 3,
+                    "use_fixed": true
+                },
+                "3": {
+                    "motor_id": 4,
+                    "use_fixed": true
+                },
+                "4": {
+                    "motor_id": 5,
+                    "use_fixed": true
+                },
+                "5": {
+                    "motor_id": 6,
+                    "use_fixed": true
+                }
+            },
+            "control_type": "motor",
+            "id": 0,
+            "name": "左手柄",
+            "usb_port": "3-2"
+        },
+        "right": {
+            "button_mappings": {
+                "0": {
+                    "device_id": 1,
+                    "use_fixed": true
+                },
+                "1": {
+                    "motor_id": 2,
+                    "use_fixed": true
+                },
+                "2": {
+                    "motor_id": 3,
+                    "use_fixed": true
+                },
+                "3": {
+                    "motor_id": 4,
+                    "use_fixed": true
+                },
+                "4": {
+                    "motor_id": 5,
+                    "use_fixed": true
+                },
+                "5": {
+                    "motor_id": 6,
+                    "use_fixed": true
+                }
+            },
+            "control_type": "cylinder",
+            "id": 1,
+            "name": "右手柄",
+            "usb_port": "3-3"
+        }
+    },
     "motors": {
         "motor1": {
-            "control_value": 1,
-            "default_position": 0,
-            "default_speed": 500,
-            "default_torque": 50,
+            "control_mode": 0,
             "device_id": 1,
             "id": "motor1",
             "max_position": 1000,
@@ -86,13 +149,13 @@
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20
+            "min_speed": -20,
+            "position_value": 0,
+            "speed_value": 0,
+            "torque_value": 0
         },
         "motor2": {
-            "control_value": 1,
-            "default_position": 0,
-            "default_speed": 500,
-            "default_torque": 50,
+            "control_mode": 0,
             "device_id": 2,
             "id": "motor2",
             "max_position": 1000,
@@ -100,13 +163,13 @@
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20
+            "min_speed": -20,
+            "position_value": 0,
+            "speed_value": 0,
+            "torque_value": 0
         },
         "motor3": {
-            "control_value": 1,
-            "default_position": 0,
-            "default_speed": 500,
-            "default_torque": 50,
+            "control_mode": 0,
             "device_id": 3,
             "id": "motor3",
             "max_position": 1000,
@@ -114,13 +177,13 @@
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20
+            "min_speed": -20,
+            "position_value": 0,
+            "speed_value": 0,
+            "torque_value": 0
         },
         "motor4": {
-            "control_value": 1,
-            "default_position": 0,
-            "default_speed": 500,
-            "default_torque": 50,
+            "control_mode": 0,
             "device_id": 4,
             "id": "motor4",
             "max_position": 1000,
@@ -128,13 +191,13 @@
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20
+            "min_speed": -20,
+            "position_value": 0,
+            "speed_value": 0,
+            "torque_value": 0
         },
         "motor5": {
-            "control_value": 1,
-            "default_position": 0,
-            "default_speed": 500,
-            "default_torque": 50,
+            "control_mode": 0,
             "device_id": 5,
             "id": "motor5",
             "max_position": 1000,
@@ -142,13 +205,13 @@
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20
+            "min_speed": -20,
+            "position_value": 0,
+            "speed_value": 0,
+            "torque_value": 0
         },
         "motor6": {
-            "control_value": 1,
-            "default_position": 0,
-            "default_speed": 500,
-            "default_torque": 50,
+            "control_mode": 0,
             "device_id": 6,
             "id": "motor6",
             "max_position": 1000,
@@ -156,7 +219,10 @@
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20
+            "min_speed": -20,
+            "position_value": 0,
+            "speed_value": 0,
+            "torque_value": 0
         }
     },
     "serialport": {
@@ -165,38 +231,6 @@
         "databit": 8,
         "portname": "/dev/ttyUSB0",
         "stopbit": 1
-    },
-    "joysticks": {
-        "left": {
-            "id": 0,
-            "name": "左手柄",
-            "usb_port": "3-2",
-            "button_mappings": {
-                "0": {"target": "motor", "id": 1, "scale": 1.0, "invert": false},
-                "1": {"target": "motor", "id": 1, "scale": 1.0, "invert": true},
-                "2": {"target": "motor", "id": 2, "scale": 1.0, "invert": false},
-                "3": {"target": "motor", "id": 2, "scale": 1.0, "invert": true}
-            },
-            "axis_mappings": {
-                "0": {"target": "motor", "id": 1, "scale": 1.0, "invert": false},
-                "1": {"target": "motor", "id": 2, "scale": 1.0, "invert": false}
-            }
-        },
-        "right": {
-            "id": 1,
-            "name": "右手柄",
-            "usb_port": "3-3",
-            "button_mappings": {
-                "0": {"target": "motor", "id": 4, "scale": 1.0, "invert": false},
-                "1": {"target": "motor", "id": 4, "scale": 1.0, "invert": true},
-                "2": {"target": "motor", "id": 5, "scale": 1.0, "invert": false},
-                "3": {"target": "motor", "id": 5, "scale": 1.0, "invert": true}
-            },
-            "axis_mappings": {
-                "0": {"target": "motor", "id": 4, "scale": 1.0, "invert": false},
-                "1": {"target": "motor", "id": 5, "scale": 1.0, "invert": false}
-            }
-        }
     },
     "version": "2.0"
 }

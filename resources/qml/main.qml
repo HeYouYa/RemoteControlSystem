@@ -10,8 +10,8 @@ ApplicationWindow {
     
     // 窗口属性
     title: appName + " - " + appVersion
-    width: 1280
-    height: 800
+    width: 1920
+    height: 1080
     minimumWidth: 1024
     minimumHeight: 768
     visible: true

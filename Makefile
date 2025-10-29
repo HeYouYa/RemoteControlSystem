@@ -749,6 +749,7 @@ build/release/rcc/qrc_qml.cpp: resources/qml.qrc \
 		resources/qml/views/developer/UserManagementView.qml \
 		resources/qml/views/developer/LogViewer.qml \
 		resources/qml/views/developer/JoystickTestView.qml \
+		resources/qml/components/JoystickConfigPanel.qml \
 		resources/qml/components/ControlButton.qml \
 		resources/qml/components/ParameterPanel.qml \
 		resources/qml/components/DeviceStatusIndicator.qml
