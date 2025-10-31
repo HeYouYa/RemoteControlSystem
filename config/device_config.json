@@ -26,51 +26,63 @@
     "cylinders": {
         "cylinder1": {
             "device_id": 1,
-            "hasPositionSensor": true,
-            "id": "cylinder1",
-            "maxPosition": 100,
-            "minPosition": 0,
-            "safetyMargin": 5
+            "has_position_sensor": true,
+            "id": "Cylinder_1",
+            "max_position": 150.0,
+            "min_position": 0.0,
+            "safety_margin": 5.0,
+            "extend_timeout": 5000,
+            "retract_timeout": 5000
         },
         "cylinder2": {
             "device_id": 2,
-            "hasPositionSensor": true,
-            "id": "cylinder2",
-            "maxPosition": 100,
-            "minPosition": 0,
-            "safetyMargin": 5
+            "has_position_sensor": true,
+            "id": "Cylinder_2",
+            "max_position": 150.0,
+            "min_position": 0.0,
+            "safety_margin": 5.0,
+            "extend_timeout": 5000,
+            "retract_timeout": 5000
         },
         "cylinder3": {
             "device_id": 3,
-            "hasPositionSensor": true,
-            "id": "cylinder3",
-            "maxPosition": 100,
-            "minPosition": 0,
-            "safetyMargin": 5
+            "has_position_sensor": true,
+            "id": "Cylinder_3",
+            "max_position": 150.0,
+            "min_position": 0.0,
+            "safety_margin": 5.0,
+            "extend_timeout": 5000,
+            "retract_timeout": 5000
         },
         "cylinder4": {
             "device_id": 4,
-            "hasPositionSensor": true,
-            "id": "cylinder4",
-            "maxPosition": 100,
-            "minPosition": 0,
-            "safetyMargin": 5
+            "has_position_sensor": false,
+            "id": "Cylinder_4",
+            "max_position": 150.0,
+            "min_position": 0.0,
+            "safety_margin": 5.0,
+            "extend_timeout": 3000,
+            "retract_timeout": 3000
         },
         "cylinder5": {
             "device_id": 5,
-            "hasPositionSensor": true,
-            "id": "cylinder5",
-            "maxPosition": 100,
-            "minPosition": 0,
-            "safetyMargin": 5
+            "has_position_sensor": false,
+            "id": "Cylinder_5",
+            "max_position": 150.0,
+            "min_position": 0.0,
+            "safety_margin": 5.0,
+            "extend_timeout": 3000,
+            "retract_timeout": 3000
         },
         "cylinder6": {
             "device_id": 6,
-            "hasPositionSensor": true,
-            "id": "cylinder6",
-            "maxPosition": 100,
-            "minPosition": 0,
-            "safetyMargin": 5
+            "has_position_sensor": false,
+            "id": "Cylinder_6",
+            "max_position": 150.0,
+            "min_position": 0.0,
+            "safety_margin": 5.0,
+            "extend_timeout": 3000,
+            "retract_timeout": 3000
         }
     },
     "joysticks": {
@@ -109,28 +121,52 @@
         "right": {
             "button_mappings": {
                 "0": {
-                    "device_id": 1,
-                    "use_fixed": true
+                    "cylinder_id": 1,
+                    "action": "extend"
                 },
                 "1": {
-                    "motor_id": 2,
-                    "use_fixed": true
+                    "cylinder_id": 2,
+                    "action": "extend"
                 },
                 "2": {
-                    "motor_id": 3,
-                    "use_fixed": true
+                    "cylinder_id": 3,
+                    "action": "extend"
                 },
                 "3": {
-                    "motor_id": 4,
-                    "use_fixed": true
+                    "cylinder_id": 4,
+                    "action": "extend"
                 },
                 "4": {
-                    "motor_id": 5,
-                    "use_fixed": true
+                    "cylinder_id": 5,
+                    "action": "extend"
                 },
                 "5": {
-                    "motor_id": 6,
-                    "use_fixed": true
+                    "cylinder_id": 6,
+                    "action": "extend"
+                },
+                "6": {
+                    "cylinder_id": 1,
+                    "action": "retract"
+                },
+                "7": {
+                    "cylinder_id": 2,
+                    "action": "retract"
+                },
+                "8": {
+                    "cylinder_id": 3,
+                    "action": "retract"
+                },
+                "9": {
+                    "cylinder_id": 4,
+                    "action": "retract"
+                },
+                "10": {
+                    "cylinder_id": 5,
+                    "action": "retract"
+                },
+                "11": {
+                    "cylinder_id": 6,
+                    "action": "retract"
                 }
             },
             "control_type": "cylinder",

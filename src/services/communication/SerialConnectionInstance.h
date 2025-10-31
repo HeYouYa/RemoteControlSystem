@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QMutex>
 #include <QLoggingCategory>
+#include <QThread>
 #include "../../common/types/CoreTypes.h"
 #include "../../infrastructure/serialport/SerialPortManager.h"
 #include "../../infrastructure/serialport/MessageProtocol.h"
@@ -96,7 +97,7 @@ signals:
      * @param messageId 消息ID
      * @param success 是否成功
      */
-    void messageSent(const QString& messageId, bool success);
+    void messageSent(const QString& messageId, const QByteArray& payload, bool success);
 
     /**
      * @brief 连接错误信号
@@ -121,6 +122,7 @@ private:
     // 核心组件
     SerialPortManager* m_serialManager = nullptr;
     MessageProtocol* m_protocol = nullptr;
+    QThread* m_workerThread = nullptr; // 专用工作线程
     
     // 定时器
     QTimer* m_heartbeatTimer = nullptr;
@@ -159,6 +161,17 @@ private:
     void sendHeartbeatMessage();
     SerialPortConfig createSerialConfig() const;
     QString stateToString(ConnectionState state) const;
+
+    // 工具：在工作线程中调用成员对象方法
+    template <typename Func, typename... Args>
+    auto invokeInWorker(Func func, Args&&... args) const -> decltype((m_serialManager->*func)(std::forward<Args>(args)...)) {
+        using ReturnT = decltype((m_serialManager->*func)(std::forward<Args>(args)...));
+        ReturnT result{};
+        QMetaObject::invokeMethod(m_serialManager, [this, &result, func, &args...](){
+            result = (m_serialManager->*func)(std::forward<Args>(args)...);
+        }, Qt::BlockingQueuedConnection);
+        return result;
+    }
 };
 
 } // namespace RCS

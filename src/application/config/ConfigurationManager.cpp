@@ -15,6 +15,7 @@
 #include <QMutexLocker>
 #include <QLoggingCategory>
 #include <memory>
+#include <QCoreApplication>
 
 Q_LOGGING_CATEGORY(configManager, "RCS.Config.Manager")
 
@@ -723,46 +724,116 @@ void ConfigurationManager::updateStateStore()
         return;
     }
     
-    // 将配置同步到全局状态
-    // TODO: 实现完整的配置状态同步
-    // 这里先标记为已同步，后续可扩展
+    // 1) 同步应用配置（保留：后续可扩展到更细粒度）
+    // 当前无专用内置动作，先跳过具体字段写入，仅输出日志
     
-    qCDebug(configManager) << "配置状态已同步到 StateStore";
+    // 2) 同步设备配置快照到 StateStore（config.devices.*）
+    QVariantMap payload;
+    const bool ready = !m_cachedDeviceConfig.isEmpty();
+    payload["ready"] = ready;
+    payload["path"] = m_lastDeviceConfigPath;
+    payload["data"] = m_cachedDeviceConfig.toVariantMap();
+    payload["lastUpdated"] = QDateTime::currentDateTime();
+    payload["error"] = QVariant();
+
+    auto action = std::make_shared<Action>("UPDATE_CONFIG_DEVICES", payload);
+    m_stateStore->dispatch(action);
+    
+    qCDebug(configManager) << "配置状态已同步到 StateStore（devices.ready=" << ready << ")";
 }
 
 QJsonObject ConfigurationManager::loadDeviceConfig(const QString& deviceConfigPath)
 {
     qCDebug(configManager) << "加载设备配置:" << deviceConfigPath;
-    
-    QFile file(deviceConfigPath);
-    if (!file.exists()) {
-        qCWarning(configManager) << "设备配置文件不存在:" << deviceConfigPath;
+
+    // 构建候选路径（统一路径回退策略）
+    QString appDir = QCoreApplication::applicationDirPath();
+    QString primary = deviceConfigPath;
+    QStringList candidates;
+    candidates << primary;
+    if (QFileInfo(primary).isRelative()) {
+        // 常见构建输出：.../build/{debug,release}/bin → 回退到项目根需要 ../../../
+        candidates << QDir(appDir).absoluteFilePath("../../../" + primary);
+        candidates << QDir(appDir).absoluteFilePath("../../" + primary);
+        candidates << QDir(appDir).absoluteFilePath("../" + primary);
+        candidates << QDir(appDir).absoluteFilePath(primary);
+        // 常见直接指向项目根的 device_config.json
+        if (primary == "config/device_config.json") {
+            candidates << QDir(appDir).absoluteFilePath("../../../config/device_config.json");
+            candidates << QDir(appDir).absoluteFilePath("../../config/device_config.json");
+            candidates << QDir(appDir).absoluteFilePath("../config/device_config.json");
+            candidates << QDir(appDir).absoluteFilePath("config/device_config.json");
+        }
+    }
+
+    QString usedPath;
+    QByteArray data;
+    for (const QString& cand : candidates) {
+        QFile file(cand);
+        if (!file.exists()) {
+            continue;
+        }
+        if (!file.open(QIODevice::ReadOnly)) {
+            qCWarning(configManager) << "无法打开设备配置文件:" << cand << file.errorString();
+            continue;
+        }
+        data = file.readAll();
+        file.close();
+        usedPath = cand;
+        break;
+    }
+
+    if (usedPath.isEmpty()) {
+        // 简明提示 + Debug可选详细候选列表
+        qCWarning(configManager) << "设备配置文件不存在（未找到可用路径）";
+#ifdef QT_DEBUG
+        bool verboseCandidates = false; // 需要时手动启用，排查环境问题
+        if (verboseCandidates) {
+            qCDebug(configManager) << "候选路径（Debug）:" << candidates;
+        }
+#endif
         return QJsonObject();
     }
-    
-    if (!file.open(QIODevice::ReadOnly)) {
-        qCCritical(configManager) << "无法打开设备配置文件:" << file.errorString();
-        return QJsonObject();
-    }
-    
-    QByteArray data = file.readAll();
-    file.close();
-    
+
     QJsonParseError parseError;
     QJsonDocument doc = QJsonDocument::fromJson(data, &parseError);
-    
     if (parseError.error != QJsonParseError::NoError) {
-        qCCritical(configManager) << "解析设备配置JSON失败:" << parseError.errorString();
+        qCCritical(configManager) << "解析设备配置JSON失败:" << parseError.errorString() << " 路径:" << usedPath;
         return QJsonObject();
     }
-    
     if (!doc.isObject()) {
-        qCCritical(configManager) << "设备配置JSON格式错误（非对象）";
+        qCCritical(configManager) << "设备配置JSON格式错误（非对象） 路径:" << usedPath;
         return QJsonObject();
     }
-    
-    qCInfo(configManager) << "设备配置加载成功";
-    return doc.object();
+
+    qCInfo(configManager) << "设备配置加载成功 路径:" << usedPath;
+    m_cachedDeviceConfig = doc.object();
+    m_lastDeviceConfigPath = usedPath;
+    // 先同步到 StateStore，再广播事件，确保服务能在收到事件后读取到状态
+    updateStateStore();
+    if (m_eventBus) {
+        auto event = std::make_shared<ConfigReloadedEvent>(true);
+        m_eventBus->publish(event);
+    }
+    return m_cachedDeviceConfig;
+}
+
+QJsonObject ConfigurationManager::getDeviceConfig(const QString& preferredPath)
+{
+    if (!m_cachedDeviceConfig.isEmpty()) {
+        return m_cachedDeviceConfig;
+    }
+    // 首次按统一回退策略加载
+    QJsonObject obj = loadDeviceConfig(preferredPath);
+    if (!obj.isEmpty()) {
+        // 先同步到 StateStore，再广播一次配置重载事件（非保存）以通知服务主动重载
+        updateStateStore();
+        if (m_eventBus) {
+            auto event = std::make_shared<ConfigReloadedEvent>(true);
+            m_eventBus->publish(event);
+        }
+    }
+    return obj;
 }
 
 bool ConfigurationManager::saveDeviceConfig(const QJsonObject& deviceConfig, const QString& deviceConfigPath)

@@ -16,6 +16,8 @@ Rectangle {
     signal userManagementRequested()
     signal logViewerRequested()
     signal joystickTestRequested()
+    signal udpTestRequested()
+    signal cylinderTestRequested()
     
     // 主布局
     ColumnLayout {
@@ -86,6 +88,53 @@ Rectangle {
                 }
             }
             
+            // UDP测试
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#1abc9c"
+                radius: 10
+                border.color: "#16a085"
+                border.width: 2
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#48c9b0"
+                    onExited: parent.color = "#1abc9c"
+                    onClicked: root.udpTestRequested()
+                }
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "📡"; font.pixelSize: 48; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "UDP测试"; font.pixelSize: 16; font.bold: true; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "UDP收发调试"; font.pixelSize: 12; color: "#ecf0f1" }
+                }
+            }
+
+            // 油缸测试（入口）
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#2ecc71"
+                radius: 10
+                border.color: "#27ae60"
+                border.width: 2
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#58d68d"
+                    onExited: parent.color = "#2ecc71"
+                    onClicked: root.cylinderTestRequested()
+                }
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "🔧"; font.pixelSize: 48; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "油缸测试"; font.pixelSize: 16; font.bold: true; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "油缸控制调试"; font.pixelSize: 12; color: "#ecf0f1" }
+                }
+            }
             // 3D视图
             Rectangle {
                 Layout.preferredWidth: 250

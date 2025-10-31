@@ -88,10 +88,12 @@ class SerialDataSentEvent : public BaseEvent
 public:
     explicit SerialDataSentEvent(const QString& connectionId, 
                                 const QString& messageId,
+                                const QByteArray& payload,
                                 bool success)
         : BaseEvent("SERIAL_DATA_SENT", "SerialConnection")
         , m_connectionId(connectionId)
         , m_messageId(messageId)
+        , m_payload(payload)
         , m_success(success)
     {
     }
@@ -101,6 +103,7 @@ public:
         QVariantMap data;
         data["connectionId"] = m_connectionId;
         data["messageId"] = m_messageId;
+        data["payload"] = m_payload;
         data["success"] = m_success;
         return data;
     }
@@ -108,11 +111,13 @@ public:
     // 业务 getter
     QString connectionId() const { return m_connectionId; }
     QString messageId() const { return m_messageId; }
+    QByteArray payload() const { return m_payload; }
     bool success() const { return m_success; }
     
 private:
     QString m_connectionId;
     QString m_messageId;
+    QByteArray m_payload;
     bool m_success;
 };
 

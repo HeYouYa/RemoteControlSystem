@@ -1165,4 +1165,54 @@ Rectangle {
         
         onAccepted: deviceConfigTestViewModel.resetAllToDefaults()
     }
+    
+    // ========== 配置保存结果对话框 ==========
+    Dialog {
+        id: saveResultDialog
+        title: "保存结果"
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        width: 400
+        modal: true
+        
+        property string message: ""
+        property bool isSuccess: true
+        
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 15
+            
+            // 图标 + 消息
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 15
+                
+                Text {
+                    text: saveResultDialog.isSuccess ? "✓" : "✗"
+                    font.pixelSize: 36
+                    color: saveResultDialog.isSuccess ? "#4caf50" : "#f44336"
+                }
+                
+                Text {
+                    text: saveResultDialog.message
+                    font.pixelSize: 14
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
+        }
+        
+        standardButtons: Dialog.Ok
+    }
+    
+    // ========== 监听配置保存信号 ==========
+    Connections {
+        target: deviceConfigTestViewModel
+        
+        function onConfigSaved(success, message) {
+            saveResultDialog.isSuccess = success
+            saveResultDialog.message = message
+            saveResultDialog.open()
+        }
+    }
 }

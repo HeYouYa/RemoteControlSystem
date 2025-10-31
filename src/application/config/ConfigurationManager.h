@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
+#include <QJsonObject>
 #include <QFileSystemWatcher>
 #include <QTimer>
 #include <QMutex>
@@ -112,6 +113,13 @@ public:
      * @return JSON格式的设备配置
      */
     QJsonObject loadDeviceConfig(const QString& deviceConfigPath);
+
+    /**
+     * @brief 获取设备配置（带缓存）。若缓存为空，将按默认路径尝试加载并回退定位
+     * @param preferredPath 首选路径（可相对），默认 "config/device_config.json"
+     * @return JSON格式的设备配置（可能为空）
+     */
+    QJsonObject getDeviceConfig(const QString& preferredPath = QString("config/device_config.json"));
     
     /**
      * @brief 保存设备配置文件
@@ -260,6 +268,10 @@ private:
     // 常量
     static const QString DEFAULT_CONFIG_FILENAME;
     static const QString BACKUP_SUFFIX;
+
+    // 设备配置缓存
+    QJsonObject m_cachedDeviceConfig;
+    QString m_lastDeviceConfigPath;
 };
 
 } // namespace RCS

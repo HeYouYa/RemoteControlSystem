@@ -92,16 +92,11 @@ bool SerialPortManager::openPort(const SerialPortConfig& config)
                                    << "波特率:" << config.baudRate;
         
         success = true;
-        qDebug() << "[SerialPortManager] 准备释放 mutex...";
     } // mutex 锁在这里释放
-    
-    qDebug() << "[SerialPortManager] mutex 已释放，准备发射信号...";
-    
+
     // 在锁释放后发射信号，避免死锁
     if (success) {
-        qDebug() << "[SerialPortManager] 发射 portStatusChanged(true)...";
         emit portStatusChanged(true);
-        qDebug() << "[SerialPortManager] portStatusChanged 信号已发射";
     }
     
     qDebug() << "[SerialPortManager] openPort 完成，返回:" << success;
@@ -169,7 +164,6 @@ QByteArray SerialPortManager::readData(qint64 maxSize)
     QByteArray data = m_serialPort->read(maxSize);
     if (!data.isEmpty()) {
         updateStatistics(true, data.size());
-        qCDebug(serialPortManager) << "读取数据:" << data.size() << "字节";
     }
     
     return data;
@@ -187,7 +181,6 @@ QByteArray SerialPortManager::readAll()
     QByteArray data = m_serialPort->readAll();
     if (!data.isEmpty()) {
         updateStatistics(true, data.size());
-        qCDebug(serialPortManager) << "读取所有数据:" << data.size() << "字节";
     }
     
     return data;
@@ -268,7 +261,6 @@ void SerialPortManager::resetStatistics()
 void SerialPortManager::onReadyRead()
 {
     qint64 available = bytesAvailable();
-    qCDebug(serialPortManager) << "数据就绪，可读字节数:" << available;
     
     // 在没有持有锁的情况下发射信号
     emit dataReceived();

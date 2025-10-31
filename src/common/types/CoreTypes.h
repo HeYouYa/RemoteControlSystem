@@ -517,12 +517,24 @@ struct MotorParams {
 };
 
 /**
+ * @brief 油缸运行状态
+ */
+enum class CylinderStateEnum : quint8 {
+    IDLE = 0x00,           ///< 待机
+    EXTENDING = 0x01,      ///< 正在伸出
+    RETRACTING = 0x02,     ///< 正在缩回
+    EXTENDED = 0x03,       ///< 已伸出到位
+    RETRACTED = 0x04,      ///< 已缩回到位
+    ERROR = 0xFF           ///< 错误状态
+};
+
+/**
  * @brief 油缸控制类型（协议层）
  */
 enum class CylinderControlType : quint8 {
-    Extend = 0x01,     ///< 伸出
-    Retract = 0x02,    ///< 缩回
-    Stop = 0x03        ///< 停止
+    STOP = 0x00,       ///< 停止
+    EXTEND = 0x01,     ///< 伸出
+    RETRACT = 0x02     ///< 缩回
 };
 
 /**
@@ -548,14 +560,18 @@ struct CylinderParams {
     float maxPosition;             // 最大位置 (mm)
     float minPosition;             // 最小位置 (mm)
     float safetyMargin;            // 安全边界 (mm)
+    quint16 extendTimeout;         // 伸出超时 (ms)
+    quint16 retractTimeout;        // 缩回超时 (ms)
     
     CylinderParams() {
         id = "";
         device_id = 0;
         hasPositionSensor = false;
-        maxPosition = 100.0f;
+        maxPosition = 150.0f;
         minPosition = 0.0f;
         safetyMargin = 5.0f;
+        extendTimeout = 5000;
+        retractTimeout = 5000;
     }
 };
 
@@ -601,6 +617,7 @@ Q_DECLARE_METATYPE(RCS::JoystickState)
 Q_DECLARE_METATYPE(RCS::MotorControlType)
 Q_DECLARE_METATYPE(RCS::MotorInfo)
 Q_DECLARE_METATYPE(RCS::MotorParams)
+Q_DECLARE_METATYPE(RCS::CylinderStateEnum)
 Q_DECLARE_METATYPE(RCS::CylinderControlType)
 Q_DECLARE_METATYPE(RCS::CylinderInfo)
 Q_DECLARE_METATYPE(RCS::CylinderParams)

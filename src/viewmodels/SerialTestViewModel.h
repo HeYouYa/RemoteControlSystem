@@ -52,6 +52,8 @@ class SerialTestViewModel : public QObject
     Q_PROPERTY(QString receivedData READ receivedData NOTIFY receivedDataChanged)
     Q_PROPERTY(bool sendAsHex READ sendAsHex WRITE setSendAsHex NOTIFY sendAsHexChanged)
     Q_PROPERTY(bool displayAsHex READ displayAsHex WRITE setDisplayAsHex NOTIFY displayAsHexChanged)
+    Q_PROPERTY(bool showParsedData READ showParsedData WRITE setShowParsedData NOTIFY showParsedDataChanged)
+    Q_PROPERTY(int dataFilter READ dataFilter WRITE setDataFilter NOTIFY dataFilterChanged)  // 0=全部, 1=只接收, 2=只发送
     Q_PROPERTY(bool autoScroll READ autoScroll WRITE setAutoScroll NOTIFY autoScrollChanged)
     
     // 统计信息属性
@@ -112,6 +114,12 @@ public:
     bool displayAsHex() const { return m_displayAsHex; }
     void setDisplayAsHex(bool asHex);
     
+    bool showParsedData() const { return m_showParsedData; }
+    void setShowParsedData(bool value);
+    
+    int dataFilter() const { return m_dataFilter; }
+    void setDataFilter(int value);
+    
     bool autoScroll() const { return m_autoScroll; }
     void setAutoScroll(bool autoScroll);
     
@@ -158,6 +166,8 @@ signals:
     void receivedDataChanged();
     void sendAsHexChanged();
     void displayAsHexChanged();
+    void showParsedDataChanged();
+    void dataFilterChanged();
     void autoScrollChanged();
     
     // 统计信息信号
@@ -171,7 +181,7 @@ private slots:
     // 通信服务信号处理
     void onConnectionStateChanged(const QString& connectionId, ConnectionState state);
     void onMessageReceived(const QString& connectionId, const CommunicationMessage& message);
-    void onMessageSent(const QString& connectionId, const QString& messageId, bool success);
+    void onMessageSent(const QString& connectionId, const QString& messageId, const QByteArray& payload, bool success);
     void onConnectionError(const QString& connectionId, const QString& error);
     
     // 定时器处理
@@ -224,6 +234,8 @@ private:
     QString m_receivedData;
     bool m_sendAsHex = true;
     bool m_displayAsHex = true;
+    bool m_showParsedData = true;  // 默认显示解析数据
+    int m_dataFilter = 0;  // 0=全部显示, 1=只显示接收, 2=只显示发送
     bool m_autoScroll = true;
     
     // 统计信息

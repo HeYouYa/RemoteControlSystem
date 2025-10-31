@@ -120,6 +120,9 @@ void DeviceConfigTestViewModel::saveConfig()
         return;
     }
     
+    // 检查串口配置是否变化（保存前检查）
+    bool serialPortChanged = (m_serialPortConfig != m_originalSerialPortConfig);
+    
     // 从UI数据重建JSON
     buildDeviceConfig();
     
@@ -127,9 +130,25 @@ void DeviceConfigTestViewModel::saveConfig()
     
     if (success) {
         markAsClean();
-        setStatusMessage("配置保存成功: " + m_configPath);
-        emit configSaved(true, "配置保存成功");
-        qCInfo(deviceConfigTestViewModel) << "配置已保存到" << m_configPath;
+        
+        // 根据串口配置是否变化，给出不同的提示
+        QString message;
+        if (serialPortChanged) {
+            message = "配置保存成功！\n\n⚠️ 串口配置已修改，请重启应用以生效。";
+            setStatusMessage("配置保存成功 (需要重启)");
+            qCInfo(deviceConfigTestViewModel) << "配置已保存，串口配置已修改，需要重启应用";
+        } else {
+            message = "配置保存成功！所有设备已自动同步。";
+            setStatusMessage("配置保存成功: " + m_configPath);
+            qCInfo(deviceConfigTestViewModel) << "配置已保存到" << m_configPath;
+        }
+        
+        emit configSaved(true, message);
+        
+        // 更新原始串口配置（避免重复提示）
+        if (serialPortChanged) {
+            m_originalSerialPortConfig = m_serialPortConfig;
+        }
     } else {
         setStatusMessage("错误: 配置保存失败");
         emit configSaved(false, "配置保存失败");
@@ -474,6 +493,9 @@ void DeviceConfigTestViewModel::parseDeviceConfig(const QJsonObject& config)
         serialPort = getDefaultSerialPortConfig();
     }
     m_serialPortConfig = jsonObjectToVariantMap(serialPort);
+    
+    // 保存原始串口配置（用于检测变化）
+    m_originalSerialPortConfig = m_serialPortConfig;
     
     // 解析手柄配置
     QJsonObject joysticks = config["joysticks"].toObject();

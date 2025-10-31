@@ -90,32 +90,47 @@ private:
 // ==================== 油缸命令 ====================
 
 /**
- * @brief 油缸控制命令（业务层）
+ * @brief 油缸伸出命令
  */
-class ControlCylinderCommand : public BaseCommand
+class ExtendCylinderCommand : public BaseCommand
 {
     Q_OBJECT
 public:
-    explicit ControlCylinderCommand(quint8 cylinderId, 
-                                   CylinderControlType controlType)
-        : BaseCommand("CYLINDER_CONTROL")
+    explicit ExtendCylinderCommand(quint8 cylinderId)
+        : BaseCommand("EXTEND_CYLINDER")
         , m_cylinderId(cylinderId)
-        , m_controlType(controlType)
     {}
     
     quint8 cylinderId() const { return m_cylinderId; }
-    CylinderControlType controlType() const { return m_controlType; }
     
     QVariantMap getPayload() const override {
-        return {
-            {"cylinderId", m_cylinderId},
-            {"controlType", static_cast<int>(m_controlType)}
-        };
+        return {{"cylinderId", m_cylinderId}};
     }
     
 private:
     quint8 m_cylinderId;
-    CylinderControlType m_controlType;
+};
+
+/**
+ * @brief 油缸缩回命令
+ */
+class RetractCylinderCommand : public BaseCommand
+{
+    Q_OBJECT
+public:
+    explicit RetractCylinderCommand(quint8 cylinderId)
+        : BaseCommand("RETRACT_CYLINDER")
+        , m_cylinderId(cylinderId)
+    {}
+    
+    quint8 cylinderId() const { return m_cylinderId; }
+    
+    QVariantMap getPayload() const override {
+        return {{"cylinderId", m_cylinderId}};
+    }
+    
+private:
+    quint8 m_cylinderId;
 };
 
 /**

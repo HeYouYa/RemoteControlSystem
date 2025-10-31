@@ -238,6 +238,9 @@ private:
     QVariantMap m_leftJoystickConfig;
     QVariantMap m_rightJoystickConfig;
     
+    // 原始配置（用于检测变化）
+    QVariantMap m_originalSerialPortConfig;
+    
     // 状态
     QString m_statusMessage;
     bool m_isModified = false;

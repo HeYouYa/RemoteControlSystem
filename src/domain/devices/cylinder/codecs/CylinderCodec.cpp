@@ -65,7 +65,7 @@ ProtocolDataUnit CylinderCodec::buildExtendCommand(quint8 deviceId)
 {
     QByteArray payload = encodeControl(
         deviceId, 
-        static_cast<quint8>(CylinderControlType::Extend), 
+        static_cast<quint8>(CylinderControlType::EXTEND), 
         0
     );
     
@@ -76,7 +76,7 @@ ProtocolDataUnit CylinderCodec::buildRetractCommand(quint8 deviceId)
 {
     QByteArray payload = encodeControl(
         deviceId, 
-        static_cast<quint8>(CylinderControlType::Retract), 
+        static_cast<quint8>(CylinderControlType::RETRACT), 
         0
     );
     
@@ -85,9 +85,13 @@ ProtocolDataUnit CylinderCodec::buildRetractCommand(quint8 deviceId)
 
 ProtocolDataUnit CylinderCodec::buildStopCommand(quint8 deviceId)
 {
-    QByteArray payload = encodeStop(deviceId);
+    QByteArray payload = encodeControl(
+        deviceId, 
+        static_cast<quint8>(CylinderControlType::STOP), 
+        0
+    );
     
-    return buildDataUnit(deviceId, DATATYPE_STOP_CYLINDER, payload);
+    return buildDataUnit(deviceId, DATATYPE_CONTROL_CYLINDER, payload);
 }
 
 } // namespace RCS

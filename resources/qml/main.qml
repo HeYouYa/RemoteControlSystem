@@ -113,6 +113,12 @@ ApplicationWindow {
             onJoystickTestRequested: {
                 stackView.push(joystickTestComponent)
             }
+            onUdpTestRequested: {
+                stackView.push(udpTestComponent)
+            }
+            onCylinderTestRequested: {
+                stackView.push(cylinderTestComponent)
+            }
         }
     }
     
@@ -193,6 +199,22 @@ ApplicationWindow {
             onBackRequested: {
                 stackView.pop()
             }
+        }
+    }
+
+    // UDP 测试
+    Component {
+        id: udpTestComponent
+        UdpTestView {
+            onBackRequested: stackView.pop()
+        }
+    }
+
+    // 油缸测试
+    Component {
+        id: cylinderTestComponent
+        CylinderTestView {
+            onBackRequested: stackView.pop()
         }
     }
     

@@ -77,8 +77,7 @@ void JoystickViewModel::setButtonMapping(int joystickId, int button, const QStri
     DeviceMapping mapping;
     mapping.targetType = (target == "motor") ? DeviceMapping::Motor : DeviceMapping::Cylinder;
     mapping.targetId = targetId;
-    mapping.scale = 1.0;
-    mapping.invert = false;
+    // 使用默认映射参数（DeviceMapping不包含scale/invert）
     
     if (m_joystickService->setButtonMapping(joystickId, button, mapping)) {
         setStatusMessage(QString("按钮%1映射到%2 %3").arg(button).arg(target).arg(targetId));
@@ -97,8 +96,7 @@ void JoystickViewModel::setAxisMapping(int joystickId, int axis, const QString& 
     DeviceMapping mapping;
     mapping.targetType = (target == "motor") ? DeviceMapping::Motor : DeviceMapping::Cylinder;
     mapping.targetId = targetId;
-    mapping.scale = 1.0;
-    mapping.invert = false;
+    // 使用默认映射参数（DeviceMapping不包含scale/invert）
     
     if (m_joystickService->setAxisMapping(joystickId, axis, mapping)) {
         setStatusMessage(QString("轴%1映射到%2 %3").arg(axis).arg(target).arg(targetId));

@@ -69,8 +69,10 @@ SOURCES += \
     # 服务层 - 通信服务
     $$PWD/src/services/communication/CommunicationService.cpp \
     $$PWD/src/services/communication/SerialConnectionInstance.cpp \
+    $$PWD/src/services/communication/UdpConnectionInstance.cpp \
     # 服务层 - 设备服务
     $$PWD/src/services/device/MotorService.cpp \
+    $$PWD/src/services/device/CylinderService.cpp \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.cpp \
     # 服务层 - 日志服务
@@ -94,11 +96,13 @@ SOURCES += \
     # 视图模型层
     $$PWD/src/viewmodels/SerialTestViewModel.cpp \
     $$PWD/src/viewmodels/MotorTestViewModel.cpp \
+    $$PWD/src/viewmodels/CylinderTestViewModel.cpp \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp \
     $$PWD/src/viewmodels/LoginViewModel.cpp \
     $$PWD/src/viewmodels/UserManagementViewModel.cpp \
     $$PWD/src/viewmodels/LogViewModel.cpp \
     $$PWD/src/viewmodels/JoystickViewModel.cpp \
+    $$PWD/src/viewmodels/UdpTestViewModel.cpp \
     $$PWD/src/infrastructure/input/JoystickHardware.cpp
 
 # 头文件
@@ -143,8 +147,10 @@ HEADERS += \
     # 服务层 - 通信服务
     $$PWD/src/services/communication/CommunicationService.h \
     $$PWD/src/services/communication/SerialConnectionInstance.h \
+    $$PWD/src/services/communication/UdpConnectionInstance.h \
     # 服务层 - 设备服务
     $$PWD/src/services/device/MotorService.h \
+    $$PWD/src/services/device/CylinderService.h \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.h \
     # 服务层 - 日志服务
@@ -173,6 +179,7 @@ HEADERS += \
     $$PWD/src/events/ErrorEvents.h \
     $$PWD/src/events/SecurityEvents.h \
     $$PWD/src/events/DeviceEvents.h \
+    $$PWD/src/events/JoystickEvents.h \
     $$PWD/src/queries/SerialQueries.h \
     $$PWD/src/queries/DeviceQueries.h \
     # 处理器
@@ -181,11 +188,13 @@ HEADERS += \
     # 视图模型层
     $$PWD/src/viewmodels/SerialTestViewModel.h \
     $$PWD/src/viewmodels/MotorTestViewModel.h \
+    $$PWD/src/viewmodels/CylinderTestViewModel.h \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.h \
     $$PWD/src/viewmodels/LoginViewModel.h \
     $$PWD/src/viewmodels/UserManagementViewModel.h \
     $$PWD/src/viewmodels/LogViewModel.h \
     $$PWD/src/viewmodels/JoystickViewModel.h \
+    $$PWD/src/viewmodels/UdpTestViewModel.h \
     $$PWD/src/infrastructure/input/JoystickHardware.h
 
 # 资源文件

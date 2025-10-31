@@ -1,6 +1,9 @@
 #include "StateStore.h"
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLoggingCategory>
+
+Q_LOGGING_CATEGORY(stateStoreLog, "RCS.StateStore")
 
 namespace RCS {
 
@@ -8,7 +11,7 @@ StateStore::StateStore(QObject* parent)
     : IStateStore(parent)
     , m_notificationTimer(new QTimer(this))
 {
-    qDebug() << "创建状态存储";
+    qCDebug(stateStoreLog) << "创建状态存储";
     
     // 初始化默认状态
     initializeDefaultState();
@@ -24,7 +27,7 @@ StateStore::StateStore(QObject* parent)
 
 StateStore::~StateStore()
 {
-    qDebug() << "销毁状态存储";
+    qCDebug(stateStoreLog) << "销毁状态存储";
 }
 
 QVariantMap StateStore::getState() const
@@ -76,7 +79,7 @@ QString StateStore::subscribe(StateSubscriber subscriber)
     
     m_subscriptions[subscriptionId] = subscription;
     
-    qDebug() << "添加全局状态订阅:" << subscriptionId;
+    qCDebug(stateStoreLog) << "添加全局状态订阅:" << subscriptionId;
     return subscriptionId;
 }
 
@@ -98,7 +101,7 @@ QString StateStore::subscribe(const QString& path, StateSubscriber subscriber)
     
     m_subscriptions[subscriptionId] = subscription;
     
-    qDebug() << "添加路径状态订阅:" << subscriptionId << "路径:" << path;
+    qCDebug(stateStoreLog) << "添加路径状态订阅:" << subscriptionId << "路径:" << path;
     return subscriptionId;
 }
 
@@ -108,7 +111,7 @@ void StateStore::unsubscribe(const QString& subscriptionId)
     
     if (m_subscriptions.contains(subscriptionId)) {
         m_subscriptions.remove(subscriptionId);
-        qDebug() << "移除状态订阅:" << subscriptionId;
+        qCDebug(stateStoreLog) << "移除状态订阅:" << subscriptionId;
     } else {
         qWarning() << "尝试移除不存在的订阅:" << subscriptionId;
     }
@@ -124,7 +127,7 @@ void StateStore::registerReducer(std::shared_ptr<IReducer> reducer)
     QMutexLocker locker(&m_reducerMutex);
     m_reducers.append(reducer);
     
-    qDebug() << "注册状态缩减器，当前缩减器数量:" << m_reducers.size();
+    qCDebug(stateStoreLog) << "注册状态缩减器，当前缩减器数量:" << m_reducers.size();
 }
 
 DeviceInfo StateStore::getDeviceState(const QString& deviceId) const
@@ -470,6 +473,20 @@ QVariantMap StateStore::handleBuiltinAction(const QVariantMap& currentState, std
         userSession["isActive"] = payload.value("isActive");
         
         newState["userSession"] = userSession;
+    } else if (actionType == "UPDATE_CONFIG_DEVICES") {
+        // 将配置设备快照写入 state.config.devices
+        QVariantMap config = newState.value("config").toMap();
+        QVariantMap devicesSection = config.value("devices").toMap();
+
+        // 期望的payload字段：ready(bool), path(string), data(map), lastUpdated(QDateTime), error(string)
+        devicesSection["ready"] = payload.value("ready");
+        devicesSection["path"] = payload.value("path");
+        devicesSection["data"] = payload.value("data");
+        devicesSection["lastUpdated"] = payload.value("lastUpdated");
+        devicesSection["error"] = payload.value("error");
+
+        config["devices"] = devicesSection;
+        newState["config"] = config;
     }
     
     return newState;

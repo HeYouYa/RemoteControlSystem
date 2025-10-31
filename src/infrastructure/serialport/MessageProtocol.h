@@ -45,8 +45,8 @@ struct ProtocolDataUnit {
  * 注意：V1协议实际使用小端序（LE），与常见的大端序（BE）不同！
  */
 struct ProtocolFrame {
-    static const quint8 FRAME_HEADER_FIRST = 0x55;   // 帧头第一字节
-    static const quint8 FRAME_HEADER_SECOND = 0xAA;  // 帧头第二字节
+    static const quint8 FRAME_HEADER_FIRST = 0xAA;   // 帧头第一字节
+    static const quint8 FRAME_HEADER_SECOND = 0x55;  // 帧头第二字节
     static const int MIN_FRAME_SIZE = 6;             // 最小帧长度（2帧头+2长度+2CRC）
     static const int MAX_FRAME_SIZE = 2048;          // 最大帧长度
     

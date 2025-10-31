@@ -9,6 +9,7 @@ namespace RCS {
 
 // 前向声明
 class MotorService;
+class CylinderService;
 
 /**
  * @brief 设备命令处理器
@@ -26,6 +27,11 @@ public:
      * @brief 设置电机服务
      */
     void setMotorService(MotorService* motorService);
+    
+    /**
+     * @brief 设置油缸服务
+     */
+    void setCylinderService(CylinderService* cylinderService);
     
     // ICommandHandler接口实现
     bool handle(std::shared_ptr<ICommand> command) override;
@@ -55,8 +61,24 @@ private:
      */
     bool handleMotorCalibrate(std::shared_ptr<ICommand> command);
     
+    /**
+     * @brief 处理油缸伸出命令
+     */
+    bool handleExtendCylinder(std::shared_ptr<ICommand> command);
+    
+    /**
+     * @brief 处理油缸缩回命令
+     */
+    bool handleRetractCylinder(std::shared_ptr<ICommand> command);
+    
+    /**
+     * @brief 处理油缸停止命令
+     */
+    bool handleCylinderStop(std::shared_ptr<ICommand> command);
+    
     // 服务依赖
     MotorService* m_motorService;
+    CylinderService* m_cylinderService;
 };
 
 } // namespace RCS

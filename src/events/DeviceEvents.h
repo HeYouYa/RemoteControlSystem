@@ -109,27 +109,25 @@ class CylinderStateChangedEvent : public BaseEvent
 {
     Q_OBJECT
 public:
-    explicit CylinderStateChangedEvent(quint8 cylinderId, 
-                                      const CylinderInfo& info)
+    explicit CylinderStateChangedEvent(quint8 cylinderId, quint8 state)
         : BaseEvent("CYLINDER_STATE_CHANGED", "CylinderService")
         , m_cylinderId(cylinderId)
-        , m_info(info)
+        , m_state(state)
     {}
     
     quint8 cylinderId() const { return m_cylinderId; }
-    const CylinderInfo& info() const { return m_info; }
+    quint8 state() const { return m_state; }
     
     QVariantMap getData() const override {
         return {
             {"cylinderId", m_cylinderId},
-            {"status", m_info.status},
-            {"position", m_info.position}
+            {"state", m_state}
         };
     }
     
 private:
     quint8 m_cylinderId;
-    CylinderInfo m_info;
+    quint8 m_state;
 };
 
 /**

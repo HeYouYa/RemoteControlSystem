@@ -288,7 +288,7 @@ Item {
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
-                                    text: motorTestViewModel.currentSpeed + " RPM"
+                                    text: motorTestViewModel.currentSpeed.toFixed(1) + " RPM"
                                     font.pixelSize: 22
                                     font.bold: true
                                     color: "#2196f3"
@@ -318,7 +318,7 @@ Item {
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
-                                    text: motorTestViewModel.currentPosition.toString()
+                                    text: motorTestViewModel.currentPosition.toFixed(1) + "°"
                                     font.pixelSize: 22
                                     font.bold: true
                                     color: "#9c27b0"
@@ -348,7 +348,7 @@ Item {
                                     Layout.alignment: Qt.AlignHCenter
                                 }
                                 Label {
-                                    text: motorTestViewModel.currentTorque + " %"
+                                    text: motorTestViewModel.currentTorque.toFixed(2) + " N·m"
                                     font.pixelSize: 22
                                     font.bold: true
                                     color: "#ff9800"

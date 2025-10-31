@@ -5,9 +5,12 @@
 #include "../../events/DeviceEvents.h"
 #include "../../events/SerialEvents.h"
 #include "../../services/log/LogService.h"
+#include "../../application/config/ConfigurationManager.h"
 #include <QDebug>
 #include <QUuid>
 #include <QLoggingCategory>
+#include <QJsonObject>
+#include <QTimer>
 
 Q_LOGGING_CATEGORY(motorService, "RCS.MotorService")
 
@@ -19,6 +22,7 @@ MotorService::MotorService(QObject* parent)
     , m_stateStore(nullptr)
     , m_commService(nullptr)
     , m_logService(nullptr)
+    , m_configManager(nullptr)
 {
     qDebug() << "[MotorService] 创建电机服务";
 }
@@ -43,6 +47,25 @@ bool MotorService::initialize()
         auto dataEvent = std::dynamic_pointer_cast<SerialDataReceivedEvent>(event);
         if (dataEvent) {
             onSerialDataReceived(dataEvent->connectionId(), dataEvent->message());
+        }
+    });
+    
+    // 订阅SERIAL_CONNECTION_STATE_CHANGED事件，自动记录第一个Connected的连接ID
+    m_eventBus->subscribe("SERIAL_CONNECTION_STATE_CHANGED", [this](std::shared_ptr<IEvent> event) {
+        auto stateEvent = std::dynamic_pointer_cast<SerialConnectionStateChangedEvent>(event);
+        if (!stateEvent) {
+            return;
+        }
+        if (m_serialConnectionId.isEmpty() && stateEvent->newState() == ConnectionState::Connected) {
+            setSerialConnection(stateEvent->connectionId());
+        }
+    });
+
+    // 订阅配置重载事件（加载成功时也触发），主动重载电机参数
+    m_eventBus->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
+        Q_UNUSED(event);
+        if (m_configManager) {
+            reloadMotorConfigs();
         }
     });
     
@@ -76,6 +99,12 @@ void MotorService::setLogService(LogService* logService)
 {
     m_logService = logService;
     qDebug() << "[MotorService] LogService已注入";
+}
+
+void MotorService::setConfigurationManager(ConfigurationManager* configManager)
+{
+    m_configManager = configManager;
+    qDebug() << "[MotorService] ConfigurationManager已注入";
 }
 
 void MotorService::setSerialConnection(const QString& connectionId)
@@ -137,20 +166,23 @@ void MotorService::unregisterMotor(quint8 motorId)
 
 bool MotorService::controlMotor(quint8 motorId, MotorControlType controlType, qint16 value)
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (!m_motors.contains(motorId)) {
-        QString error = QString("电机未注册: %1").arg(motorId);
-        qWarning() << "[MotorService]" << error;
-        publishMotorError(motorId, error);
-        return false;
+    // 检查电机是否注册
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_motors.contains(motorId)) {
+            QString error = QString("电机未注册: %1").arg(motorId);
+            qWarning() << "[MotorService]" << error;
+            locker.unlock();
+            publishMotorError(motorId, error);
+            return false;
+        }
     }
     
     qDebug() << "[MotorService] 控制电机:" << motorId 
              << "类型:" << static_cast<int>(controlType)
              << "值:" << value;
     
-    // 安全限制检查（简化版：直接截断超限值）
+    // 安全限制检查（这些函数内部会获取锁，所以在锁外调用）
     qint16 safeValue = value;
     switch (controlType) {
     case MotorControlType::Speed:
@@ -318,6 +350,12 @@ bool MotorService::isMotorRegistered(quint8 motorId) const
 
 void MotorService::onSerialDataReceived(const QString& connectionId, const CommunicationMessage& message)
 {
+    // 自动记录串口连接ID（用于发送数据）
+    if (m_serialConnectionId.isEmpty() && !connectionId.isEmpty()) {
+        m_serialConnectionId = connectionId;
+        qDebug() << "[MotorService] 自动获取串口连接ID:" << connectionId;
+    }
+    
     // 解析数据单元
     QList<ProtocolDataUnit> units = MessageProtocol::parseDataUnits(message.payload);
     
@@ -336,12 +374,13 @@ bool MotorService::sendMotorDataUnit(quint8 motorId, const QByteArray& dataUnit)
         return false;
     }
     
-    // 这里假设已经有一个串口连接
-    // 实际使用时需要根据配置获取正确的connectionId
+    // 如果没有设置串口连接ID，尝试获取所有活动连接中的第一个串口连接
     if (m_serialConnectionId.isEmpty()) {
-        // 尝试获取活动的串口连接
-        // TODO: 从配置或状态中获取
+        // 从CommunicationService获取所有连接
+        // 简化：假设第一个SerialPort类型的连接就是我们需要的
         qWarning() << "[MotorService] 串口连接ID未设置";
+        qWarning() << "[MotorService] 请在串口测试界面连接串口后，MotorService会自动使用该连接";
+        qWarning() << "[MotorService] 或在电机测试界面手动触发连接";
         return false;
     }
     
@@ -350,41 +389,68 @@ bool MotorService::sendMotorDataUnit(quint8 motorId, const QByteArray& dataUnit)
     msg.payload = dataUnit;
     msg.timestamp = QDateTime::currentDateTime();
     
-    return m_commService->sendMessage(m_serialConnectionId, msg);
+    bool ok = m_commService->sendMessage(m_serialConnectionId, msg);
+    if (ok) {
+        // 为避免同步事件发布引起的重入/潜在死锁，使用异步队列回调
+        QTimer::singleShot(0, this, [this, motorId]() {
+            MotorInfo infoSnapshot;
+            {
+                QMutexLocker locker(&m_mutex);
+                if (m_motors.contains(motorId)) {
+                    infoSnapshot = m_motors[motorId].currentInfo;
+                    m_motors[motorId].lastUpdateTime = QDateTime::currentDateTime();
+                }
+            }
+            publishMotorStateChanged(motorId, infoSnapshot);
+            updateStateStore(motorId);
+        });
+    }
+    return ok;
 }
 
 void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (!m_motors.contains(motorId)) {
-        qWarning() << "[MotorService] 收到未注册电机的反馈数据:" << motorId;
-        return;
-    }
-    
-    // 使用MotorCodec解析反馈数据
-    auto infoOpt = MotorCodec::parseFeedback(data);
-    
-    if (!infoOpt.has_value()) {
-        QString error = QString("解析电机%1反馈数据失败").arg(motorId);
-        qWarning() << "[MotorService]" << error;
-        publishMotorError(motorId, error);
-        return;
-    }
-    
-    MotorInfo info = infoOpt.value();
-    
-    // 更新本地状态
+    MotorInfo info;
     QDateTime now = QDateTime::currentDateTime();
-    QDateTime lastUpdate = m_motors[motorId].lastUpdateTime;
+    QDateTime lastUpdate;
+    qint8 temperature = 0;
+    bool shouldUpdate = false;
     
-    m_motors[motorId].currentInfo = info;
-    m_motors[motorId].lastUpdateTime = now;
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        if (!m_motors.contains(motorId)) {
+            qWarning() << "[MotorService] 收到未注册电机的反馈数据:" << motorId;
+            return;
+        }
+        
+        // 使用MotorCodec解析反馈数据
+        auto infoOpt = MotorCodec::parseFeedback(data);
+        
+        if (!infoOpt.has_value()) {
+            QString error = QString("解析电机%1反馈数据失败").arg(motorId);
+            qWarning() << "[MotorService]" << error;
+            // publishMotorError需要在锁外调用
+            locker.unlock();
+            publishMotorError(motorId, error);
+            return;
+        }
+        
+        info = infoOpt.value();
+        lastUpdate = m_motors[motorId].lastUpdateTime;
+        temperature = info.temperature;
+        
+        // 更新本地状态
+        m_motors[motorId].currentInfo = info;
+        m_motors[motorId].lastUpdateTime = now;
+        
+        // 节流：只在距离上次更新超过100ms时才打印日志和发布事件
+        qint64 elapsedMs = lastUpdate.msecsTo(now);
+        shouldUpdate = (elapsedMs >= 100);
+        
+    } // 锁在这里释放
     
-    // 节流：只在距离上次更新超过100ms时才打印日志和发布事件
-    qint64 elapsedMs = lastUpdate.msecsTo(now);
-    bool shouldUpdate = (elapsedMs >= 100);
-    
+    // 在锁释放后执行所有可能导致死锁的操作
     if (shouldUpdate) {
         qCDebug(motorService) << "电机" << motorId << "状态:"
                  << "速度=" << info.speed_rpm
@@ -393,10 +459,10 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
                  << "电压=" << info.voltage
                  << "力矩=" << info.torque;
         
-        // 温度保护检查
-        checkTemperatureProtection(motorId, info.temperature);
+        // 温度保护检查（这个函数内部会再次获取锁）
+        checkTemperatureProtection(motorId, temperature);
         
-        // 发布状态变化事件
+        // 发布状态变化事件（可能触发信号槽）
         publishMotorStateChanged(motorId, info);
         
         // 更新StateStore
@@ -547,6 +613,98 @@ void MotorService::checkTemperatureProtection(quint8 motorId, qint8 temperature)
         // 发布错误事件
         publishMotorError(motorId, QString("温度过高: %1°C，已自动停止").arg(temperature));
     }
+}
+
+bool MotorService::reloadMotorConfigs()
+{
+    if (!m_configManager) {
+        qCWarning(motorService) << "[MotorService] ConfigurationManager 未注入，无法重载配置";
+        return false;
+    }
+    
+    qCDebug(motorService) << "[MotorService] 重新加载电机配置（从StateStore读取规范化快照）";
+
+    if (!m_stateStore) {
+        qCWarning(motorService) << "[MotorService] StateStore 未注入，无法从状态读取配置";
+        return false;
+    }
+
+    QVariant devicesSection = m_stateStore->getState([](const QVariantMap& s){
+        return s.value("config").toMap().value("devices").toMap().value("data");
+    });
+    QJsonObject deviceConfig = QJsonObject::fromVariantMap(devicesSection.toMap());
+    if (deviceConfig.isEmpty()) {
+        qCWarning(motorService) << "[MotorService] StateStore 中没有设备配置，跳过";
+        return false;
+    }
+
+    QJsonObject motorsConfig = deviceConfig["motors"].toObject();
+    if (motorsConfig.isEmpty()) {
+        qCWarning(motorService) << "[MotorService] 配置文件中没有 motors 节点";
+        return false;
+    }
+    
+    QMutexLocker locker(&m_mutex);
+    
+    // 对1..6进行对齐：不存在则注册，存在则更新参数
+    int updatedCount = 0;
+    for (quint8 i = 1; i <= 6; ++i) {
+        QString motorKey = QString("motor%1").arg(i);
+        QJsonObject motorObj = motorsConfig[motorKey].toObject();
+        if (motorObj.isEmpty()) {
+            // 配置中缺少该电机：保留现状，仅告警
+            if (m_motors.contains(i)) {
+                qCWarning(motorService) << QString("[MotorService] 配置中未找到电机%1，保持已注册状态").arg(i);
+            }
+            continue;
+        }
+        
+        // 组装参数（用于注册或更新）
+        MotorParams newParams;
+        newParams.id = QString("Motor_%1").arg(i);
+        newParams.device_id = static_cast<quint8>(motorObj["device_id"].toInt(i));
+        newParams.max_speed = static_cast<qint16>(motorObj["max_speed"].toInt(newParams.max_speed));
+        newParams.min_speed = static_cast<qint16>(motorObj["min_speed"].toInt(newParams.min_speed));
+        newParams.max_position = static_cast<qint16>(motorObj["max_position"].toInt(newParams.max_position));
+        newParams.min_position = static_cast<qint16>(motorObj["min_position"].toInt(newParams.min_position));
+        newParams.max_torque = static_cast<quint8>(motorObj["max_torque"].toInt(newParams.max_torque));
+        newParams.max_temperature = static_cast<qint8>(motorObj["max_temperature"].toInt(newParams.max_temperature));
+        newParams.control_mode = static_cast<quint8>(motorObj["control_mode"].toInt(newParams.control_mode));
+        
+        qint16 speedValue = static_cast<qint16>(motorObj["speed_value"].toInt(0));
+        qint16 positionValue = static_cast<qint16>(motorObj["position_value"].toInt(0));
+        qint16 torqueValue = static_cast<qint16>(motorObj["torque_value"].toInt(0));
+        switch (newParams.control_mode) {
+            case 0: newParams.control_value = speedValue; break;
+            case 1: newParams.control_value = positionValue; break;
+            case 2: newParams.control_value = torqueValue; break;
+            default: newParams.control_value = speedValue; break;
+        }
+        
+        if (!m_motors.contains(i)) {
+            // 未注册 → 注册
+            locker.unlock();
+            registerMotor(i, newParams);
+            locker.relock();
+            updatedCount++;
+            qCDebug(motorService) << QString("[MotorService] 电机%1已按配置注册").arg(i);
+        } else {
+            // 已注册 → 更新参数
+            MotorParams& params = m_motors[i].params;
+            params = newParams;
+            updatedCount++;
+            qCDebug(motorService) << QString("[MotorService] 电机%1配置已更新").arg(i);
+        }
+    }
+    
+    qCInfo(motorService) << QString("[MotorService] 配置重载完成，已更新%1个电机").arg(updatedCount);
+    
+    if (m_logService) {
+        m_logService->logSystem(LogLevel::Info, LogCategory::System,
+                               QString("电机配置已重载，更新%1个电机").arg(updatedCount));
+    }
+    
+    return true;
 }
 
 } // namespace RCS

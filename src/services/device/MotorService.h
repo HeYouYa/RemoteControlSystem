@@ -42,6 +42,7 @@ public:
     void setStateStore(IStateStore* stateStore);
     void setCommunicationService(ICommunicationService* commService);
     void setLogService(class LogService* logService);
+    void setConfigurationManager(class ConfigurationManager* configManager);
     
     /**
      * @brief 设置串口连接ID
@@ -100,6 +101,14 @@ public:
      * @brief 检查电机是否已注册
      */
     bool isMotorRegistered(quint8 motorId) const;
+    
+    /**
+     * @brief 重新加载电机配置（用于 UI 保存配置后同步）
+     * @param configPath 配置文件路径，为空则使用上次路径
+     * @return 是否成功
+     * @note 会重新读取 device_config.json 并更新所有已注册电机的参数
+     */
+    bool reloadMotorConfigs();
     
 signals:
     /**
@@ -177,6 +186,7 @@ private:
     IStateStore* m_stateStore;
     ICommunicationService* m_commService;
     class LogService* m_logService;
+    class ConfigurationManager* m_configManager;
     
     // 电机状态管理
     QMap<quint8, MotorState> m_motors;  // motorId -> MotorState
@@ -184,6 +194,7 @@ private:
     
     // 串口连接ID（用于发送数据）
     QString m_serialConnectionId;
+    
 };
 
 } // namespace RCS

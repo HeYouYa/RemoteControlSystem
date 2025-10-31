@@ -10,6 +10,7 @@
 #include "../../core/event/EventBus.h"
 #include "../../core/state/StateStore.h"
 #include "SerialConnectionInstance.h"
+#include "UdpConnectionInstance.h"
 
 Q_DECLARE_LOGGING_CATEGORY(communicationService)
 
@@ -60,7 +61,7 @@ public:
 private slots:
     void onConnectionStateChanged(ConnectionState newState);
     void onConnectionMessageReceived(const CommunicationMessage& message);
-    void onConnectionMessageSent(const QString& messageId, bool success);
+    void onConnectionMessageSent(const QString& messageId, const QByteArray& payload, bool success);
     void onConnectionError(const QString& error);
     void onServiceHeartbeat();
 
@@ -73,6 +74,7 @@ private:
     // 连接管理
     mutable QMutex m_connectionsMutex;
     QMap<QString, std::shared_ptr<SerialConnectionInstance>> m_connections;
+    QMap<QString, std::shared_ptr<UdpConnectionInstance>> m_udpConnections;
     QMap<QString, std::function<bool(const CommunicationMessage&)>> m_messageFilters;
     
     // 服务状态
@@ -81,6 +83,10 @@ private:
     // 心跳定时器
     QTimer* m_heartbeatTimer = nullptr;
     int m_heartbeatInterval = 60000; // 60秒
+    bool m_verboseLogsEnabled = false;   // 详细日志开关
+    int m_minHeartbeatLogMs = 10000;     // 心跳日志最小间隔
+    mutable QDateTime m_lastHeartbeatLogAt; 
+    mutable int m_lastActiveConnLogged = -1;
     
     // 统计信息
     struct ServiceStatistics {

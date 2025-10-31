@@ -1,6 +1,7 @@
 #include "SerialTestViewModel.h"
 #include "../commands/SerialCommands.h"
 #include "../events/SerialEvents.h"
+#include "../infrastructure/serialport/MessageProtocol.h"
 #include <QDebug>
 #include <QDateTime>
 #include <QUuid>
@@ -82,19 +83,9 @@ void SerialTestViewModel::setupEventSubscriptions()
     m_stateChangedSubscriptionId = m_eventBus->subscribe(
         "SERIAL_CONNECTION_STATE_CHANGED",
         [this](std::shared_ptr<IEvent> event) {
-            qDebug() << "[SerialTestViewModel] 收到 SERIAL_CONNECTION_STATE_CHANGED 事件";
             auto stateEvent = std::dynamic_pointer_cast<SerialConnectionStateChangedEvent>(event);
-            if (!stateEvent) {
-                qDebug() << "[SerialTestViewModel] 事件转换失败";
-                return;
-            }
-            qDebug() << "[SerialTestViewModel] 事件 connectionId:" << stateEvent->connectionId() 
-                     << "ViewModel connectionId:" << m_connectionId;
-            if (stateEvent->connectionId() == m_connectionId) {
-                qDebug() << "[SerialTestViewModel] connectionId 匹配，调用 onConnectionStateChanged";
+            if (stateEvent && stateEvent->connectionId() == m_connectionId) {
                 onConnectionStateChanged(stateEvent->connectionId(), stateEvent->newState());
-            } else {
-                qDebug() << "[SerialTestViewModel] connectionId 不匹配，忽略事件";
             }
         }
     );
@@ -105,7 +96,6 @@ void SerialTestViewModel::setupEventSubscriptions()
         [this](std::shared_ptr<IEvent> event) {
             auto dataEvent = std::dynamic_pointer_cast<SerialDataReceivedEvent>(event);
             if (dataEvent && dataEvent->connectionId() == m_connectionId) {
-                // 直接使用事件中的消息对象
                 CommunicationMessage msg = dataEvent->message();
                 onMessageReceived(dataEvent->connectionId(), msg);
             }
@@ -118,10 +108,10 @@ void SerialTestViewModel::setupEventSubscriptions()
         [this](std::shared_ptr<IEvent> event) {
             auto dataEvent = std::dynamic_pointer_cast<SerialDataSentEvent>(event);
             if (dataEvent && dataEvent->connectionId() == m_connectionId) {
-                QVariantMap data = dataEvent->getData();
-                QString messageId = data.value("messageId", "").toString();
-                bool success = data.value("success", true).toBool();
-                onMessageSent(dataEvent->connectionId(), messageId, success);
+                onMessageSent(dataEvent->connectionId(), 
+                            dataEvent->messageId(), 
+                            dataEvent->payload(),
+                            dataEvent->success());
             }
         }
     );
@@ -290,6 +280,30 @@ void SerialTestViewModel::setDisplayAsHex(bool asHex)
     }
 }
 
+void SerialTestViewModel::setShowParsedData(bool value)
+{
+    if (m_showParsedData != value) {
+        m_showParsedData = value;
+        emit showParsedDataChanged();
+        qCDebug(serialTestViewModel) << "解析数据显示" << (value ? "启用" : "禁用");
+    }
+}
+
+void SerialTestViewModel::setDataFilter(int value)
+{
+    if (m_dataFilter != value) {
+        m_dataFilter = value;
+        emit dataFilterChanged();
+        QString filterStr;
+        switch(value) {
+            case 0: filterStr = "全部显示"; break;
+            case 1: filterStr = "只显示接收"; break;
+            case 2: filterStr = "只显示发送"; break;
+        }
+        qCDebug(serialTestViewModel) << "数据过滤设置为:" << filterStr;
+    }
+}
+
 void SerialTestViewModel::setAutoScroll(bool autoScroll)
 {
     if (m_autoScroll != autoScroll) {
@@ -415,6 +429,18 @@ void SerialTestViewModel::sendMessage()
     // 解析数据
     QByteArray data = parseDataForSending(m_sendData);
     
+    // 应用数据过滤
+    if (m_dataFilter != 1) {  // 不是"只显示接收"
+        // 立即显示发送的数据
+        QString timestamp = QDateTime::currentDateTime().toString("hh:mm:ss.zzz");
+        QString formattedData = data.toHex(' ').toUpper();
+        QString sentLine = QString("[%1] TX (%2字节): %3\n")
+            .arg(timestamp)
+            .arg(data.size())
+            .arg(formattedData);
+        appendReceivedData(sentLine);
+    }
+    
     // 发送数据命令
     auto cmd = std::make_shared<SendSerialDataCommand>(m_connectionId, data);
     m_commandBus->execute(cmd);
@@ -518,6 +544,27 @@ void SerialTestViewModel::onConnectionStateChanged(const QString& connectionId, 
     }
     
     qCDebug(serialTestViewModel) << "连接状态变化:" << connectionId << "状态:" << static_cast<int>(state);
+    
+    // 如果连接成功，发布事件通知其他模块（如MotorService）使用这个连接
+    if (state == ConnectionState::Connected && m_isConnected && m_eventBus) {
+        qCDebug(serialTestViewModel) << "发布串口连接就绪事件，connectionId:" << m_connectionId;
+        
+        // 通过StateStore共享连接ID
+        if (m_stateStore) {
+            // 创建Action更新状态
+            QVariantMap actionPayload;
+            actionPayload["type"] = "UPDATE_SERIAL_CONNECTION";
+            actionPayload["connectionId"] = m_connectionId;
+            actionPayload["portName"] = m_selectedPort;
+            
+            // 直接使用dispatch更新全局状态
+            QVariantMap state = m_stateStore->getState();
+            state["activeSerialConnection"] = m_connectionId;
+            // 注意：StateStore的API可能不支持直接setState
+            // 所以这里记录日志，MotorService会从onSerialDataReceived中获取
+            qCDebug(serialTestViewModel) << "活动串口连接ID:" << m_connectionId;
+        }
+    }
 }
 
 void SerialTestViewModel::onMessageReceived(const QString& connectionId, const CommunicationMessage& message)
@@ -526,32 +573,99 @@ void SerialTestViewModel::onMessageReceived(const QString& connectionId, const C
         return;
     }
     
+    // 应用数据过滤
+    if (m_dataFilter == 2) {  // 只显示发送
+        m_messagesReceived++;
+        m_bytesReceived += message.payload.size();
+        emit statisticsChanged();
+        return;
+    }
+    
+    // 节流：限制UI更新频率，避免高频数据导致卡顿
+    static QDateTime lastUpdateTime = QDateTime::currentDateTime();
+    QDateTime now = QDateTime::currentDateTime();
+    qint64 elapsedMs = lastUpdateTime.msecsTo(now);
+    
+    if (elapsedMs < 50 && lastUpdateTime.isValid()) {  // 最多每50ms更新一次UI
+        // 仍然更新统计，但不更新显示
+        m_messagesReceived++;
+        m_bytesReceived += message.payload.size();
+        return;
+    }
+    
+    lastUpdateTime = now;
+    
     m_messagesReceived++;
     m_bytesReceived += message.payload.size();
     
-    QString formattedData = formatDataForDisplay(message.payload);
     QString timestamp = message.timestamp.toString("hh:mm:ss.zzz");
-    QString receivedLine = QString("[%1] RX: %2\n").arg(timestamp).arg(formattedData);
+    QString receivedLine;
+    
+    if (m_showParsedData) {
+        // 显示解析后的数据
+        QList<ProtocolDataUnit> units = MessageProtocol::parseDataUnits(message.payload);
+        receivedLine = QString("[%1] RX (%2字节) - 解析到%3个数据单元:\n")
+            .arg(timestamp)
+            .arg(message.payload.size())
+            .arg(units.size());
+        
+        for (const auto& unit : units) {
+            receivedLine += QString("  类型=0x%1 设备ID=%2 数据长度=%3 数据=%4\n")
+                .arg(unit.dataType, 2, 16, QChar('0'))
+                .arg(unit.deviceId)
+                .arg(unit.data.size())
+                .arg(QString(unit.data.toHex(' ').toUpper()));
+        }
+    } else {
+        // 显示原始数据（HEX格式）
+        QString formattedData = formatDataForDisplay(message.payload);
+        receivedLine = QString("[%1] RX (%2字节): %3\n")
+            .arg(timestamp)
+            .arg(message.payload.size())
+            .arg(formattedData);
+    }
     
     appendReceivedData(receivedLine);
     
     emit statisticsChanged();
-    qCDebug(serialTestViewModel) << "接收消息:" << message.messageId << "数据长度:" << message.payload.size();
+    
+    // 只在数据量较小时打印日志
+    if (message.payload.size() < 100) {
+        qCDebug(serialTestViewModel) << "接收消息:" << message.messageId << "数据长度:" << message.payload.size();
+    }
 }
 
-void SerialTestViewModel::onMessageSent(const QString& connectionId, const QString& messageId, bool success)
+void SerialTestViewModel::onMessageSent(const QString& connectionId, const QString& messageId, const QByteArray& payload, bool success)
 {
     if (connectionId != m_connectionId) {
         return;
     }
     
+    // 应用数据过滤
+    if (m_dataFilter == 1) {  // 只显示接收
+        m_messagesSent++;
+        emit statisticsChanged();
+        return;
+    }
+    
+    // 显示发送的数据（HEX格式）
     QString timestamp = QDateTime::currentDateTime().toString("hh:mm:ss.zzz");
-    QString status = success ? "成功" : "失败";
-    QString sentLine = QString("[%1] TX: %2 (%3)\n").arg(timestamp).arg(messageId).arg(status);
+    QString formattedData = payload.toHex(' ').toUpper();
+    QString status = success ? "" : " (失败)";
+    QString sentLine = QString("[%1] TX (%2字节)%3: %4\n")
+        .arg(timestamp)
+        .arg(payload.size())
+        .arg(status)
+        .arg(formattedData);
     
     appendReceivedData(sentLine);
     
-    qCDebug(serialTestViewModel) << "消息发送结果:" << messageId << "成功:" << success;
+    m_messagesSent++;
+    emit statisticsChanged();
+    
+    if (!success) {
+        setLastError("发送失败: " + messageId);
+    }
 }
 
 void SerialTestViewModel::onConnectionError(const QString& connectionId, const QString& error)

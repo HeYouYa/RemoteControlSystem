@@ -29,7 +29,7 @@ void EventBus::publish(std::shared_ptr<IEvent> event)
         return;
     }
     
-    qDebug() << "发布事件:" << event->getType() << "来源:" << event->getSource();
+//    qDebug() << "发布事件:" << event->getType() << "来源:" << event->getSource();
     
     m_publishedCount++;
     
@@ -46,7 +46,7 @@ void EventBus::publish(std::shared_ptr<IEvent> event)
         
         m_eventQueue.enqueue(queuedEvent);
         
-        qDebug() << "事件已加入队列，当前队列长度:" << m_eventQueue.size();
+//        qDebug() << "事件已加入队列，当前队列长度:" << m_eventQueue.size();
     } else {
         // 同步模式：立即处理
         processImmediate(event);
@@ -217,7 +217,7 @@ void EventBus::processImmediate(std::shared_ptr<IEvent> event)
         return;
     }
     
-    qDebug() << "立即处理事件:" << event->getType();
+//    qDebug() << "立即处理事件:" << event->getType();
     processEvent(event);
     recordStatistics();
 }
@@ -257,7 +257,7 @@ void EventBus::processEventQueue()
     processEvent(queuedEvent.event);
     recordStatistics();
     
-    qDebug() << "事件处理完成:" << queuedEvent.event->getType() << "等待时间:" << waitTime << "ms";
+//    qDebug() << "事件处理完成:" << queuedEvent.event->getType() << "等待时间:" << waitTime << "ms";
     
     m_isProcessing = false;
 }

@@ -7,10 +7,12 @@
 #include "security/SecurityManager.h"
 #include "../services/communication/CommunicationService.h"
 #include "../services/device/MotorService.h"
+#include "../services/device/CylinderService.h"
 #include "../handlers/SerialCommandHandler.h"
 #include "../handlers/DeviceCommandHandler.h"
 #include "../viewmodels/SerialTestViewModel.h"
 #include "../viewmodels/MotorTestViewModel.h"
+#include "../viewmodels/CylinderTestViewModel.h"
 #include "../viewmodels/DeviceConfigTestViewModel.h"
 #include "../services/user/UserService.h"
 #include "../infrastructure/database/UserRepository.h"
@@ -19,6 +21,7 @@
 #include "../viewmodels/UserManagementViewModel.h"
 #include "../viewmodels/LogViewModel.h"
 #include "../viewmodels/JoystickViewModel.h"
+#include "../viewmodels/UdpTestViewModel.h"
 #include "../services/log/LogService.h"
 #include "../infrastructure/database/LogRepository.h"
 #include "../services/input/JoystickService.h"
@@ -188,7 +191,7 @@ void ApplicationBootstrap::configureQmlEngine(QQmlApplicationEngine* engine)
         return;
     }
     
-    qCInfo(bootstrap) << "配置QML引擎";
+    qCDebug(bootstrap) << "配置QML引擎";
     
     // 注册QML类型
     registerQmlTypes();
@@ -196,7 +199,7 @@ void ApplicationBootstrap::configureQmlEngine(QQmlApplicationEngine* engine)
     // 设置QML上下文属性
     setupQmlContext(engine);
     
-    qCInfo(bootstrap) << "QML引擎配置完成";
+    qCDebug(bootstrap) << "QML引擎配置完成";
 }
 
 void ApplicationBootstrap::registerMetaTypes()
@@ -400,6 +403,17 @@ bool ApplicationBootstrap::configureBaseServices()
     qCDebug(bootstrap) << "配置基础服务";
     
     try {
+        // 优先使用服务容器的自动依赖注入
+        if (m_configManager && m_container && m_coreArchitecture && m_coreArchitecture->isInitialized()) {
+            m_container->injectDependencies(std::shared_ptr<ConfigurationManager>(m_configManager.get(), [](ConfigurationManager*){}));
+        }
+
+        // 在创建领域服务之前，先尝试集中加载设备配置到 StateStore（统一路径与缓存）
+        if (m_configManager) {
+            qCDebug(bootstrap) << "初始化设备配置（集中加载到StateStore）";
+            m_configManager->getDeviceConfig("config/device_config.json");
+        }
+        
         // ========== 配置领域服务 ==========
         qCDebug(bootstrap) << "创建并注册领域服务...";
         
@@ -441,10 +455,32 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "MotorService 初始化完成";
         
-        // 4.6 初始化电机配置
-        initializeMotors(motorService.get());
+        // 5.1 由 MotorService 自行从配置加载并注册
+        motorService->reloadMotorConfigs();
         
-        // 4.7 创建 JoystickService
+        // 6. 创建并注册 CylinderService
+        qCDebug(bootstrap) << "创建 CylinderService";
+        auto cylinderService = std::make_shared<CylinderService>(this);
+        
+        // 注册到服务容器
+        m_container->registerService(cylinderService);
+        qCDebug(bootstrap) << "CylinderService 已注册到容器";
+        
+        // 自动注入依赖
+        m_container->injectDependencies(cylinderService);
+        qCDebug(bootstrap) << "CylinderService 自动依赖注入完成";
+        
+        // 初始化服务
+        if (!cylinderService->initialize()) {
+            qCCritical(bootstrap) << "CylinderService 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "CylinderService 初始化完成";
+        
+        // 6.1 由 CylinderService 自行从配置加载并注册
+        cylinderService->reloadCylinderConfigs();
+        
+        // 7. 创建 JoystickService
         qCDebug(bootstrap) << "创建 JoystickService";
         auto joystickService = std::make_shared<JoystickService>(this);
         
@@ -452,7 +488,7 @@ bool ApplicationBootstrap::configureBaseServices()
         m_container->registerService(joystickService);
         qCDebug(bootstrap) << "JoystickService 已注册到容器";
         
-        // 自动注入依赖
+        // 自动注入依赖（包括 CommandBus）
         m_container->injectDependencies(joystickService);
         qCDebug(bootstrap) << "JoystickService 自动依赖注入完成";
         
@@ -485,13 +521,17 @@ bool ApplicationBootstrap::configureBaseServices()
             // 创建设备命令处理器
             auto deviceCmdHandler = std::make_shared<DeviceCommandHandler>();
             deviceCmdHandler->setMotorService(motorService.get());
+            deviceCmdHandler->setCylinderService(cylinderService.get());
             
             // 注册到 CommandBus
             commandBus->registerHandler("MOTOR_CONTROL", deviceCmdHandler);
             commandBus->registerHandler("MOTOR_STOP", deviceCmdHandler);
             commandBus->registerHandler("MOTOR_CALIBRATE", deviceCmdHandler);
+            commandBus->registerHandler("EXTEND_CYLINDER", deviceCmdHandler);
+            commandBus->registerHandler("RETRACT_CYLINDER", deviceCmdHandler);
+            commandBus->registerHandler("CYLINDER_STOP", deviceCmdHandler);
             
-            qCDebug(bootstrap) << "设备命令处理器注册完成";
+            qCDebug(bootstrap) << "设备命令处理器注册完成（电机+油缸）";
         } else {
             qCWarning(bootstrap) << "CommandBus 获取失败，命令处理器注册失败";
         }
@@ -608,6 +648,9 @@ void ApplicationBootstrap::registerQmlTypes()
     // 注册电机测试ViewModel
     qmlRegisterType<RCS::MotorTestViewModel>("RCS", 1, 0, "MotorTestViewModel");
     
+    // 注册油缸测试ViewModel
+    qmlRegisterType<RCS::CylinderTestViewModel>("RCS", 1, 0, "CylinderTestViewModel");
+    
     // 注册用户管理ViewModel
     qmlRegisterType<RCS::LoginViewModel>("RCS", 1, 0, "LoginViewModel");
     qmlRegisterType<RCS::UserManagementViewModel>("RCS", 1, 0, "UserManagementViewModel");
@@ -628,7 +671,7 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
         return;
     }
     
-    qCInfo(bootstrap) << "设置QML上下文属性";
+    qCDebug(bootstrap) << "设置QML上下文属性";
     
     auto rootContext = engine->rootContext();
     
@@ -672,6 +715,31 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("motorTestViewModel", motorTestViewModel);
     qCDebug(bootstrap) << "MotorTestViewModel 已设置到 QML 上下文";
     
+    // 创建并配置 CylinderTestViewModel
+    qCDebug(bootstrap) << "创建 CylinderTestViewModel";
+    auto cylinderTestViewModel = new CylinderTestViewModel(engine);
+    
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<CylinderTestViewModel>(cylinderTestViewModel, [](CylinderTestViewModel*){}));
+    qCDebug(bootstrap) << "CylinderTestViewModel 自动依赖注入完成";
+    
+    rootContext->setContextProperty("cylinderTestViewModel", cylinderTestViewModel);
+    qCDebug(bootstrap) << "CylinderTestViewModel 已设置到 QML 上下文";
+    
+    // 创建并配置 UdpTestViewModel
+    qCDebug(bootstrap) << "创建 UdpTestViewModel";
+    auto udpTestViewModel = new UdpTestViewModel(engine);
+    if (auto comm = m_coreArchitecture->getCommandBus()) {
+        Q_UNUSED(comm)
+    }
+    if (auto commSvc = m_container->getService<ICommunicationService>()) {
+        if (auto impl = dynamic_cast<CommunicationService*>(commSvc.get())) {
+            udpTestViewModel->setCommunicationService(impl);
+        }
+    }
+    rootContext->setContextProperty("udpTestViewModel", udpTestViewModel);
+    qCDebug(bootstrap) << "UdpTestViewModel 已设置到 QML 上下文";
+    
     // 创建并配置 DeviceConfigTestViewModel
     qCDebug(bootstrap) << "创建 DeviceConfigTestViewModel";
     auto deviceConfigTestViewModel = new DeviceConfigTestViewModel(engine);
@@ -680,52 +748,92 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     m_container->injectDependencies(std::shared_ptr<DeviceConfigTestViewModel>(deviceConfigTestViewModel, [](DeviceConfigTestViewModel*){}));
     qCDebug(bootstrap) << "DeviceConfigTestViewModel 自动依赖注入完成";
     
+    // 连接配置保存信号，实现配置保存后自动重载所有 Service
+    connect(deviceConfigTestViewModel, &DeviceConfigTestViewModel::configSaved,
+            this, [this](bool success, const QString& message) {
+        if (success) {
+            qCInfo(bootstrap) << "配置保存成功，开始同步所有 Service 配置...";
+            
+            // 重载 MotorService 配置
+            if (auto motorService = m_container->getService<MotorService>()) {
+                if (motorService->reloadMotorConfigs()) {
+                    qCDebug(bootstrap) << "  ✓ MotorService 配置已同步";
+                } else {
+                    qCWarning(bootstrap) << "  ✗ MotorService 配置同步失败";
+                }
+            }
+            
+            // 重载 CylinderService 配置
+            if (auto cylinderService = m_container->getService<CylinderService>()) {
+                if (cylinderService->reloadCylinderConfigs()) {
+                    qCDebug(bootstrap) << "  ✓ CylinderService 配置已同步";
+                } else {
+                    qCWarning(bootstrap) << "  ✗ CylinderService 配置同步失败";
+                }
+            }
+            
+            // 重载 JoystickService 配置
+            if (auto joystickService = m_container->getService<JoystickService>()) {
+                if (joystickService->reloadMappingConfig()) {
+                    qCDebug(bootstrap) << "  ✓ JoystickService 配置已同步";
+                } else {
+                    qCWarning(bootstrap) << "  ✗ JoystickService 配置同步失败";
+                }
+            }
+            
+            qCInfo(bootstrap) << "所有 Service 配置同步完成";
+        } else {
+            qCWarning(bootstrap) << "配置保存失败:" << message;
+        }
+    });
+    qCDebug(bootstrap) << "已连接配置保存信号，实现自动同步";
+    
     rootContext->setContextProperty("deviceConfigTestViewModel", deviceConfigTestViewModel);
     qCDebug(bootstrap) << "DeviceConfigTestViewModel 已设置到 QML 上下文";
     
     // 创建并配置 LoginViewModel
-    qCInfo(bootstrap) << "创建 LoginViewModel";
+    qCDebug(bootstrap) << "创建 LoginViewModel";
     auto loginViewModel = new LoginViewModel(engine);
     
     // 自动注入依赖
     m_container->injectDependencies(std::shared_ptr<LoginViewModel>(loginViewModel, [](LoginViewModel*){}));
-    qCInfo(bootstrap) << "LoginViewModel 自动依赖注入完成";
+    qCDebug(bootstrap) << "LoginViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("loginViewModel", loginViewModel);
-    qCInfo(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
+    qCDebug(bootstrap) << "LoginViewModel 已设置到 QML 上下文";
     
     // 创建并配置 UserManagementViewModel
-    qCInfo(bootstrap) << "创建 UserManagementViewModel";
+    qCDebug(bootstrap) << "创建 UserManagementViewModel";
     auto userManagementViewModel = new UserManagementViewModel(engine);
     
     // 自动注入依赖
     m_container->injectDependencies(std::shared_ptr<UserManagementViewModel>(userManagementViewModel, [](UserManagementViewModel*){}));
-    qCInfo(bootstrap) << "UserManagementViewModel 自动依赖注入完成";
+    qCDebug(bootstrap) << "UserManagementViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("userManagementViewModel", userManagementViewModel);
-    qCInfo(bootstrap) << "UserManagementViewModel 已设置到 QML 上下文";
+    qCDebug(bootstrap) << "UserManagementViewModel 已设置到 QML 上下文";
     
     // 创建并配置 LogViewModel
-    qCInfo(bootstrap) << "创建 LogViewModel";
+    qCDebug(bootstrap) << "创建 LogViewModel";
     auto logViewModel = new LogViewModel(engine);
     
     // 自动注入依赖
     m_container->injectDependencies(std::shared_ptr<LogViewModel>(logViewModel, [](LogViewModel*){}));
-    qCInfo(bootstrap) << "LogViewModel 自动依赖注入完成";
+    qCDebug(bootstrap) << "LogViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("logViewModel", logViewModel);
-    qCInfo(bootstrap) << "LogViewModel 已设置到 QML 上下文";
+    qCDebug(bootstrap) << "LogViewModel 已设置到 QML 上下文";
     
     // 创建并配置 JoystickViewModel
-    qCInfo(bootstrap) << "创建 JoystickViewModel";
+    qCDebug(bootstrap) << "创建 JoystickViewModel";
     auto joystickViewModel = new JoystickViewModel(engine);
     
     // 自动注入依赖
     m_container->injectDependencies(std::shared_ptr<JoystickViewModel>(joystickViewModel, [](JoystickViewModel*){}));
-    qCInfo(bootstrap) << "JoystickViewModel 自动依赖注入完成";
+    qCDebug(bootstrap) << "JoystickViewModel 自动依赖注入完成";
     
     rootContext->setContextProperty("joystickViewModel", joystickViewModel);
-    qCInfo(bootstrap) << "JoystickViewModel 已设置到 QML 上下文";
+    qCDebug(bootstrap) << "JoystickViewModel 已设置到 QML 上下文";
     
     // 设置权限管理器到QML上下文
     if (m_permissionManager) {
@@ -780,106 +888,6 @@ bool ApplicationBootstrap::validateInitialization()
     return true;
 }
 
-void ApplicationBootstrap::initializeMotors(MotorService* motorService)
-{
-    if (!motorService) {
-        qCWarning(bootstrap) << "MotorService为空，无法初始化电机";
-        return;
-    }
-    
-    qCDebug(bootstrap) << "初始化电机配置（从配置文件加载）";
-    
-    // 加载设备配置文件
-    QString deviceConfigPath = "config/device_config.json";
-    QJsonObject deviceConfig = m_configManager->loadDeviceConfig(deviceConfigPath);
-    
-    if (deviceConfig.isEmpty()) {
-        qCWarning(bootstrap) << "设备配置文件为空，使用默认参数";
-        // 回退到默认参数
-        for (quint8 i = 1; i <= 6; ++i) {
-            MotorParams params;
-            params.id = QString("Motor_%1").arg(i);
-            params.device_id = i;
-            motorService->registerMotor(i, params);
-        }
-        return;
-    }
-    
-    // 从JSON加载电机配置
-    QJsonObject motorsConfig = deviceConfig["motors"].toObject();
-    
-    for (quint8 i = 1; i <= 6; ++i) {
-        QString motorKey = QString("motor%1").arg(i);
-        QJsonObject motorObj = motorsConfig[motorKey].toObject();
-        
-        MotorParams params;
-        params.id = QString("Motor_%1").arg(i);
-        params.device_id = static_cast<quint8>(motorObj["device_id"].toInt(i));
-        params.max_speed = static_cast<qint16>(motorObj["max_speed"].toInt(3000));
-        params.min_speed = static_cast<qint16>(motorObj["min_speed"].toInt(-3000));
-        params.max_position = static_cast<qint16>(motorObj["max_position"].toInt(10000));
-        params.min_position = static_cast<qint16>(motorObj["min_position"].toInt(0));
-        params.max_torque = static_cast<quint8>(motorObj["max_torque"].toInt(100));
-        params.max_temperature = static_cast<qint8>(motorObj["max_temperature"].toInt(60));
-        
-        if (motorService->registerMotor(i, params)) {
-            qCDebug(bootstrap) << QString("  电机%1注册成功: %2")
-                .arg(i).arg(params.id);
-            qCDebug(bootstrap) << QString("    速度限制: %1 ~ %2 RPM")
-                .arg(params.min_speed).arg(params.max_speed);
-            qCDebug(bootstrap) << QString("    位置限制: %1 ~ %2")
-                .arg(params.min_position).arg(params.max_position);
-            qCDebug(bootstrap) << QString("    力矩限制: 0 ~ %1%")
-                .arg(params.max_torque);
-            qCDebug(bootstrap) << QString("    温度阈值: < %1°C")
-                .arg(params.max_temperature);
-        } else {
-            qCWarning(bootstrap) << QString("  电机%1注册失败").arg(i);
-        }
-    }
-    
-    qCDebug(bootstrap) << "电机配置初始化完成";
-    
-    // 创建串口连接（用于电机通信）
-    auto commService = m_container->getService<ICommunicationService>();
-    if (commService) {
-        // 从配置文件读取串口参数
-        QJsonObject serialPortConfig = deviceConfig["serialport"].toObject();
-        QString portName = serialPortConfig["portname"].toString("/dev/ttyUSB0");
-        int baudRate = serialPortConfig["baudrate"].toInt(115200);
-        
-        qCDebug(bootstrap) << "创建串口连接:" << portName << "波特率:" << baudRate;
-        
-        ConnectionConfig config;
-        config.type = CommunicationType::SerialPort;
-        config.name = "MotorSerialPort";
-        config.parameters["portName"] = portName;
-        config.parameters["baudRate"] = baudRate;
-        config.parameters["dataBits"] = serialPortConfig["databit"].toInt(8);
-        config.parameters["stopBits"] = serialPortConfig["stopbit"].toInt(1);
-        
-        QString checkbit = serialPortConfig["checkbit"].toString("无");
-        if (checkbit == "奇校验") {
-            config.parameters["parity"] = QSerialPort::OddParity;
-        } else if (checkbit == "偶校验") {
-            config.parameters["parity"] = QSerialPort::EvenParity;
-        } else {
-            config.parameters["parity"] = QSerialPort::NoParity;
-        }
-        
-        QString connectionId = commService->createConnection(config);
-        if (!connectionId.isEmpty()) {
-            qCDebug(bootstrap) << "串口连接创建成功:" << connectionId;
-            
-            // 设置到MotorService
-            motorService->setSerialConnection(connectionId);
-            qCDebug(bootstrap) << "MotorService 串口连接ID已设置";
-        } else {
-            qCWarning(bootstrap) << "串口连接创建失败";
-        }
-    }
-}
-
 void ApplicationBootstrap::setupApplicationProperties()
 {
     QApplication* app = qobject_cast<QApplication*>(QCoreApplication::instance());
@@ -902,13 +910,22 @@ void ApplicationBootstrap::setupApplicationProperties()
 
 void ApplicationBootstrap::configureLogging()
 {
-    // 设置日志过滤规则
+    // 设置日志过滤规则（按构建类型）
+#ifdef QT_DEBUG
     QLoggingCategory::setFilterRules(
         "RCS.*.debug=true\n"
         "RCS.*.info=true\n"
         "RCS.*.warning=true\n"
         "RCS.*.critical=true"
     );
+#else
+    QLoggingCategory::setFilterRules(
+        "RCS.*.debug=false\n"
+        "RCS.*.info=false\n"
+        "RCS.*.warning=true\n"
+        "RCS.*.critical=true"
+    );
+#endif
     
     qCInfo(bootstrap) << "日志系统配置完成";
 }
@@ -920,15 +937,27 @@ void ApplicationBootstrap::printSystemInfo()
         qCCritical(bootstrap) << "无法获取QApplication实例";
         return;
     }
-    
-    qCInfo(bootstrap) << "=== 远程控制系统 V2 ===";
-    qCInfo(bootstrap) << "应用名称:" << app->applicationName();
-    qCInfo(bootstrap) << "应用版本:" << app->applicationVersion();
-    qCInfo(bootstrap) << "Qt版本:" << QT_VERSION_STR;
-    qCInfo(bootstrap) << "编译日期:" << __DATE__ << __TIME__;
-    qCInfo(bootstrap) << "工作目录:" << QDir::currentPath();
-    qCInfo(bootstrap) << "数据目录:" << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    qCInfo(bootstrap) << "========================";
+
+    // 摘要一行
+    qCInfo(bootstrap) << "RCS V2 启动" 
+                      << "name=" << app->applicationName()
+                      << "ver=" << app->applicationVersion()
+                      << "qt=" << QT_VERSION_STR
+                      << "cwd=" << QDir::currentPath();
+
+#ifdef QT_DEBUG
+    // 可选详细信息（Debug下按需开启）
+    bool verboseSys = false;
+    if (verboseSys) {
+        qCDebug(bootstrap) << "=== 系统信息(详细) ===";
+        qCDebug(bootstrap) << "应用名称:" << app->applicationName();
+        qCDebug(bootstrap) << "应用版本:" << app->applicationVersion();
+        qCDebug(bootstrap) << "Qt版本:" << QT_VERSION_STR;
+        qCDebug(bootstrap) << "编译日期:" << __DATE__ << __TIME__;
+        qCDebug(bootstrap) << "工作目录:" << QDir::currentPath();
+        qCDebug(bootstrap) << "数据目录:" << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    }
+#endif
 }
 
 } // namespace RCS

@@ -397,6 +397,22 @@ Rectangle {
                         }
                         
                         CheckBox {
+                            text: "显示解析数据"
+                            checked: serialTestViewModel.showParsedData
+                            onCheckedChanged: serialTestViewModel.showParsedData = checked
+                            ToolTip.visible: hovered
+                            ToolTip.text: "显示协议解析后的数据单元（设备ID、类型、载荷）"
+                        }
+                        
+                        ComboBox {
+                            model: ["全部显示", "只显示接收", "只显示发送"]
+                            currentIndex: serialTestViewModel.dataFilter
+                            onCurrentIndexChanged: serialTestViewModel.dataFilter = currentIndex
+                            Layout.preferredWidth: 120
+                            font.pixelSize: 12
+                        }
+                        
+                        CheckBox {
                             text: "自动滚动"
                             checked: serialTestViewModel.autoScroll
                             onCheckedChanged: serialTestViewModel.autoScroll = checked

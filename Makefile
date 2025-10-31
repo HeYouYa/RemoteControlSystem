@@ -1016,6 +1016,7 @@ build/release/moc/moc_JoystickService.cpp: src/services/input/JoystickService.h 
 		src/infrastructure/database/LogRepository.h \
 		src/services/device/MotorService.h \
 		src/common/interfaces/IService.h \
+		src/services/device/CylinderService.h \
 		src/infrastructure/input/JoystickHardware.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
@@ -1293,11 +1294,13 @@ build/release/obj/ApplicationBootstrap.o: src/application/ApplicationBootstrap.c
 		src/infrastructure/serialport/SerialPortManager.h \
 		src/infrastructure/serialport/MessageProtocol.h \
 		src/services/device/MotorService.h \
+		src/services/device/CylinderService.h \
 		src/handlers/SerialCommandHandler.h \
 		src/handlers/DeviceCommandHandler.h \
 		src/viewmodels/SerialTestViewModel.h \
 		src/core/command/CommandBus.h \
 		src/viewmodels/MotorTestViewModel.h \
+		src/viewmodels/CylinderTestViewModel.h \
 		src/viewmodels/DeviceConfigTestViewModel.h \
 		src/services/user/UserService.h \
 		src/common/interfaces/IUserService.h \
@@ -1450,7 +1453,9 @@ build/release/obj/MotorService.o: src/services/device/MotorService.cpp src/servi
 		src/events/SerialEvents.h \
 		src/services/log/LogService.h \
 		src/application/log/LogLevel.h \
-		src/infrastructure/database/LogRepository.h
+		src/infrastructure/database/LogRepository.h \
+		src/application/config/ConfigurationManager.h \
+		src/application/config/ApplicationConfig.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/MotorService.o src/services/device/MotorService.cpp
 
 build/release/obj/UserService.o: src/services/user/UserService.cpp src/services/user/UserService.h \
@@ -1493,7 +1498,13 @@ build/release/obj/JoystickService.o: src/services/input/JoystickService.cpp src/
 		src/infrastructure/database/LogRepository.h \
 		src/services/device/MotorService.h \
 		src/common/interfaces/IService.h \
-		src/infrastructure/input/JoystickHardware.h
+		src/services/device/CylinderService.h \
+		src/infrastructure/input/JoystickHardware.h \
+		src/commands/DeviceCommands.h \
+		src/common/base/BaseCommand.h \
+		src/common/interfaces/ICommand.h \
+		src/events/JoystickEvents.h \
+		src/common/base/BaseEvent.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/JoystickService.o src/services/input/JoystickService.cpp
 
 build/release/obj/SerialPortManager.o: src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/SerialPortManager.h \
@@ -1558,7 +1569,8 @@ build/release/obj/DeviceCommandHandler.o: src/handlers/DeviceCommandHandler.cpp 
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h \
 		src/core/state/StateStore.h \
-		src/common/interfaces/IStateStore.h
+		src/common/interfaces/IStateStore.h \
+		src/services/device/CylinderService.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/DeviceCommandHandler.o src/handlers/DeviceCommandHandler.cpp
 
 build/release/obj/SerialTestViewModel.o: src/viewmodels/SerialTestViewModel.cpp src/viewmodels/SerialTestViewModel.h \
@@ -1573,7 +1585,8 @@ build/release/obj/SerialTestViewModel.o: src/viewmodels/SerialTestViewModel.cpp 
 		src/commands/SerialCommands.h \
 		src/common/base/BaseCommand.h \
 		src/events/SerialEvents.h \
-		src/common/base/BaseEvent.h
+		src/common/base/BaseEvent.h \
+		src/infrastructure/serialport/MessageProtocol.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SerialTestViewModel.o src/viewmodels/SerialTestViewModel.cpp
 
 build/release/obj/MotorTestViewModel.o: src/viewmodels/MotorTestViewModel.cpp src/viewmodels/MotorTestViewModel.h \
@@ -1650,6 +1663,7 @@ build/release/obj/JoystickViewModel.o: src/viewmodels/JoystickViewModel.cpp src/
 		src/infrastructure/database/LogRepository.h \
 		src/services/device/MotorService.h \
 		src/common/interfaces/IService.h \
+		src/services/device/CylinderService.h \
 		src/infrastructure/input/JoystickHardware.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/JoystickViewModel.o src/viewmodels/JoystickViewModel.cpp
 

@@ -14,9 +14,14 @@ SerialConnectionInstance::SerialConnectionInstance(const ConnectionConfig& confi
     , m_config(config)
 {
     qCDebug(serialConnection) << "创建串口连接实例:" << config.connectionId;
-    
-    // 创建串口管理器
-    m_serialManager = new SerialPortManager(this);
+    // 创建工作线程
+    m_workerThread = new QThread(this);
+    m_workerThread->setObjectName(QString("SerialWorker[%1]").arg(config.connectionId));
+    m_workerThread->start();
+
+    // 创建串口管理器（隶属于当前对象，但迁移到工作线程）
+    m_serialManager = new SerialPortManager();
+    m_serialManager->moveToThread(m_workerThread);
     QObject::connect(m_serialManager, &SerialPortManager::dataReceived,
             this, &SerialConnectionInstance::onSerialDataReceived);
     QObject::connect(m_serialManager, &SerialPortManager::errorOccurred,
@@ -24,19 +29,22 @@ SerialConnectionInstance::SerialConnectionInstance(const ConnectionConfig& confi
     QObject::connect(m_serialManager, &SerialPortManager::portStatusChanged,
             this, &SerialConnectionInstance::onSerialPortStatusChanged);
     
-    // 创建协议处理器
-    m_protocol = new MessageProtocol(this);
+    // 创建协议处理器（迁移到工作线程，以在同一线程中编解码）
+    m_protocol = new MessageProtocol();
+    m_protocol->moveToThread(m_workerThread);
     QObject::connect(m_protocol, &MessageProtocol::messageDecoded,
             this, &SerialConnectionInstance::onMessageDecoded);
     QObject::connect(m_protocol, &MessageProtocol::protocolError,
             this, &SerialConnectionInstance::onProtocolError);
     
-    // 创建定时器
-    m_heartbeatTimer = new QTimer(this);
+    // 创建定时器（挂到工作线程事件循环）
+    m_heartbeatTimer = new QTimer();
+    m_heartbeatTimer->moveToThread(m_workerThread);
     m_heartbeatTimer->setSingleShot(false);
     QObject::connect(m_heartbeatTimer, &QTimer::timeout, this, &SerialConnectionInstance::onHeartbeatTimer);
     
-    m_reconnectTimer = new QTimer(this);
+    m_reconnectTimer = new QTimer();
+    m_reconnectTimer->moveToThread(m_workerThread);
     m_reconnectTimer->setSingleShot(true);
     QObject::connect(m_reconnectTimer, &QTimer::timeout, this, &SerialConnectionInstance::onReconnectTimer);
     
@@ -49,6 +57,10 @@ SerialConnectionInstance::~SerialConnectionInstance()
 {
     disconnect();
     qCDebug(serialConnection) << "销毁串口连接实例:" << m_config.connectionId;
+    if (m_workerThread) {
+        m_workerThread->quit();
+        m_workerThread->wait(2000);
+    }
 }
 
 bool SerialConnectionInstance::connect()
@@ -77,7 +89,10 @@ bool SerialConnectionInstance::connect()
     qCDebug(serialConnection) << "调用openPort...";
     qDebug() << "[DEBUG] 调用openPort...";
     
-    bool openResult = m_serialManager->openPort(serialConfig);
+    bool openResult = false;
+    QMetaObject::invokeMethod(m_serialManager, [this, serialConfig, &openResult]() mutable {
+        openResult = m_serialManager->openPort(serialConfig);
+    }, Qt::BlockingQueuedConnection);
     qDebug() << "[DEBUG] openPort返回结果:" << openResult;
     
     if (!openResult) {
@@ -150,7 +165,9 @@ void SerialConnectionInstance::disconnect()
     
     // 在锁释放后关闭串口，避免死锁
     if (shouldDisconnect && m_serialManager) {
-        m_serialManager->closePort();  // 这会触发 portStatusChanged 信号
+        QMetaObject::invokeMethod(m_serialManager, [this]() {
+            m_serialManager->closePort();
+        }, Qt::BlockingQueuedConnection);
     }
 }
 
@@ -169,13 +186,19 @@ bool SerialConnectionInstance::sendMessage(const CommunicationMessage& message)
             success = false;
         } else {
             // 编码消息
-            QByteArray frameData = m_protocol->encodeMessage(message);
+            QByteArray frameData;
+            QMetaObject::invokeMethod(m_protocol, [this, &message, &frameData]() {
+                frameData = m_protocol->encodeMessage(message);
+            }, Qt::BlockingQueuedConnection);
             if (frameData.isEmpty()) {
                 qCWarning(serialConnection) << "消息编码失败:" << messageId;
                 success = false;
             } else {
                 // 发送数据
-                qint64 bytesWritten = m_serialManager->writeData(frameData);
+                qint64 bytesWritten = -1;
+                QMetaObject::invokeMethod(m_serialManager, [this, &frameData, &bytesWritten]() {
+                    bytesWritten = m_serialManager->writeData(frameData);
+                }, Qt::BlockingQueuedConnection);
                 if (bytesWritten == -1) {
                     errorMsg = QString("发送消息失败: %1").arg(m_serialManager->getLastError());
                     qCWarning(serialConnection) << errorMsg;
@@ -195,7 +218,7 @@ bool SerialConnectionInstance::sendMessage(const CommunicationMessage& message)
     } // mutex 锁在这里释放
     
     // 在锁释放后发射信号，避免死锁
-    emit messageSent(messageId, success);
+    emit messageSent(messageId, message.payload, success);
     if (!success && !errorMsg.isEmpty()) {
         emit errorOccurred(errorMsg);
     }
@@ -277,8 +300,6 @@ void SerialConnectionInstance::onSerialDataReceived()
         return;
     }
     
-    qCDebug(serialConnection) << "接收串口数据:" << data.size() << "字节";
-    
     // 更新统计信息
     QMutexLocker locker(&m_mutex);
     updateStatistics(false, data.size());
@@ -358,9 +379,6 @@ void SerialConnectionInstance::onMessageDecoded(const CommunicationMessage& mess
         qCDebug(serialConnection) << "收到心跳消息:" << m_config.connectionId;
         return;
     }
-    
-    qCDebug(serialConnection) << "收到消息:" << message.messageId 
-                             << "类型:" << static_cast<int>(message.type);
     
     locker.unlock();
     emit messageReceived(message);
@@ -451,12 +469,14 @@ void SerialConnectionInstance::updateStatistics(bool sent, int bytes)
 
 void SerialConnectionInstance::startHeartbeat()
 {
-    // 从配置中获取心跳间隔，默认30秒
-    int interval = m_config.parameters.value("heartbeatInterval", 30000).toInt();
+    // 从配置中获取心跳间隔，默认0（禁用）
+    int interval = m_config.parameters.value("heartbeatInterval", 0).toInt();
     
     if (interval > 0) {
         m_heartbeatTimer->start(interval);
         qCDebug(serialConnection) << "启动心跳:" << m_config.connectionId << "间隔:" << interval << "ms";
+    } else {
+        qCDebug(serialConnection) << "心跳已禁用:" << m_config.connectionId;
     }
 }
 

@@ -14,6 +14,7 @@ class IQueryBus;
 class LogService;
 class UserService;
 class MotorService;
+class CylinderService;
 class JoystickService;
 class CommunicationService;
 class ICommunicationService;
@@ -52,6 +53,7 @@ HAS_SETTER(ConfigurationManager);
 // 领域服务
 HAS_SETTER(CommunicationService);
 HAS_SETTER(MotorService);
+HAS_SETTER(CylinderService);
 HAS_SETTER(UserService);
 HAS_SETTER(JoystickService);
 
@@ -99,6 +101,7 @@ void ServiceContainer::injectCommonDependencies(T* service) {
     // ==================== 领域服务 ====================
     AUTO_INJECT(CommunicationService, ICommunicationService);
     AUTO_INJECT(MotorService, MotorService);
+    AUTO_INJECT(CylinderService, CylinderService);
     AUTO_INJECT(UserService, UserService);
     AUTO_INJECT(JoystickService, JoystickService);
     

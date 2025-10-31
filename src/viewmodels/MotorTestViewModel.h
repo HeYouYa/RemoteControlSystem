@@ -32,9 +32,9 @@ class MotorTestViewModel : public QObject
     Q_PROPERTY(QString controlMode READ controlMode WRITE setControlMode NOTIFY controlModeChanged)
     
     // 当前状态
-    Q_PROPERTY(int currentSpeed READ currentSpeed NOTIFY currentSpeedChanged)
-    Q_PROPERTY(int currentPosition READ currentPosition NOTIFY currentPositionChanged)
-    Q_PROPERTY(int currentTorque READ currentTorque NOTIFY currentTorqueChanged)
+    Q_PROPERTY(double currentSpeed READ currentSpeed NOTIFY currentSpeedChanged)
+    Q_PROPERTY(double currentPosition READ currentPosition NOTIFY currentPositionChanged)
+    Q_PROPERTY(double currentTorque READ currentTorque NOTIFY currentTorqueChanged)
     Q_PROPERTY(double currentVoltage READ currentVoltage NOTIFY currentVoltageChanged)
     Q_PROPERTY(int currentTemperature READ currentTemperature NOTIFY currentTemperatureChanged)
     Q_PROPERTY(QString motorStatus READ motorStatus NOTIFY motorStatusChanged)
@@ -79,9 +79,9 @@ public:
     QString controlMode() const { return m_controlMode; }
     void setControlMode(const QString& mode);
     
-    int currentSpeed() const { return m_currentSpeed; }
-    int currentPosition() const { return m_currentPosition; }
-    int currentTorque() const { return m_currentTorque; }
+    double currentSpeed() const { return m_currentSpeed; }
+    double currentPosition() const { return m_currentPosition; }
+    double currentTorque() const { return m_currentTorque; }
     double currentVoltage() const { return m_currentVoltage; }
     int currentTemperature() const { return m_currentTemperature; }
     QString motorStatus() const { return m_motorStatus; }
@@ -157,9 +157,9 @@ private:
     QString m_controlMode;  // "speed", "position", "torque"
     
     // 当前状态
-    int m_currentSpeed;
-    int m_currentPosition;
-    int m_currentTorque;
+    double m_currentSpeed;
+    double m_currentPosition;
+    double m_currentTorque;
     double m_currentVoltage;
     int m_currentTemperature;
     QString m_motorStatus;

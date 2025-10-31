@@ -1,0 +1,131 @@
+#ifndef RCS_CYLINDER_TEST_VIEW_MODEL_H
+#define RCS_CYLINDER_TEST_VIEW_MODEL_H
+
+#include <QObject>
+#include <QVariantList>
+#include <QString>
+#include <memory>
+
+namespace RCS {
+
+// 前向声明
+class ICommandBus;
+class IEventBus;
+class CylinderService;
+
+/**
+ * @brief 油缸测试ViewModel
+ * 
+ * 为QML提供油缸控制和状态显示接口
+ */
+class CylinderTestViewModel : public QObject
+{
+    Q_OBJECT
+    
+    // ========== 属性 ==========
+    Q_PROPERTY(QVariantList cylinderStates READ cylinderStates 
+               NOTIFY cylinderStatesChanged)
+    Q_PROPERTY(QString statusMessage READ statusMessage 
+               NOTIFY statusMessageChanged)
+    Q_PROPERTY(bool isConnected READ isConnected 
+               NOTIFY isConnectedChanged)
+    
+public:
+    explicit CylinderTestViewModel(QObject* parent = nullptr);
+    ~CylinderTestViewModel() override;
+    
+    // ========== 属性访问器 ==========
+    QVariantList cylinderStates() const { return m_cylinderStates; }
+    QString statusMessage() const { return m_statusMessage; }
+    bool isConnected() const { return m_isConnected; }
+    
+    // ========== 依赖注入 ==========
+    void setCommandBus(ICommandBus* commandBus);
+    void setEventBus(IEventBus* eventBus);
+    void setCylinderService(CylinderService* cylinderService);
+    
+public slots:
+    // ========== 油缸控制 ==========
+    /**
+     * @brief 伸出油缸
+     * @param cylinderId 油缸ID (1-6)
+     */
+    Q_INVOKABLE void extendCylinder(int cylinderId);
+    
+    /**
+     * @brief 缩回油缸
+     * @param cylinderId 油缸ID (1-6)
+     */
+    Q_INVOKABLE void retractCylinder(int cylinderId);
+    
+    /**
+     * @brief 停止油缸
+     * @param cylinderId 油缸ID (1-6)
+     */
+    Q_INVOKABLE void stopCylinder(int cylinderId);
+    
+    /**
+     * @brief 停止所有油缸
+     */
+    Q_INVOKABLE void stopAllCylinders();
+    
+    // ========== 状态查询 ==========
+    /**
+     * @brief 获取油缸状态文本
+     * @param cylinderId 油缸ID
+     * @return 状态描述
+     */
+    Q_INVOKABLE QString getCylinderStateText(int cylinderId) const;
+    
+    /**
+     * @brief 获取油缸位置
+     * @param cylinderId 油缸ID
+     * @return 位置值 (mm)
+     */
+    Q_INVOKABLE float getCylinderPosition(int cylinderId) const;
+    
+    /**
+     * @brief 检查油缸是否有传感器
+     * @param cylinderId 油缸ID
+     * @return 是否有传感器
+     */
+    Q_INVOKABLE bool hasSensor(int cylinderId) const;
+    
+    /**
+     * @brief 刷新所有油缸状态
+     */
+    Q_INVOKABLE void refreshAllStates();
+    
+signals:
+    void cylinderStatesChanged();
+    void statusMessageChanged();
+    void isConnectedChanged();
+    void operationResult(bool success, const QString& message);
+    
+private slots:
+    // 事件监听
+    void onCylinderStateChanged(quint8 cylinderId, quint8 state);
+    void onCylinderPositionChanged(quint8 cylinderId, float position);
+    void onCylinderError(quint8 cylinderId, const QString& error);
+    
+private:
+    // 辅助方法
+    void updateCylinderState(int cylinderId);
+    void setStatusMessage(const QString& message);
+    QString stateToString(quint8 state) const;
+    void initializeCylinderStates();
+    
+    // 依赖
+    ICommandBus* m_commandBus;
+    IEventBus* m_eventBus;
+    CylinderService* m_cylinderService;
+    
+    // 数据
+    QVariantList m_cylinderStates;  // 6个油缸的状态
+    QString m_statusMessage;
+    bool m_isConnected;
+};
+
+} // namespace RCS
+
+#endif // RCS_CYLINDER_TEST_VIEW_MODEL_H

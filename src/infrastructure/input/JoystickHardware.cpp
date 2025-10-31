@@ -507,7 +507,6 @@ QMap<QString, QString> JoystickHardware::getUsbPortMapping(const QStringList& de
     // 遍历设备路径，获取USB端口映射
     for (const QString& devicePath : devicePaths) {
         if (!isJoystickDevice(devicePath)) {
-            qCDebug(joystickHardware) << "[手柄] 跳过非手柄设备:" << devicePath;
             continue;
         }
         QString usbPort = getUsbPortFromDevice(devicePath);
@@ -570,7 +569,7 @@ void JoystickHardware::startHotplugScanning()
         connect(m_hotplugTimer, &QTimer::timeout, this, &JoystickHardware::onHotplugTimeout);
     }
     m_hotplugTimer->start(1000);
-    qCDebug(joystickHardware) << "[手柄] 热插拔扫描已启用，每1秒轮询一次";
+    // 降噪：仅在启用时打印一次，已保留
 }
 
 /**

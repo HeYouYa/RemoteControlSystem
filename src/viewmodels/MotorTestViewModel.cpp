@@ -278,8 +278,8 @@ void MotorTestViewModel::setupEventSubscriptions()
         [this](std::shared_ptr<IEvent> event) {
             auto motorEvent = std::dynamic_pointer_cast<MotorStateChangedEvent>(event);
             if (motorEvent) {
-                qDebug() << "[MotorTestViewModel] 收到电机状态变化事件:"
-                         << "电机" << motorEvent->motorId();
+//                qDebug() << "[MotorTestViewModel] 收到电机状态变化事件:"
+//                         << "电机" << motorEvent->motorId();
                 onMotorStateChanged(motorEvent->motorId(), motorEvent->info());
             }
         });
@@ -318,7 +318,7 @@ void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& in
         return;
     }
     
-    qDebug() << "[MotorTestViewModel] 处理电机" << motorId << "状态变化";
+//    qDebug() << "[MotorTestViewModel] 处理电机" << motorId << "状态变化";
     
     // 更新当前状态
     if (m_currentSpeed != info.speed_rpm) {
@@ -331,8 +331,10 @@ void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& in
         emit currentPositionChanged();
     }
     
-    if (m_currentTorque != info.torque) {
-        m_currentTorque = info.torque;
+    // 力矩单位转换：原始单位是0.1N·m，转换为N·m
+    double torqueNm = info.torque / 10.0;
+    if (m_currentTorque != torqueNm) {
+        m_currentTorque = torqueNm;
         emit currentTorqueChanged();
     }
     
@@ -350,7 +352,7 @@ void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& in
     updateMotorStatus(info);
     
     // 记录日志
-    appendLog(QString("电机%1状态更新: 速度=%2 RPM, 位置=%3, 温度=%4°C, 电压=%5V, 力矩=%6%")
+    appendLog(QString("电机%1状态更新: 速度=%2 RPM, 位置=%3°, 温度=%4°C, 电压=%5V, 力矩=%6N·m")
               .arg(motorId)
               .arg(info.speed_rpm)
               .arg(info.position)

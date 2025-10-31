@@ -129,10 +129,7 @@ signals:
      */
     void error(const QString& error);
 
-private:
-    // 初始化辅助方法
-    void initializeMotors(MotorService* motorService);
-    
+private:   
     // 核心组件
     std::unique_ptr<ServiceContainer> m_container;
     std::unique_ptr<CoreArchitecture> m_coreArchitecture;
