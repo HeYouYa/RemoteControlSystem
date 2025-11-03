@@ -5,9 +5,11 @@
 #include "../../events/DeviceEvents.h"
 #include "../../core/event/EventBus.h"
 #include "../../domain/devices/camera/codecs/CameraCodec.h"
+#include "workers/VideoDecoderWorker.h"
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QTimer>
+#include <QThread>
 
 Q_LOGGING_CATEGORY(cameraService, "RCS.CameraService")
 
@@ -321,13 +323,90 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
-    // TODO: 创建VideoDecoderWorker并启动
-    // 当前占位实现
-    qDebug() << "[CameraService] 启动视频解码器（占位）:" << cameraId << ctx.params.rtsp_url;
+    // 如果已经在运行，先停止
+    if (ctx.decoderWorker) {
+        stopVideoDecoder(cameraId);
+    }
     
-    ctx.state.video_connected = true;
-    ctx.state.streamState = VideoStreamState::Streaming;
-    updateCameraState(cameraId);
+    qDebug() << "[CameraService] 启动视频解码器:" << cameraId << ctx.params.rtsp_url;
+    
+    // 创建Worker线程
+    ctx.decoderThread = new QThread(this);
+    ctx.decoderThread->setObjectName(QString("CameraDecoder_%1").arg(cameraId));
+    
+    // 创建Worker
+    ctx.decoderWorker = new VideoDecoderWorker();
+    ctx.decoderWorker->moveToThread(ctx.decoderThread);
+    
+    // 配置Worker
+    ctx.decoderWorker->setRtspUrl(ctx.params.rtsp_url);
+    ctx.decoderWorker->setMaxRetry(ctx.params.max_retry);
+    ctx.decoderWorker->setHardwareAcceleration(true);  // 启用VAAPI硬件加速
+    
+    if (!ctx.params.username.isEmpty()) {
+        ctx.decoderWorker->setAuthentication(ctx.params.username, ctx.params.password);
+    }
+    
+    // 连接信号
+    connect(ctx.decoderWorker, &VideoDecoderWorker::frameReady,
+            this, [this, cameraId](const QImage& frame) {
+        onVideoFrameDecoded(frame);
+        emit videoFrameReady(cameraId, frame);
+    });
+    
+    connect(ctx.decoderWorker, &VideoDecoderWorker::connected,
+            this, [this, cameraId]() {
+        QMutexLocker locker(&m_mutex);
+        if (m_cameras.contains(cameraId)) {
+            m_cameras[cameraId].state.video_connected = true;
+            m_cameras[cameraId].state.streamState = VideoStreamState::Streaming;
+            updateCameraState(cameraId);
+            
+            if (m_logService) {
+                m_logService->logDevice(QString::number(cameraId), "camera", "video_connected",
+                                       LogLevel::Info, "视频流已连接");
+            }
+        }
+    });
+    
+    connect(ctx.decoderWorker, &VideoDecoderWorker::disconnected,
+            this, [this, cameraId]() {
+        QMutexLocker locker(&m_mutex);
+        if (m_cameras.contains(cameraId)) {
+            m_cameras[cameraId].state.video_connected = false;
+            m_cameras[cameraId].state.streamState = VideoStreamState::Idle;
+            updateCameraState(cameraId);
+        }
+    });
+    
+    connect(ctx.decoderWorker, &VideoDecoderWorker::error,
+            this, [this, cameraId](const QString& errorMsg) {
+        qWarning() << "[CameraService] 解码器错误:" << cameraId << errorMsg;
+        emit cameraError(cameraId, errorMsg);
+        
+        if (m_logService) {
+            m_logService->logDevice(QString::number(cameraId), "camera", "decoder_error",
+                                   LogLevel::Critical, errorMsg);
+        }
+    });
+    
+    connect(ctx.decoderWorker, &VideoDecoderWorker::statusChanged,
+            this, [this, cameraId](const QString& status) {
+        qDebug() << "[CameraService] 解码器状态:" << cameraId << status;
+    });
+    
+    // 线程启动时启动Worker
+    connect(ctx.decoderThread, &QThread::started, 
+            ctx.decoderWorker, &VideoDecoderWorker::start);
+    
+    // 线程结束时清理Worker
+    connect(ctx.decoderThread, &QThread::finished,
+            ctx.decoderWorker, &QObject::deleteLater);
+    
+    // 启动线程
+    ctx.decoderThread->start();
+    
+    qDebug() << "[CameraService] 视频解码器线程已启动:" << cameraId;
     
     return true;
 }
@@ -340,21 +419,37 @@ void CameraService::stopVideoDecoder(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
-    // TODO: 停止VideoDecoderWorker
-    qDebug() << "[CameraService] 停止视频解码器（占位）:" << cameraId;
+    qDebug() << "[CameraService] 停止视频解码器:" << cameraId;
     
     if (ctx.decoderWorker) {
-        // 停止并清理
-        ctx.decoderWorker = nullptr;
-    }
-    
-    if (ctx.decoderThread) {
-        ctx.decoderThread = nullptr;
+        // 停止Worker
+        QMetaObject::invokeMethod(ctx.decoderWorker, "stop", Qt::QueuedConnection);
+        
+        // 等待线程结束
+        if (ctx.decoderThread && ctx.decoderThread->isRunning()) {
+            ctx.decoderThread->quit();
+            if (!ctx.decoderThread->wait(3000)) {
+                qWarning() << "[CameraService] 解码器线程未能正常退出，强制终止";
+                ctx.decoderThread->terminate();
+                ctx.decoderThread->wait();
+            }
+        }
+        
+        // 清理
+        if (ctx.decoderThread) {
+            ctx.decoderThread->deleteLater();
+            ctx.decoderThread = nullptr;
+        }
+        
+        ctx.decoderWorker = nullptr;  // Worker会被线程自动删除
     }
     
     ctx.state.video_connected = false;
     ctx.state.streamState = VideoStreamState::Idle;
+    ctx.state.currentFps = 0;
     updateCameraState(cameraId);
+    
+    qDebug() << "[CameraService] 视频解码器已停止:" << cameraId;
 }
 
 // ==================== 视频流控制 ====================

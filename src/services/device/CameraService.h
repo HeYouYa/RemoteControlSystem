@@ -9,6 +9,7 @@
 #include <QMap>
 #include <QMutex>
 #include <QImage>
+#include <QThread>
 #include <memory>
 
 namespace RCS {

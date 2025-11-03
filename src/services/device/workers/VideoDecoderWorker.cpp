@@ -1,0 +1,636 @@
+#include "VideoDecoderWorker.h"
+#include <QDebug>
+#include <QThread>
+#include <QElapsedTimer>
+
+extern "C" {
+#include <libavformat/avformat.h>
+#include <libavcodec/avcodec.h>
+#include <libavutil/imgutils.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/pixdesc.h>
+#include <libswscale/swscale.h>
+}
+
+namespace RCS {
+
+VideoDecoderWorker::VideoDecoderWorker(QObject* parent)
+    : QObject(parent)
+    , m_maxRetry(5)
+    , m_enableHardwareAccel(true)
+    , m_formatContext(nullptr)
+    , m_codecContext(nullptr)
+    , m_frame(nullptr)
+    , m_frameRGB(nullptr)
+    , m_packet(nullptr)
+    , m_swsContext(nullptr)
+    , m_hwDeviceContext(nullptr)
+    , m_videoStreamIndex(-1)
+    , m_running(false)
+    , m_paused(false)
+    , m_stopRequested(false)
+    , m_currentFps(0)
+    , m_droppedFrames(0)
+    , m_retryCount(0)
+    , m_rgbBuffer(nullptr)
+    , m_bufferSize(0)
+{
+    qDebug() << "[VideoDecoderWorker] 创建视频解码Worker";
+}
+
+VideoDecoderWorker::~VideoDecoderWorker()
+{
+    stop();
+    cleanupFFmpeg();
+    qDebug() << "[VideoDecoderWorker] 销毁视频解码Worker";
+}
+
+void VideoDecoderWorker::setRtspUrl(const QString& url)
+{
+    m_rtspUrl = url;
+}
+
+void VideoDecoderWorker::setAuthentication(const QString& username, const QString& password)
+{
+    m_username = username;
+    m_password = password;
+}
+
+void VideoDecoderWorker::setMaxRetry(int maxRetry)
+{
+    m_maxRetry = maxRetry;
+}
+
+void VideoDecoderWorker::setHardwareAcceleration(bool enable)
+{
+    m_enableHardwareAccel = enable;
+}
+
+void VideoDecoderWorker::start()
+{
+    if (m_running) {
+        qWarning() << "[VideoDecoderWorker] 已在运行中";
+        return;
+    }
+    
+    if (m_rtspUrl.isEmpty()) {
+        emit error("RTSP URL未设置");
+        return;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] 启动解码，URL:" << m_rtspUrl;
+    
+    m_stopRequested = false;
+    m_running = true;
+    m_retryCount = 0;
+    
+    // 在当前线程（Worker线程）中运行解码循环
+    decodeLoop();
+}
+
+void VideoDecoderWorker::stop()
+{
+    if (!m_running) {
+        return;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] 停止解码";
+    
+    m_stopRequested = true;
+    m_running = false;
+    
+    // 唤醒暂停状态
+    if (m_paused) {
+        m_pauseCondition.wakeAll();
+    }
+    
+    // 等待解码循环退出
+    QThread::msleep(100);
+    
+    cleanupFFmpeg();
+    
+    emit disconnected();
+}
+
+void VideoDecoderWorker::pause()
+{
+    if (!m_running || m_paused) {
+        return;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] 暂停解码";
+    m_paused = true;
+    emit statusChanged("解码已暂停");
+}
+
+void VideoDecoderWorker::resume()
+{
+    if (!m_running || !m_paused) {
+        return;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] 恢复解码";
+    m_paused = false;
+    m_pauseCondition.wakeAll();
+    emit statusChanged("解码已恢复");
+}
+
+// ==================== FFmpeg初始化与清理 ====================
+
+bool VideoDecoderWorker::initFFmpeg()
+{
+    qDebug() << "[VideoDecoderWorker] 初始化FFmpeg";
+    
+    // 分配packet
+    m_packet = av_packet_alloc();
+    if (!m_packet) {
+        qCritical() << "[VideoDecoderWorker] 无法分配AVPacket";
+        return false;
+    }
+    
+    // 分配frame
+    m_frame = av_frame_alloc();
+    if (!m_frame) {
+        qCritical() << "[VideoDecoderWorker] 无法分配AVFrame";
+        return false;
+    }
+    
+    m_frameRGB = av_frame_alloc();
+    if (!m_frameRGB) {
+        qCritical() << "[VideoDecoderWorker] 无法分配RGB AVFrame";
+        return false;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] FFmpeg初始化完成";
+    return true;
+}
+
+void VideoDecoderWorker::cleanupFFmpeg()
+{
+    qDebug() << "[VideoDecoderWorker] 清理FFmpeg资源";
+    
+    // 清理SwsContext
+    if (m_swsContext) {
+        sws_freeContext(m_swsContext);
+        m_swsContext = nullptr;
+    }
+    
+    // 清理RGB缓冲区
+    if (m_rgbBuffer) {
+        av_free(m_rgbBuffer);
+        m_rgbBuffer = nullptr;
+        m_bufferSize = 0;
+    }
+    
+    // 清理帧
+    if (m_frameRGB) {
+        av_frame_free(&m_frameRGB);
+        m_frameRGB = nullptr;
+    }
+    
+    if (m_frame) {
+        av_frame_free(&m_frame);
+        m_frame = nullptr;
+    }
+    
+    // 清理packet
+    if (m_packet) {
+        av_packet_free(&m_packet);
+        m_packet = nullptr;
+    }
+    
+    // 清理解码器
+    if (m_codecContext) {
+        avcodec_free_context(&m_codecContext);
+        m_codecContext = nullptr;
+    }
+    
+    // 清理格式上下文
+    if (m_formatContext) {
+        avformat_close_input(&m_formatContext);
+        m_formatContext = nullptr;
+    }
+    
+    // 清理硬件设备上下文
+    if (m_hwDeviceContext) {
+        av_buffer_unref(&m_hwDeviceContext);
+        m_hwDeviceContext = nullptr;
+    }
+    
+    m_videoStreamIndex = -1;
+    
+    qDebug() << "[VideoDecoderWorker] FFmpeg资源清理完成";
+}
+
+// ==================== RTSP流打开 ====================
+
+bool VideoDecoderWorker::openStream()
+{
+    qDebug() << "[VideoDecoderWorker] 打开RTSP流:" << m_rtspUrl;
+    
+    // 分配格式上下文
+    m_formatContext = avformat_alloc_context();
+    if (!m_formatContext) {
+        emit error("无法分配格式上下文");
+        return false;
+    }
+    
+    // 设置RTSP选项
+    AVDictionary* options = nullptr;
+    av_dict_set(&options, "rtsp_transport", "tcp", 0);  // 使用TCP传输
+    av_dict_set(&options, "stimeout", "5000000", 0);    // 5秒超时
+    av_dict_set(&options, "max_delay", "500000", 0);    // 最大延迟500ms
+    
+    // 如果有认证信息，设置到URL中
+    QString urlWithAuth = m_rtspUrl;
+    if (!m_username.isEmpty()) {
+        // rtsp://username:password@host:port/path
+        urlWithAuth.replace("rtsp://", QString("rtsp://%1:%2@")
+                           .arg(m_username).arg(m_password));
+    }
+    
+    // 打开输入流
+    int ret = avformat_open_input(&m_formatContext, urlWithAuth.toUtf8().constData(), 
+                                  nullptr, &options);
+    av_dict_free(&options);
+    
+    if (ret < 0) {
+        char errbuf[AV_ERROR_MAX_STRING_SIZE];
+        av_strerror(ret, errbuf, sizeof(errbuf));
+        QString errorMsg = QString("无法打开RTSP流: %1").arg(errbuf);
+        emit error(errorMsg);
+        qCritical() << "[VideoDecoderWorker]" << errorMsg;
+        return false;
+    }
+    
+    // 获取流信息
+    ret = avformat_find_stream_info(m_formatContext, nullptr);
+    if (ret < 0) {
+        emit error("无法获取流信息");
+        return false;
+    }
+    
+    // 打印流信息（调试用）
+    av_dump_format(m_formatContext, 0, m_rtspUrl.toUtf8().constData(), 0);
+    
+    qDebug() << "[VideoDecoderWorker] RTSP流打开成功";
+    emit connected();
+    
+    return true;
+}
+
+int VideoDecoderWorker::findVideoStream()
+{
+    for (unsigned int i = 0; i < m_formatContext->nb_streams; i++) {
+        if (m_formatContext->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+            qDebug() << "[VideoDecoderWorker] 找到视频流，索引:" << i;
+            return static_cast<int>(i);
+        }
+    }
+    
+    emit error("未找到视频流");
+    return -1;
+}
+
+// ==================== 解码器初始化 ====================
+
+bool VideoDecoderWorker::initHardwareAcceleration()
+{
+    if (!m_enableHardwareAccel) {
+        qDebug() << "[VideoDecoderWorker] 硬件加速未启用";
+        return false;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] 初始化VAAPI硬件加速";
+    
+    // 创建VAAPI硬件设备上下文
+    int ret = av_hwdevice_ctx_create(&m_hwDeviceContext, AV_HWDEVICE_TYPE_VAAPI,
+                                     nullptr, nullptr, 0);
+    
+    if (ret < 0) {
+        char errbuf[AV_ERROR_MAX_STRING_SIZE];
+        av_strerror(ret, errbuf, sizeof(errbuf));
+        qWarning() << "[VideoDecoderWorker] VAAPI初始化失败:" << errbuf;
+        qWarning() << "[VideoDecoderWorker] 回退到软件解码";
+        return false;
+    }
+    
+    qDebug() << "[VideoDecoderWorker] VAAPI硬件加速初始化成功";
+    return true;
+}
+
+bool VideoDecoderWorker::openDecoder()
+{
+    m_videoStreamIndex = findVideoStream();
+    if (m_videoStreamIndex < 0) {
+        return false;
+    }
+    
+    AVStream* videoStream = m_formatContext->streams[m_videoStreamIndex];
+    AVCodecParameters* codecParams = videoStream->codecpar;
+    
+    qDebug() << "[VideoDecoderWorker] 视频编码:" 
+             << avcodec_get_name(codecParams->codec_id)
+             << "分辨率:" << codecParams->width << "x" << codecParams->height;
+    
+    // 查找解码器
+    const AVCodec* codec = nullptr;
+    
+    // 尝试硬件解码器
+    if (m_enableHardwareAccel && initHardwareAcceleration()) {
+        // 对于H.264，尝试h264_vaapi解码器
+        if (codecParams->codec_id == AV_CODEC_ID_H264) {
+            codec = avcodec_find_decoder_by_name("h264_vaapi");
+            if (codec) {
+                qDebug() << "[VideoDecoderWorker] 使用h264_vaapi硬件解码器";
+            }
+        }
+        // 对于H.265，尝试hevc_vaapi解码器
+        else if (codecParams->codec_id == AV_CODEC_ID_HEVC) {
+            codec = avcodec_find_decoder_by_name("hevc_vaapi");
+            if (codec) {
+                qDebug() << "[VideoDecoderWorker] 使用hevc_vaapi硬件解码器";
+            }
+        }
+    }
+    
+    // 如果硬件解码器不可用，使用软件解码器
+    if (!codec) {
+        codec = avcodec_find_decoder(codecParams->codec_id);
+        if (!codec) {
+            emit error("无法找到解码器");
+            return false;
+        }
+        qDebug() << "[VideoDecoderWorker] 使用软件解码器:" << codec->name;
+    }
+    
+    // 分配解码器上下文
+    m_codecContext = avcodec_alloc_context3(codec);
+    if (!m_codecContext) {
+        emit error("无法分配解码器上下文");
+        return false;
+    }
+    
+    // 复制编解码器参数
+    int ret = avcodec_parameters_to_context(m_codecContext, codecParams);
+    if (ret < 0) {
+        emit error("无法复制编解码器参数");
+        return false;
+    }
+    
+    // 如果使用硬件加速，关联硬件设备上下文
+    if (m_hwDeviceContext) {
+        m_codecContext->hw_device_ctx = av_buffer_ref(m_hwDeviceContext);
+        qDebug() << "[VideoDecoderWorker] 硬件设备上下文已关联";
+    } else {
+        // 软件解码：设置线程数
+        m_codecContext->thread_count = 6;
+        m_codecContext->thread_type = FF_THREAD_FRAME;
+        qDebug() << "[VideoDecoderWorker] 软件解码线程数:" << m_codecContext->thread_count;
+    }
+    
+    // 打开解码器
+    ret = avcodec_open2(m_codecContext, codec, nullptr);
+    if (ret < 0) {
+        char errbuf[AV_ERROR_MAX_STRING_SIZE];
+        av_strerror(ret, errbuf, sizeof(errbuf));
+        QString errorMsg = QString("无法打开解码器: %1").arg(errbuf);
+        emit error(errorMsg);
+        return false;
+    }
+    
+    // 准备RGB缓冲区
+    int numBytes = av_image_get_buffer_size(AV_PIX_FMT_RGB24, 
+                                            m_codecContext->width, 
+                                            m_codecContext->height, 1);
+    m_rgbBuffer = static_cast<uint8_t*>(av_malloc(numBytes * sizeof(uint8_t)));
+    m_bufferSize = numBytes;
+    
+    // 将缓冲区绑定到frameRGB
+    av_image_fill_arrays(m_frameRGB->data, m_frameRGB->linesize, m_rgbBuffer,
+                        AV_PIX_FMT_RGB24, m_codecContext->width, 
+                        m_codecContext->height, 1);
+    
+    qDebug() << "[VideoDecoderWorker] 解码器打开成功";
+    return true;
+}
+
+// ==================== 解码循环 ====================
+
+void VideoDecoderWorker::decodeLoop()
+{
+    qDebug() << "[VideoDecoderWorker] 进入解码循环";
+    
+    if (!initFFmpeg()) {
+        emit error("FFmpeg初始化失败");
+        m_running = false;
+        return;
+    }
+    
+    if (!openStream()) {
+        cleanupFFmpeg();
+        m_running = false;
+        return;
+    }
+    
+    if (!openDecoder()) {
+        cleanupFFmpeg();
+        m_running = false;
+        return;
+    }
+    
+    emit statusChanged("解码开始");
+    
+    // 帧率统计
+    QElapsedTimer fpsTimer;
+    fpsTimer.start();
+    int frameCount = 0;
+    
+    // 主解码循环
+    while (m_running && !m_stopRequested) {
+        // 检查暂停状态
+        if (m_paused) {
+            QMutexLocker locker(&m_mutex);
+            m_pauseCondition.wait(&m_mutex);
+            continue;
+        }
+        
+        // 读取packet
+        int ret = av_read_frame(m_formatContext, m_packet);
+        
+        if (ret < 0) {
+            if (ret == AVERROR_EOF) {
+                qDebug() << "[VideoDecoderWorker] 流结束";
+                break;
+            } else if (ret == AVERROR(EAGAIN)) {
+                // 暂时没有数据，稍后重试
+                QThread::msleep(10);
+                continue;
+            } else {
+                char errbuf[AV_ERROR_MAX_STRING_SIZE];
+                av_strerror(ret, errbuf, sizeof(errbuf));
+                qWarning() << "[VideoDecoderWorker] 读取packet失败:" << errbuf;
+                
+                // 尝试重连
+                if (reconnect()) {
+                    continue;
+                } else {
+                    break;
+                }
+            }
+        }
+        
+        // 只处理视频流
+        if (m_packet->stream_index == m_videoStreamIndex) {
+            if (decodeFrame()) {
+                frameCount++;
+                
+                // 每秒更新一次FPS
+                if (fpsTimer.elapsed() >= 1000) {
+                    m_currentFps = frameCount;
+                    frameCount = 0;
+                    fpsTimer.restart();
+                }
+            } else {
+                m_droppedFrames++;
+            }
+        }
+        
+        // 释放packet
+        av_packet_unref(m_packet);
+    }
+    
+    cleanupFFmpeg();
+    m_running = false;
+    
+    emit statusChanged("解码停止");
+    qDebug() << "[VideoDecoderWorker] 解码循环结束";
+}
+
+bool VideoDecoderWorker::decodeFrame()
+{
+    // 发送packet到解码器
+    int ret = avcodec_send_packet(m_codecContext, m_packet);
+    if (ret < 0) {
+        qWarning() << "[VideoDecoderWorker] 发送packet到解码器失败";
+        return false;
+    }
+    
+    // 接收解码后的帧
+    ret = avcodec_receive_frame(m_codecContext, m_frame);
+    if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+        return false;
+    } else if (ret < 0) {
+        qWarning() << "[VideoDecoderWorker] 接收解码帧失败";
+        return false;
+    }
+    
+    // 如果是硬件加速，需要从GPU传输到CPU
+    AVFrame* cpuFrame = m_frame;
+    if (m_frame->format == AV_PIX_FMT_VAAPI) {
+        AVFrame* tmpFrame = av_frame_alloc();
+        ret = av_hwframe_transfer_data(tmpFrame, m_frame, 0);
+        if (ret < 0) {
+            qWarning() << "[VideoDecoderWorker] 硬件帧传输失败";
+            av_frame_free(&tmpFrame);
+            return false;
+        }
+        cpuFrame = tmpFrame;
+    }
+    
+    // 转换为QImage
+    QImage image = convertFrameToImage(cpuFrame);
+    
+    // 如果创建了临时帧，释放它
+    if (cpuFrame != m_frame) {
+        av_frame_free(&cpuFrame);
+    }
+    
+    if (!image.isNull()) {
+        emit frameReady(image);
+        return true;
+    }
+    
+    return false;
+}
+
+QImage VideoDecoderWorker::convertFrameToImage(AVFrame* avFrame)
+{
+    if (!avFrame) {
+        return QImage();
+    }
+    
+    int width = avFrame->width;
+    int height = avFrame->height;
+    
+    // 初始化或重新初始化SwsContext
+    if (!m_swsContext || 
+        m_codecContext->width != width || 
+        m_codecContext->height != height) {
+        
+        if (m_swsContext) {
+            sws_freeContext(m_swsContext);
+        }
+        
+        m_swsContext = sws_getContext(
+            width, height, static_cast<AVPixelFormat>(avFrame->format),
+            width, height, AV_PIX_FMT_RGB24,
+            SWS_BILINEAR, nullptr, nullptr, nullptr);
+        
+        if (!m_swsContext) {
+            qWarning() << "[VideoDecoderWorker] 无法创建SwsContext";
+            return QImage();
+        }
+    }
+    
+    // 转换像素格式
+    sws_scale(m_swsContext, avFrame->data, avFrame->linesize, 
+             0, height, m_frameRGB->data, m_frameRGB->linesize);
+    
+    // 创建QImage
+    QImage image(m_frameRGB->data[0], width, height, 
+                m_frameRGB->linesize[0], QImage::Format_RGB888);
+    
+    // 复制数据（QImage不拥有数据）
+    return image.copy();
+}
+
+bool VideoDecoderWorker::reconnect()
+{
+    if (m_maxRetry > 0 && m_retryCount >= m_maxRetry) {
+        emit error(QString("重连失败，已达最大重试次数: %1").arg(m_maxRetry));
+        return false;
+    }
+    
+    m_retryCount++;
+    qDebug() << "[VideoDecoderWorker] 尝试重连，第" << m_retryCount << "次";
+    
+    emit statusChanged(QString("重连中...(%1/%2)").arg(m_retryCount).arg(m_maxRetry));
+    
+    // 清理现有连接
+    cleanupFFmpeg();
+    
+    // 等待一段时间再重连
+    QThread::sleep(2);
+    
+    // 重新初始化
+    if (!initFFmpeg()) {
+        return false;
+    }
+    
+    if (!openStream()) {
+        return false;
+    }
+    
+    if (!openDecoder()) {
+        return false;
+    }
+    
+    m_retryCount = 0;  // 重置重试计数
+    emit statusChanged("重连成功");
+    
+    return true;
+}
+
+} // namespace RCS
+
