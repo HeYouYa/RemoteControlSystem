@@ -229,7 +229,7 @@ void CameraService::reloadCameraConfigs()
     qDebug() << "[CameraService] 重载相机配置";
     
     // 从配置文件获取设备配置
-    QVariantMap deviceConfig = m_configManager->getDeviceConfig("config/device_config.json");
+    QJsonObject deviceConfig = m_configManager->getDeviceConfig("config/device_config.json");
     
     if (deviceConfig.isEmpty()) {
         qWarning() << "[CameraService] 设备配置为空";
@@ -237,28 +237,28 @@ void CameraService::reloadCameraConfigs()
     }
     
     // 解析相机配置
-    QVariantList cameras = deviceConfig.value("cameras").toList();
+    QJsonArray cameras = deviceConfig.value("cameras").toArray();
     
     qDebug() << "[CameraService] 找到" << cameras.size() << "个相机配置";
     
-    for (const QVariant& cameraVar : cameras) {
-        QVariantMap cameraMap = cameraVar.toMap();
+    for (const QJsonValue& cameraVal : cameras) {
+        QJsonObject cameraObj = cameraVal.toObject();
         
         CameraParams params;
-        params.id = cameraMap.value("id").toString();
-        params.camera_id = cameraMap.value("camera_id").toUInt();
-        params.name = cameraMap.value("name").toString();
-        params.ip = cameraMap.value("ip").toString();
-        params.port = cameraMap.value("port", 37260).toUInt();
-        params.rtsp_url = cameraMap.value("rtsp_url").toString();
-        params.username = cameraMap.value("username").toString();
-        params.password = cameraMap.value("password").toString();
-        params.resolution = cameraMap.value("resolution", "1920x1080").toString();
-        params.frameRate = cameraMap.value("frameRate", 25).toUInt();
-        params.codec = cameraMap.value("codec", "h264").toString();
-        params.max_retry = cameraMap.value("max_retry", 5).toUInt();
-        params.retry_interval_ms = cameraMap.value("retry_interval_ms", 300).toUInt();
-        params.recording_path = cameraMap.value("recording_path", "/tmp/recordings").toString();
+        params.id = cameraObj.value("id").toString();
+        params.camera_id = static_cast<quint8>(cameraObj.value("camera_id").toInt());
+        params.name = cameraObj.value("name").toString();
+        params.ip = cameraObj.value("ip").toString();
+        params.port = static_cast<quint16>(cameraObj.value("port").toInt(37260));
+        params.rtsp_url = cameraObj.value("rtsp_url").toString();
+        params.username = cameraObj.value("username").toString();
+        params.password = cameraObj.value("password").toString();
+        params.resolution = cameraObj.value("resolution").toString("1920x1080");
+        params.frameRate = static_cast<quint8>(cameraObj.value("frameRate").toInt(25));
+        params.codec = cameraObj.value("codec").toString("h264");
+        params.max_retry = static_cast<quint8>(cameraObj.value("max_retry").toInt(5));
+        params.retry_interval_ms = static_cast<quint16>(cameraObj.value("retry_interval_ms").toInt(300));
+        params.recording_path = cameraObj.value("recording_path").toString("/tmp/recordings");
         
         // 注册相机
         if (!registerCamera(params.camera_id, params)) {
@@ -293,7 +293,7 @@ void CameraService::updateCameraState(quint8 cameraId)
         stateData["control_connected"] = ctx.state.control_connected;
         stateData["video_connected"] = ctx.state.video_connected;
         
-        m_stateStore->setState(QString("camera.%1").arg(cameraId), stateData);
+        m_stateStore->updateDeviceState(QString("camera_%1").arg(cameraId), stateData);
     }
 }
 
@@ -334,8 +334,9 @@ bool CameraService::createUdpConnection(quint8 cameraId)
     config.autoReconnect = false;
     
     // 创建连接
-    if (m_commService->createConnection(config)) {
-        ctx.udpConnectionId = connectionId;
+    QString resultId = m_commService->createConnection(config);
+    if (!resultId.isEmpty()) {
+        ctx.udpConnectionId = resultId;
         ctx.state.control_connected = true;
         
         qDebug() << "[CameraService] UDP连接创建成功:" << connectionId 
@@ -736,8 +737,16 @@ bool CameraService::sendPtzCommand(quint8 cameraId, const QByteArray& command)
         }
     }
     
+    // 构建通信消息
+    CommunicationMessage message;
+    message.messageId = QString("ptz_%1").arg(QDateTime::currentMSecsSinceEpoch());
+    message.type = MessageType::Command;
+    message.payload = command;
+    message.priority = MessagePriority::Normal;
+    message.timestamp = QDateTime::currentDateTime();
+    
     // 发送UDP数据
-    return m_commService->sendData(ctx.udpConnectionId, command);
+    return m_commService->sendMessage(ctx.udpConnectionId, message);
 }
 
 QByteArray CameraService::buildPtzControlPacket(quint8 cameraId, const GimbalControl& control)

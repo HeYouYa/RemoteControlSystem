@@ -62,7 +62,8 @@ QStringList ServiceContainer::getRegisteredServices() const
         allServices.insert(it.key());
     }
     
-    return allServices.toList();
+    // Qt5兼容：将QSet转换为QList
+    return QStringList(allServices.begin(), allServices.end());
 }
 
 } // namespace RCS

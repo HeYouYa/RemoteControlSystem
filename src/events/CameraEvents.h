@@ -114,38 +114,6 @@ private:
 };
 
 /**
- * @brief 相机错误事件
- */
-class CameraErrorEvent : public BaseEvent
-{
-    Q_OBJECT
-    
-public:
-    explicit CameraErrorEvent(quint8 cameraId, const QString& errorMessage)
-        : BaseEvent("CAMERA_ERROR", "Camera")
-        , m_cameraId(cameraId)
-        , m_errorMessage(errorMessage)
-    {
-    }
-    
-    // IEvent 接口实现
-    QVariantMap getData() const override {
-        QVariantMap data;
-        data["cameraId"] = m_cameraId;
-        data["errorMessage"] = m_errorMessage;
-        return data;
-    }
-    
-    // 业务 getter
-    quint8 cameraId() const { return m_cameraId; }
-    QString errorMessage() const { return m_errorMessage; }
-    
-private:
-    quint8 m_cameraId;
-    QString m_errorMessage;
-};
-
-/**
  * @brief 录制状态变化事件
  */
 class RecordingStateChangedEvent : public BaseEvent

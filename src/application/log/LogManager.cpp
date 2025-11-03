@@ -400,13 +400,13 @@ void LogManager::setupFlushTimer()
 void LogManager::writeToConsole(const QString& formattedMessage)
 {
     // 输出到标准输出
-    QTextStream(stdout) << formattedMessage << endl;
+    QTextStream(stdout) << formattedMessage << Qt::endl;
 }
 
 void LogManager::writeToFile(const QString& formattedMessage)
 {
     if (m_logStream) {
-        *m_logStream << formattedMessage << endl;
+        *m_logStream << formattedMessage << Qt::endl;
         
         if (!m_config.enableAsync) {
             m_logStream->flush();

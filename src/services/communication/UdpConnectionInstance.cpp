@@ -15,7 +15,13 @@ UdpConnectionInstance::UdpConnectionInstance(const ConnectionConfig& config, QOb
     m_socket = new QUdpSocket();
     m_socket->moveToThread(m_workerThread);
     QObject::connect(m_socket, &QUdpSocket::readyRead, this, &UdpConnectionInstance::onReadyRead);
+    
+    // Qt5.15+ 使用 errorOccurred 替代废弃的 error 信号
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    QObject::connect(m_socket, &QUdpSocket::errorOccurred, this, &UdpConnectionInstance::onSocketError);
+#else
     QObject::connect(m_socket, qOverload<QAbstractSocket::SocketError>(&QUdpSocket::error), this, &UdpConnectionInstance::onSocketError);
+#endif
 
     m_stats.connectedTime = QDateTime::currentDateTime();
     m_stats.lastActivity = m_stats.connectedTime;

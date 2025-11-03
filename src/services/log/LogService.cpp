@@ -590,10 +590,10 @@ bool LogService::exportLogsToFile(const QString& requestUserId,
     out.setCodec("UTF-8");
     
     // 写入文件头
-    out << "=== " << logType << " 日志导出 ===" << endl;
-    out << "导出时间: " << QDateTime::currentDateTime().toString(Qt::ISODate) << endl;
-    out << "时间范围: " << startTime.toString(Qt::ISODate) << " ~ " << endTime.toString(Qt::ISODate) << endl;
-    out << "========================================" << endl << endl;
+    out << "=== " << logType << " 日志导出 ===" << Qt::endl;
+    out << "导出时间: " << QDateTime::currentDateTime().toString(Qt::ISODate) << Qt::endl;
+    out << "时间范围: " << startTime.toString(Qt::ISODate) << " ~ " << endTime.toString(Qt::ISODate) << Qt::endl;
+    out << "========================================" << Qt::endl << Qt::endl;
     
     // TODO: 根据logType查询并写入日志内容
     // 这里简化实现，实际应该调用相应的query方法

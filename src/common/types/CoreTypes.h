@@ -7,6 +7,8 @@
 #include <QDateTime>
 #include <QStringList>
 #include <QUrl>
+#include <QRectF>
+#include <QPointF>
 
 namespace RCS {
 
@@ -337,30 +339,172 @@ struct SystemError {
 // ==================== 相机相关类型 ====================
 
 /**
- * @brief 相机参数
+ * @brief 相机控制模式
  */
-struct CameraParams {
-    int zoom = 1;
-    int brightness = 50;
-    int contrast = 50;
-    int saturation = 50;
-    bool autoFocus = true;
-    QString resolution = "1920x1080";
-    int frameRate = 30;
-    
-    CameraParams() = default;
+enum class CameraControlMode {
+    Manual = 0,      // 手动控制
+    AutoTrack        // 自动跟踪
 };
 
 /**
- * @brief 云台控制
+ * @brief 视频流状态
+ */
+enum class VideoStreamState {
+    Idle = 0,        // 空闲
+    Starting,        // 启动中
+    Streaming,       // 流媒体中
+    Paused,          // 暂停
+    Stopping,        // 停止中
+    Error            // 错误
+};
+
+/**
+ * @brief 录制状态
+ */
+enum class RecordingState {
+    Idle = 0,        // 空闲
+    Recording,       // 录制中
+    Paused,          // 暂停
+    Stopping         // 停止中
+};
+
+/**
+ * @brief 相机配置参数
+ */
+struct CameraParams {
+    QString id;                      // 相机ID (如: "cam01")
+    quint8 camera_id;                // 相机设备ID (1-2)
+    QString name;                    // 相机名称
+
+    // 网络配置
+    QString ip;                      // IP地址
+    quint16 port;                    // UDP控制端口
+    QString rtsp_url;                // RTSP流地址
+    QString username;                // 认证用户名（可选）
+    QString password;                // 认证密码（可选）
+
+    // PTZ控制参数
+    qint16 panSpeed;                 // 水平转速 (0-100)
+    qint16 tiltSpeed;                // 垂直转速 (0-100)
+
+    // 视频参数
+    QString resolution;              // 分辨率 (如: "1920x1080")
+    quint8 frameRate;                // 帧率 (25/30)
+    QString codec;                   // 编码格式 (h264/h265)
+
+    // 重连参数
+    quint8 max_retry;                // 最大重试次数
+    quint16 retry_interval_ms;       // 重试间隔(ms)
+
+    // 录制路径
+    QString recording_path;          // 录制文件保存路径
+
+    // 默认构造函数
+    CameraParams()
+        : camera_id(0)
+        , port(37260)
+        , panSpeed(50)
+        , tiltSpeed(50)
+        , resolution("1920x1080")
+        , frameRate(25)
+        , codec("h264")
+        , max_retry(5)
+        , retry_interval_ms(300)
+    {}
+};
+
+/**
+ * @brief 相机状态信息
+ */
+struct CameraInfo {
+    QString id;                      // 相机ID
+    quint8 camera_id;                // 设备ID
+    QString name;                    // 名称
+
+    // 连接状态
+    bool control_connected;          // UDP控制连接状态
+    bool video_connected;            // RTSP视频连接状态
+    QString connectionStatus;        // 整体连接状态描述
+
+    // PTZ当前状态
+    float currentPan;                // 当前水平角度
+    float currentTilt;               // 当前垂直角度
+    float currentZoom;               // 当前缩放倍数
+
+    // 视频流状态
+    VideoStreamState streamState;    // 流状态
+    quint16 currentFps;              // 当前帧率
+    quint32 droppedFrames;           // 丢帧数
+
+    // 录制状态
+    RecordingState recordingState;   // 录制状态
+    QString recordingFilePath;       // 当前录制文件路径
+    qint64 recordingDuration;        // 录制时长(秒)
+
+    // 控制模式
+    CameraControlMode controlMode;   // 控制模式
+
+    // 跟踪信息（自动模式）
+    bool isTracking;                 // 是否正在跟踪
+    QRectF trackingBox;              // 跟踪框
+    float trackingConfidence;        // 跟踪置信度
+
+    // 错误信息
+    QString errorMessage;            // 错误消息
+    QDateTime lastUpdate;            // 最后更新时间
+
+    // 默认构造函数
+    CameraInfo()
+        : camera_id(0)
+        , control_connected(false)
+        , video_connected(false)
+        , currentPan(0.0f)
+        , currentTilt(0.0f)
+        , currentZoom(1.0f)
+        , streamState(VideoStreamState::Idle)
+        , currentFps(0)
+        , droppedFrames(0)
+        , recordingState(RecordingState::Idle)
+        , recordingDuration(0)
+        , controlMode(CameraControlMode::Manual)
+        , isTracking(false)
+        , trackingConfidence(0.0f)
+    {}
+};
+
+/**
+ * @brief 云台控制命令
  */
 struct GimbalControl {
-    float panSpeed = 0.0f;      // 水平转速 (-1.0 到 1.0)
-    float tiltSpeed = 0.0f;     // 垂直转速 (-1.0 到 1.0)
-    float zoomSpeed = 0.0f;     // 缩放速度 (-1.0 到 1.0)
-    bool resetPosition = false;  // 重置位置
-    
-    GimbalControl() = default;
+    quint8 cameraId;                 // 目标相机ID
+    float panSpeed;                  // 水平转速 (-100 到 100)
+    float tiltSpeed;                 // 垂直转速 (-100 到 100)
+    float zoomSpeed;                 // 缩放速度 (-100 到 100)
+    bool stop;                       // 停止标志
+
+    GimbalControl()
+        : cameraId(0)
+        , panSpeed(0.0f)
+        , tiltSpeed(0.0f)
+        , zoomSpeed(0.0f)
+        , stop(false)
+    {}
+};
+
+/**
+ * @brief 跟踪目标信息
+ */
+struct TrackingTarget {
+    QRectF boundingBox;              // 边界框
+    float confidence;                // 置信度 (0.0-1.0)
+    QString className;               // 目标类别
+    quint32 trackId;                 // 跟踪ID
+    QPointF velocity;                // 速度向量
+
+    TrackingTarget()
+        : confidence(0.0f)
+        , trackId(0)
+    {}
 };
 
 // ==================== 电机相关类型 ====================
@@ -622,3 +766,8 @@ Q_DECLARE_METATYPE(RCS::CylinderControlType)
 Q_DECLARE_METATYPE(RCS::CylinderInfo)
 Q_DECLARE_METATYPE(RCS::CylinderParams)
 Q_DECLARE_METATYPE(RCS::CameraCmdId)
+Q_DECLARE_METATYPE(RCS::CameraControlMode)
+Q_DECLARE_METATYPE(RCS::VideoStreamState)
+Q_DECLARE_METATYPE(RCS::RecordingState)
+Q_DECLARE_METATYPE(RCS::CameraInfo)
+Q_DECLARE_METATYPE(RCS::TrackingTarget)

@@ -73,6 +73,9 @@ SOURCES += \
     # 服务层 - 设备服务
     $$PWD/src/services/device/MotorService.cpp \
     $$PWD/src/services/device/CylinderService.cpp \
+    $$PWD/src/services/device/CameraService.cpp \
+    $$PWD/src/services/device/workers/VideoDecoderWorker.cpp \
+    $$PWD/src/services/device/workers/VideoEncoderTask.cpp \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.cpp \
     # 服务层 - 日志服务
@@ -151,6 +154,9 @@ HEADERS += \
     # 服务层 - 设备服务
     $$PWD/src/services/device/MotorService.h \
     $$PWD/src/services/device/CylinderService.h \
+    $$PWD/src/services/device/CameraService.h \
+    $$PWD/src/services/device/workers/VideoDecoderWorker.h \
+    $$PWD/src/services/device/workers/VideoEncoderTask.h \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.h \
     # 服务层 - 日志服务
@@ -180,6 +186,8 @@ HEADERS += \
     $$PWD/src/events/SecurityEvents.h \
     $$PWD/src/events/DeviceEvents.h \
     $$PWD/src/events/JoystickEvents.h \
+    $$PWD/src/events/CameraEvents.h \
+    $$PWD/src/events/UdpEvents.h \
     $$PWD/src/queries/SerialQueries.h \
     $$PWD/src/queries/DeviceQueries.h \
     # 处理器
@@ -216,6 +224,9 @@ unix:!macx {
     # Linux配置
     target.path = /usr/local/bin
     INSTALLS += target
+    
+    # FFmpeg库链接（用于视频解码/编码）
+    LIBS += -lavformat -lavcodec -lavutil -lswscale
 }
 
 macx {
