@@ -20,16 +20,44 @@ SerialPortManager::~SerialPortManager()
 
 QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
 {
-    auto ports = QSerialPortInfo::availablePorts();
-    qCDebug(serialPortManager) << "发现" << ports.size() << "个可用串口";
+    auto allPorts = QSerialPortInfo::availablePorts();
+    QList<QSerialPortInfo> validPorts;
     
-    for (const auto& port : ports) {
-        qCDebug(serialPortManager) << "串口:" << port.portName() 
-                                   << "描述:" << port.description()
-                                   << "制造商:" << port.manufacturer();
+    qCDebug(serialPortManager) << "扫描到" << allPorts.size() << "个串口设备";
+    
+    for (const auto& port : allPorts) {
+        QString portName = port.portName();
+        QString description = port.description();
+        QString manufacturer = port.manufacturer();
+        
+        // 过滤规则：只保留真正的物理串口
+        bool isValid = false;
+        
+        // 1. 优先：USB转串口设备 (ttyUSB*, ttyACM*)
+        if (portName.startsWith("ttyUSB") || portName.startsWith("ttyACM")) {
+            isValid = true;
+        }
+        // 2. 有描述信息或制造商信息的设备（排除空描述的虚拟端口）
+        else if (!description.isEmpty() || !manufacturer.isEmpty()) {
+            isValid = true;
+        }
+        // 3. 明确排除：ttyS* (传统PC串口，通常是虚拟的)
+        else if (portName.startsWith("ttyS")) {
+            isValid = false;
+            qCDebug(serialPortManager) << "跳过虚拟端口:" << portName;
+        }
+        
+        if (isValid) {
+            validPorts.append(port);
+            qCDebug(serialPortManager) << "✓ 有效串口:" << portName 
+                                       << "描述:" << (description.isEmpty() ? "无" : description)
+                                       << "制造商:" << (manufacturer.isEmpty() ? "无" : manufacturer);
+        }
     }
     
-    return ports;
+    qCDebug(serialPortManager) << "过滤后发现" << validPorts.size() << "个有效串口";
+    
+    return validPorts;
 }
 
 bool SerialPortManager::openPort(const SerialPortConfig& config)

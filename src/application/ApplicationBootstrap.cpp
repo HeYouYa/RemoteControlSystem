@@ -565,7 +565,24 @@ bool ApplicationBootstrap::configureBaseServices()
         
         // 创建UserRepository并设置数据库路径
         m_userRepository = std::make_unique<UserRepository>(this);
-        QString databasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/users.db";
+        
+        // 确保数据库目录存在
+        QString dataLocation = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        if (dataLocation.isEmpty()) {
+            // 如果无法获取标准路径，使用当前目录下的data文件夹
+            dataLocation = QCoreApplication::applicationDirPath() + "/data";
+        }
+        
+        QDir dataDir(dataLocation);
+        if (!dataDir.exists()) {
+            if (!dataDir.mkpath(".")) {
+                qCCritical(bootstrap) << "无法创建数据目录:" << dataLocation;
+                return false;
+            }
+            qCDebug(bootstrap) << "数据目录已创建:" << dataLocation;
+        }
+        
+        QString databasePath = dataLocation + "/users.db";
         
         // 设置UserRepository到UserService
         m_userService->setUserRepository(m_userRepository.get());
@@ -615,7 +632,9 @@ bool ApplicationBootstrap::configureBaseServices()
         
         // 创建LogRepository并设置数据库路径
         m_logRepository = std::make_unique<LogRepository>(this);
-        QString logDatabasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/logs.db";
+        
+        // 使用与UserRepository相同的数据目录
+        QString logDatabasePath = dataLocation + "/logs.db";
         
         // 初始化LogRepository
         if (!m_logRepository->initialize(logDatabasePath)) {

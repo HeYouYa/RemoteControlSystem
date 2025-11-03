@@ -13,6 +13,7 @@
 #include <QMutexLocker>
 #include <QCryptographicHash>
 #include <QRandomGenerator>
+#include <QCoreApplication>
 
 namespace RCS {
 
@@ -90,15 +91,33 @@ bool UserRepository::createTables()
     // 查找SQL Schema文件
     QString schemaPath = ":/database/users_schema.sql";
     
-    // 如果资源文件不存在，尝试从源码目录加载
+    // 如果资源文件不存在，尝试从多个可能的位置加载
     if (!QFile::exists(schemaPath)) {
-        schemaPath = "src/infrastructure/database/users_schema.sql";
-        qDebug() << "尝试从源码目录加载Schema:" << schemaPath;
-        if (!QFile::exists(schemaPath)) {
-            qCritical() << "找不到users_schema.sql文件";
+        // 尝试从应用程序相对路径查找
+        QStringList tryPaths = {
+            "src/infrastructure/database/users_schema.sql",
+            "../../../src/infrastructure/database/users_schema.sql",  // 从build/debug/bin回到项目根目录
+            "../../src/infrastructure/database/users_schema.sql",
+            QCoreApplication::applicationDirPath() + "/../../../src/infrastructure/database/users_schema.sql"
+        };
+        
+        bool found = false;
+        for (const QString& tryPath : tryPaths) {
+            if (QFile::exists(tryPath)) {
+                schemaPath = tryPath;
+                found = true;
+                qInfo() << "找到Schema文件:" << schemaPath;
+                break;
+            }
+        }
+        
+        if (!found) {
+            qCritical() << "找不到users_schema.sql文件，已尝试以下路径:";
+            for (const QString& tryPath : tryPaths) {
+                qCritical() << "  -" << tryPath;
+            }
             return false;
         }
-        qInfo() << "找到users_schema.sql文件:" << schemaPath;
     }
     
     // 使用DatabaseUtils执行SQL文件
