@@ -49,6 +49,7 @@ bool CommunicationService::initialize()
     
     m_isRunning = true;
     m_stats.serviceStartTime = QDateTime::currentDateTime();
+    publishState();
     
     qCDebug(communicationService) << "通信服务初始化完成";
     return true;
@@ -93,6 +94,7 @@ void CommunicationService::shutdown()
     }
     
     qCDebug(communicationService) << "通信服务已关闭";
+    publishState();
 }
 
 QVariantMap CommunicationService::getStatus() const
@@ -253,6 +255,7 @@ bool CommunicationService::sendMessage(const QString& connectionId, const Commun
         if (success) {
             QMutexLocker statsLocker(&m_connectionsMutex);
             m_stats.totalMessagesSent++;
+            m_totalBytesSent += message.payload.size();
             updateServiceStatistics("sendMessage");
             if (m_logService) {
                 m_logService->logNetwork("serial", "send", LogLevel::Debug,
@@ -275,6 +278,7 @@ bool CommunicationService::sendMessage(const QString& connectionId, const Commun
         if (success) {
             QMutexLocker statsLocker(&m_connectionsMutex);
             m_stats.totalMessagesSent++;
+            m_totalBytesSent += message.payload.size();
             updateServiceStatistics("sendMessage");
         }
         return success;
@@ -409,6 +413,8 @@ void CommunicationService::onConnectionStateChanged(ConnectionState newState)
 
         updateServiceStatistics("stateChanged");
     } // mutex 锁在这里释放
+
+    publishState();
        
     // 在锁释放后发射信号，避免死锁
     emit connectionStateChanged(connectionId, newState);
@@ -440,8 +446,10 @@ void CommunicationService::onConnectionMessageReceived(const CommunicationMessag
     {
         QMutexLocker locker(&m_connectionsMutex);
         m_stats.totalMessagesReceived++;
+        m_totalBytesReceived += message.payload.size();
         updateServiceStatistics("messageReceived");
     } // mutex 锁在这里释放
+    publishState();
     
     // 在锁释放后发射信号，避免死锁
     emit messageReceived(connectionId, message);
@@ -472,6 +480,7 @@ void CommunicationService::onConnectionMessageSent(const QString& messageId, con
         m_stats.totalErrors++;
         updateServiceStatistics("sendError");
     } // 如果有锁，在这里释放
+    publishState();
     
     // 发射信号（没有持有锁）
     emit messageSent(connectionId, messageId, success);
@@ -503,8 +512,11 @@ void CommunicationService::onConnectionError(const QString& error)
     {
         QMutexLocker locker(&m_connectionsMutex);
         m_stats.totalErrors++;
+        m_lastErrorText = error;
+        m_lastErrorAt = QDateTime::currentDateTime();
         updateServiceStatistics("connectionError");
     } // mutex 锁在这里释放
+    publishState();
     
     // 在锁释放后发射信号，避免死锁
     emit connectionError(connectionId, error);
@@ -521,26 +533,30 @@ void CommunicationService::onConnectionError(const QString& error)
 
 void CommunicationService::onServiceHeartbeat()
 {
-    QMutexLocker locker(&m_connectionsMutex);
-    
-    // 更新活跃连接数
-    m_stats.activeConnections = 0;
-    for (const auto& connection : m_connections) {
-        if (connection->getState() == ConnectionState::Connected) {
-            m_stats.activeConnections++;
+    // 先在锁内计算必要的快照，然后释放锁，最后进行日志与状态发布，避免递归锁定
+    int active = 0;
+    int total = 0;
+    {
+        QMutexLocker locker(&m_connectionsMutex);
+        total = m_connections.size();
+        for (const auto& connection : m_connections) {
+            if (connection->getState() == ConnectionState::Connected) {
+                active++;
+            }
         }
+        m_stats.activeConnections = active;
     }
-    
-    // 心跳日志节流：仅在详细日志开启且超过最小间隔，或活跃连接数变化时输出
+    // 心跳日志节流（无需持锁，使用快照值）
     if (m_verboseLogsEnabled) {
         const qint64 delta = m_lastHeartbeatLogAt.isValid() ? m_lastHeartbeatLogAt.msecsTo(QDateTime::currentDateTime()) : m_minHeartbeatLogMs+1;
-        if (delta >= m_minHeartbeatLogMs || m_lastActiveConnLogged != m_stats.activeConnections) {
+        if (delta >= m_minHeartbeatLogMs || m_lastActiveConnLogged != active) {
             m_lastHeartbeatLogAt = QDateTime::currentDateTime();
-            m_lastActiveConnLogged = m_stats.activeConnections;
-            qCDebug(communicationService) << "服务心跳 - 总连接:" << m_connections.size()
-                                         << "活跃连接:" << m_stats.activeConnections;
+            m_lastActiveConnLogged = active;
+            qCDebug(communicationService) << "服务心跳 - 总连接:" << total
+                                         << "活跃连接:" << active;
         }
     }
+    publishState();
 }
 
 std::shared_ptr<SerialConnectionInstance> CommunicationService::createSerialConnection(const ConnectionConfig& config)
@@ -585,6 +601,47 @@ void CommunicationService::updateServiceStatistics(const QString& operation)
 {
     Q_UNUSED(operation)
     m_stats.lastActivity = QDateTime::currentDateTime();
+}
+
+bool CommunicationService::reloadCommunicationConfigs()
+{
+    // 预留：从 application.json 拉取通信层参数（超时/限速/重传），此处示意直接返回true
+    qCDebug(communicationService) << "[CommunicationService] reloadCommunicationConfigs";
+    return true;
+}
+
+void CommunicationService::publishState()
+{
+    if (!m_stateStore) {
+        return;
+    }
+    QVariantMap data;
+    {
+        QMutexLocker locker(&m_connectionsMutex);
+        data["serviceName"] = getName();
+        data["isRunning"] = m_isRunning;
+        data["totalConnections"] = m_stats.totalConnections;
+        data["activeConnections"] = m_stats.activeConnections;
+        data["totalMessagesSent"] = m_stats.totalMessagesSent;
+        data["totalMessagesReceived"] = m_stats.totalMessagesReceived;
+        data["totalErrors"] = m_stats.totalErrors;
+        data["totalBytesSent"] = static_cast<qlonglong>(m_totalBytesSent);
+        data["totalBytesReceived"] = static_cast<qlonglong>(m_totalBytesReceived);
+        // 汇总重连次数（串口连接）
+        int reconnects = 0;
+        for (const auto& conn : m_connections) {
+            auto stats = conn->getStatistics();
+            reconnects += stats.value("reconnectCount").toInt();
+        }
+        m_totalReconnects = reconnects;
+        data["totalReconnects"] = m_totalReconnects;
+        if (!m_lastErrorText.isEmpty()) {
+            data["lastError"] = m_lastErrorText;
+            data["lastErrorAt"] = m_lastErrorAt;
+        }
+        data["lastActivity"] = m_stats.lastActivity;
+    }
+    m_stateStore->updateDeviceState("serial", data);
 }
 
 ConnectionInfo CommunicationService::createConnectionInfo(std::shared_ptr<SerialConnectionInstance> connection) const

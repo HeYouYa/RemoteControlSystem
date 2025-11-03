@@ -405,11 +405,17 @@ void ErrorManager::processErrorQueue()
 
 void ErrorManager::generateStatisticsReport()
 {
-    if (m_config.enableStatistics) {
-        QMutexLocker locker(&m_mutex);
-        emit statisticsReport(m_statistics);
-        qCDebug(errorManager) << "生成统计报告:" << m_statistics.toString();
+    if (!m_config.enableStatistics) {
+        return;
     }
+    // 拷贝数据后再释放锁，避免持锁期间发信号/日志导致潜在重入或跨线程阻塞
+    ErrorStatistics snapshot;
+    {
+        QMutexLocker locker(&m_mutex);
+        snapshot = m_statistics;
+    }
+    emit statisticsReport(snapshot);
+    qCDebug(errorManager) << "生成统计报告:" << snapshot.toString();
 }
 
 void ErrorManager::checkCircuitBreaker()

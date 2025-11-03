@@ -122,6 +122,9 @@ ApplicationWindow {
             onCameraTestRequested: {
                 stackView.push(cameraTestComponent)
             }
+            onSystemStateRequested: {
+                stackView.push(systemStateComponent)
+            }
         }
     }
     
@@ -225,6 +228,14 @@ ApplicationWindow {
     Component {
         id: cameraTestComponent
         CameraTestView {
+            onBackRequested: stackView.pop()
+        }
+    }
+
+    // 系统状态
+    Component {
+        id: systemStateComponent
+        SystemStateView {
             onBackRequested: stackView.pop()
         }
     }

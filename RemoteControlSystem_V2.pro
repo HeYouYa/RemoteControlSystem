@@ -107,6 +107,7 @@ SOURCES += \
     $$PWD/src/viewmodels/LogViewModel.cpp \
     $$PWD/src/viewmodels/JoystickViewModel.cpp \
     $$PWD/src/viewmodels/UdpTestViewModel.cpp \
+    $$PWD/src/viewmodels/SystemStateViewModel.cpp \
     $$PWD/src/infrastructure/input/JoystickHardware.cpp
 
 # 头文件
@@ -206,6 +207,7 @@ HEADERS += \
     $$PWD/src/viewmodels/LogViewModel.h \
     $$PWD/src/viewmodels/JoystickViewModel.h \
     $$PWD/src/viewmodels/UdpTestViewModel.h \
+    $$PWD/src/viewmodels/SystemStateViewModel.h \
     $$PWD/src/infrastructure/input/JoystickHardware.h
 
 # 资源文件

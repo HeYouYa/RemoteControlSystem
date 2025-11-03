@@ -8,6 +8,7 @@
 #include <QRandomGenerator>
 #include <QMutexLocker>
 #include <QDebug>
+#include "../../core/state/StateStore.h"
 
 namespace RCS {
 
@@ -69,6 +70,11 @@ bool UserService::initialize()
     
     m_initialized = true;
     qInfo() << "UserService初始化成功";
+    // 发布状态
+    if (m_stateStore) {
+        QVariantMap s; s["initialized"] = true; s["lastUpdate"] = QDateTime::currentDateTime();
+        m_stateStore->updateDeviceState("user_policy", s);
+    }
     return true;
 }
 
@@ -89,6 +95,60 @@ QVariantMap UserService::getStatus() const
     return status;
 }
 
+bool UserService::reloadUserConfigs()
+{
+    QMutexLocker locker(&m_mutex);
+    if (!m_initialized) return false;
+    qDebug() << "[UserService] reloadUserConfigs";
+    if (m_stateStore) {
+        // 从应用配置中拉取策略（若存在则覆盖本地策略）
+        QVariantMap appState = m_stateStore->getState();
+        QVariantMap appCfg = appState.value("application").toMap();
+        QVariantMap userPolicy = appCfg.value("userPolicy").toMap();
+
+        auto getInt = [](const QVariantMap& m, const char* key, int defVal){ return m.value(key, defVal).toInt(); };
+
+        int tokenHours = getInt(userPolicy, "tokenExpiryHours", m_tokenExpiryHours);
+        int refreshDays = getInt(userPolicy, "refreshTokenExpiryDays", m_refreshTokenExpiryDays);
+        int cleanupMins = getInt(userPolicy, "cleanupIntervalMinutes", m_cleanupIntervalMinutes);
+        int pwdHist = getInt(userPolicy, "passwordHistoryCount", m_passwordHistoryCount);
+        int pwdMin = getInt(userPolicy, "minPasswordLength", m_minPasswordLength);
+        int pwdMax = getInt(userPolicy, "maxPasswordLength", m_maxPasswordLength);
+
+        m_tokenExpiryHours = tokenHours;
+        m_refreshTokenExpiryDays = refreshDays;
+        m_cleanupIntervalMinutes = cleanupMins;
+        m_passwordHistoryCount = pwdHist;
+        m_minPasswordLength = pwdMin;
+        m_maxPasswordLength = pwdMax;
+
+        // 同步到状态存储，便于UI查看
+        QVariantMap s;
+        s["initialized"] = m_initialized;
+        s["lastUpdate"] = QDateTime::currentDateTime();
+        s["tokenExpiryHours"] = m_tokenExpiryHours;
+        s["refreshTokenExpiryDays"] = m_refreshTokenExpiryDays;
+        s["cleanupIntervalMinutes"] = m_cleanupIntervalMinutes;
+        s["passwordHistoryCount"] = m_passwordHistoryCount;
+        s["minPasswordLength"] = m_minPasswordLength;
+        s["maxPasswordLength"] = m_maxPasswordLength;
+        m_stateStore->updateDeviceState("user_policy", s);
+    }
+    return true;
+}
+
+void UserService::requestStatePublish()
+{
+    publishState();
+}
+
+void UserService::publishState()
+{
+    if (!m_stateStore) return;
+    QVariantMap s; s["initialized"] = m_initialized; s["lastUpdate"] = QDateTime::currentDateTime();
+    m_stateStore->updateDeviceState("user_policy", s);
+}
+
 void UserService::shutdown()
 {
     QMutexLocker locker(&m_mutex);
@@ -105,6 +165,10 @@ void UserService::shutdown()
     
     m_initialized = false;
     qInfo() << "UserService已关闭";
+    if (m_stateStore) {
+        QVariantMap s; s["initialized"] = false; s["lastUpdate"] = QDateTime::currentDateTime();
+        m_stateStore->updateDeviceState("user_policy", s);
+    }
 }
 
 // ==================== 认证相关 ====================

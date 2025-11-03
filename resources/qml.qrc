@@ -15,6 +15,7 @@
         <file>qml/views/developer/LogViewer.qml</file>
         <file>qml/views/developer/JoystickTestView.qml</file>
         <file>qml/views/developer/UdpTestView.qml</file>
+        <file>qml/views/developer/SystemStateView.qml</file>
         <file>qml/components/DeviceStatusIndicator.qml</file>
         <file>qml/components/ControlButton.qml</file>
         <file>qml/components/ParameterPanel.qml</file>

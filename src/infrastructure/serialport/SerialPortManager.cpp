@@ -20,6 +20,13 @@ SerialPortManager::~SerialPortManager()
 
 QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
 {
+    // 简单防抖：1秒内多次调用直接复用上次结果，避免UI频繁刷新造成卡顿
+    static QDateTime s_lastScanAt;
+    static QList<QSerialPortInfo> s_lastResult;
+    if (s_lastScanAt.isValid() && s_lastScanAt.msecsTo(QDateTime::currentDateTime()) < 1000) {
+        return s_lastResult;
+    }
+
     auto allPorts = QSerialPortInfo::availablePorts();
     QList<QSerialPortInfo> validPorts;
     
@@ -44,7 +51,6 @@ QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
         // 3. 明确排除：ttyS* (传统PC串口，通常是虚拟的)
         else if (portName.startsWith("ttyS")) {
             isValid = false;
-            qCDebug(serialPortManager) << "跳过虚拟端口:" << portName;
         }
         
         if (isValid) {
@@ -57,7 +63,9 @@ QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
     
     qCDebug(serialPortManager) << "过滤后发现" << validPorts.size() << "个有效串口";
     
-    return validPorts;
+    s_lastScanAt = QDateTime::currentDateTime();
+    s_lastResult = validPorts;
+    return s_lastResult;
 }
 
 bool SerialPortManager::openPort(const SerialPortConfig& config)

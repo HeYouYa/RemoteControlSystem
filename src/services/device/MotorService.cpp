@@ -140,7 +140,8 @@ bool MotorService::registerMotor(quint8 motorId, const MotorParams& params)
                                QString("注册电机: ID=%1, 名称=%2").arg(motorId).arg(params.id));
     }
     
-    // 更新StateStore
+    // 更新StateStore（避免重复加锁导致死锁，先释放本地锁）
+    locker.unlock();
     updateStateStore(motorId);
     
     return true;
@@ -498,21 +499,30 @@ void MotorService::publishMotorError(quint8 motorId, const QString& error)
 
 void MotorService::updateStateStore(quint8 motorId)
 {
-    // TODO: 使用Action/Reducer模式更新StateStore
-    // 目前StateStore使用Redux模式，需要通过dispatch(action)来更新状态
-    // 这里暂时注释，后续实现完整的Action系统后再启用
+    if (!m_stateStore) {
+        return;
+    }
     
-    Q_UNUSED(motorId);
+    QMutexLocker locker(&m_mutex);
+    if (!m_motors.contains(motorId)) {
+        return;
+    }
     
-    // if (!m_stateStore || !m_motors.contains(motorId)) {
-    //     return;
-    // }
-    // 
-    // const MotorState& state = m_motors[motorId];
-    // 
-    // // 创建UpdateMotorStateAction
-    // auto action = std::make_shared<UpdateMotorStateAction>(motorId, state);
-    // m_stateStore->dispatch(action);
+    const auto& state = m_motors[motorId];
+    const auto& info = state.currentInfo;
+    
+    QVariantMap stateData;
+    stateData["motorId"] = motorId;
+    stateData["speed_rpm"] = info.speed_rpm;
+    stateData["position"] = info.position;
+    stateData["torque"] = info.torque;
+    stateData["voltage"] = info.voltage;
+    stateData["temperature"] = info.temperature;
+    stateData["isCalibrating"] = state.isCalibrating;
+    stateData["lastUpdateTime"] = state.lastUpdateTime;
+    
+    QString stateKey = QString("motor_%1").arg(motorId);
+    m_stateStore->updateDeviceState(stateKey, stateData);
 }
 
 // ==================== 安全限制检查（简化版）====================
@@ -689,11 +699,24 @@ bool MotorService::reloadMotorConfigs()
             updatedCount++;
             qCDebug(motorService) << QString("[MotorService] 电机%1已按配置注册").arg(i);
         } else {
-            // 已注册 → 更新参数
+            // 已注册 → 更新参数（最小化热更：仅参数更新，无需重连）
             MotorParams& params = m_motors[i].params;
+            QStringList diffs;
+            if (params.max_speed != newParams.max_speed) diffs << QString("max_speed: %1->%2").arg(params.max_speed).arg(newParams.max_speed);
+            if (params.min_speed != newParams.min_speed) diffs << QString("min_speed: %1->%2").arg(params.min_speed).arg(newParams.min_speed);
+            if (params.max_position != newParams.max_position) diffs << QString("max_position: %1->%2").arg(params.max_position).arg(newParams.max_position);
+            if (params.min_position != newParams.min_position) diffs << QString("min_position: %1->%2").arg(params.min_position).arg(newParams.min_position);
+            if (params.max_torque != newParams.max_torque) diffs << QString("max_torque: %1->%2").arg(params.max_torque).arg(newParams.max_torque);
+            if (params.max_temperature != newParams.max_temperature) diffs << QString("max_temperature: %1->%2").arg(params.max_temperature).arg(newParams.max_temperature);
+            if (params.control_mode != newParams.control_mode) diffs << QString("control_mode: %1->%2").arg(params.control_mode).arg(newParams.control_mode);
+            if (params.control_value != newParams.control_value) diffs << QString("control_value: %1->%2").arg(params.control_value).arg(newParams.control_value);
             params = newParams;
             updatedCount++;
-            qCDebug(motorService) << QString("[MotorService] 电机%1配置已更新").arg(i);
+            if (!diffs.isEmpty()) {
+                qCInfo(motorService) << QString("[MotorService] 电机%1参数变更: ").arg(i) << diffs.join(", ");
+            } else {
+                qCDebug(motorService) << QString("[MotorService] 电机%1配置已更新（无参数差异）").arg(i);
+            }
         }
     }
     

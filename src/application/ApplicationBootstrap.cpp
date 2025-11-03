@@ -24,6 +24,9 @@
 #include "../viewmodels/LogViewModel.h"
 #include "../viewmodels/JoystickViewModel.h"
 #include "../viewmodels/UdpTestViewModel.h"
+#include "../viewmodels/SystemStateViewModel.h"
+#include "../viewmodels/ThreeDViewModel.h"
+#include "../viewmodels/ThreeDSceneAdapter.h"
 #include "../services/log/LogService.h"
 #include "../infrastructure/database/LogRepository.h"
 #include "../services/input/JoystickService.h"
@@ -345,6 +348,9 @@ bool ApplicationBootstrap::configureApplicationManagers()
             errorConfig.enableAutoRecovery = true;
             errorConfig.enableErrorLogging = true;
             errorConfig.enableCircuitBreaker = true;
+            // 恢复统计功能（保持ErrorManager内部的安全快照发信号实现）
+            errorConfig.enableStatistics = true;
+            errorConfig.statisticsReportInterval = 60000; // 60秒
             
             if (!m_errorManager->initialize(errorConfig)) {
                 qCCritical(bootstrap) << "错误管理器初始化失败";
@@ -587,6 +593,10 @@ bool ApplicationBootstrap::configureBaseServices()
         
         // 设置UserRepository到UserService
         m_userService->setUserRepository(m_userRepository.get());
+        // 注入 StateStore
+        if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
+            m_userService->setStateStore(m_coreArchitecture->getStateStore().get());
+        }
         
         // 初始化UserRepository
         if (!m_userRepository->initialize(databasePath)) {
@@ -647,6 +657,9 @@ bool ApplicationBootstrap::configureBaseServices()
         // 设置LogService的特殊依赖（Repository和PermissionManager不是通用依赖）
         m_logService->setLogRepository(m_logRepository.get());
         m_logService->setPermissionManager(m_permissionManager.get());
+        if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
+            m_logService->setStateStore(m_coreArchitecture->getStateStore().get());
+        }
         
         // 注册到服务容器（必须在初始化前注册，以便其他服务可以获取）
         m_container->registerService(std::shared_ptr<LogService>(m_logService.get(), [](LogService*){}));
@@ -855,6 +868,27 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
                 }
             }
             
+            // 重载 CommunicationService 配置
+            if (auto commService = m_container->getService<CommunicationService>()) {
+                if (commService->reloadCommunicationConfigs()) {
+                    qCDebug(bootstrap) << "  ✓ CommunicationService 配置已同步";
+                }
+            }
+            
+            // 重载 LogService 配置
+            if (auto logService = m_container->getService<LogService>()) {
+                if (logService->reloadLogConfigs()) {
+                    qCDebug(bootstrap) << "  ✓ LogService 配置已同步";
+                }
+            }
+
+            // 重载 UserService 配置
+            if (auto userService = m_container->getService<UserService>()) {
+                if (userService->reloadUserConfigs()) {
+                    qCDebug(bootstrap) << "  ✓ UserService 配置已同步";
+                }
+            }
+            
             qCInfo(bootstrap) << "所有 Service 配置同步完成";
         } else {
             qCWarning(bootstrap) << "配置保存失败:" << message;
@@ -909,6 +943,28 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("joystickViewModel", joystickViewModel);
     qCDebug(bootstrap) << "JoystickViewModel 已设置到 QML 上下文";
     
+    // 创建并配置 SystemStateViewModel（统一状态展示）
+    qCDebug(bootstrap) << "创建 SystemStateViewModel";
+    auto systemStateViewModel = new SystemStateViewModel(engine);
+
+    m_container->injectDependencies(std::shared_ptr<SystemStateViewModel>(systemStateViewModel, [](SystemStateViewModel*){}));
+    rootContext->setContextProperty("systemStateViewModel", systemStateViewModel);
+    qCDebug(bootstrap) << "SystemStateViewModel 已设置到 QML 上下文";
+
+    // 3D 模块（开发/测试）
+    {
+        qCDebug(bootstrap) << "创建 ThreeDViewModel 与 ThreeDSceneAdapter";
+        auto threeDViewModel = new ThreeDViewModel(engine);
+        auto threeDSceneAdapter = new ThreeDSceneAdapter(engine);
+        if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
+            threeDViewModel->setStateStore(m_coreArchitecture->getStateStore().get());
+        }
+        threeDViewModel->setSceneAdapter(threeDSceneAdapter);
+        rootContext->setContextProperty("threeDViewModel", threeDViewModel);
+        rootContext->setContextProperty("threeDSceneAdapter", threeDSceneAdapter);
+        qCDebug(bootstrap) << "ThreeDViewModel/ThreeDSceneAdapter 已设置到 QML 上下文";
+    }
+
     // 设置权限管理器到QML上下文
     if (m_permissionManager) {
         rootContext->setContextProperty("permissionManager", m_permissionManager.get());

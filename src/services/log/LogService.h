@@ -13,6 +13,7 @@ namespace RCS {
 
 // 前向声明
 class PermissionManager;
+class IStateStore;
 
 /**
  * @brief 日志服务
@@ -40,6 +41,7 @@ public:
     // ==================== 依赖注入 ====================
     void setLogRepository(LogRepository* repository);
     void setEventBus(IEventBus* eventBus);
+    void setStateStore(IStateStore* stateStore) { m_stateStore = stateStore; }
     void setPermissionManager(PermissionManager* permissionManager);
     
     // ==================== 日志记录方法 ====================
@@ -191,6 +193,9 @@ public:
      * @brief 清理旧日志
      */
     int cleanupOldLogs(const QString& logType, const QDateTime& beforeDate);
+    bool reloadLogConfigs();
+    // 供上层触发一次状态发布（只读快照）
+    void requestStatePublish();
     
 signals:
     /**
@@ -215,11 +220,13 @@ private:
     QString logCategoryToString(LogCategory category) const;
     void publishLogEvent(const QString& eventType, const QVariantMap& data);
     void initializeCategoryRoles();
+    void publishState();
     
     // ==================== 成员变量 ====================
     LogRepository* m_repository;
     IEventBus* m_eventBus;
     PermissionManager* m_permissionManager;
+    IStateStore* m_stateStore = nullptr;
     mutable QMutex m_mutex;
     bool m_initialized;
     

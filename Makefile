@@ -102,6 +102,7 @@ SOURCES       = src/main.cpp \
 		src/viewmodels/LogViewModel.cpp \
 		src/viewmodels/JoystickViewModel.cpp \
 		src/viewmodels/UdpTestViewModel.cpp \
+		src/viewmodels/SystemStateViewModel.cpp \
 		src/infrastructure/input/JoystickHardware.cpp build/release/rcc/qrc_qml.cpp \
 		build/release/moc/moc_ServiceContainer.cpp \
 		build/release/moc/moc_StateStore.cpp \
@@ -168,6 +169,7 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_LogViewModel.cpp \
 		build/release/moc/moc_JoystickViewModel.cpp \
 		build/release/moc/moc_UdpTestViewModel.cpp \
+		build/release/moc/moc_SystemStateViewModel.cpp \
 		build/release/moc/moc_JoystickHardware.cpp
 OBJECTS       = build/release/obj/main.o \
 		build/release/obj/ServiceContainer.o \
@@ -219,6 +221,7 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/LogViewModel.o \
 		build/release/obj/JoystickViewModel.o \
 		build/release/obj/UdpTestViewModel.o \
+		build/release/obj/SystemStateViewModel.o \
 		build/release/obj/JoystickHardware.o \
 		build/release/obj/qrc_qml.o \
 		build/release/obj/moc_ServiceContainer.o \
@@ -286,6 +289,7 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_LogViewModel.o \
 		build/release/obj/moc_JoystickViewModel.o \
 		build/release/obj/moc_UdpTestViewModel.o \
+		build/release/obj/moc_SystemStateViewModel.o \
 		build/release/obj/moc_JoystickHardware.o
 DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		/usr/lib/x86_64-linux-gnu/qt5/mkspecs/common/unix.conf \
@@ -476,6 +480,7 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/viewmodels/LogViewModel.h \
 		src/viewmodels/JoystickViewModel.h \
 		src/viewmodels/UdpTestViewModel.h \
+		src/viewmodels/SystemStateViewModel.h \
 		src/infrastructure/input/JoystickHardware.h src/main.cpp \
 		src/core/container/ServiceContainer.cpp \
 		src/core/state/StateStore.cpp \
@@ -526,6 +531,7 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/viewmodels/LogViewModel.cpp \
 		src/viewmodels/JoystickViewModel.cpp \
 		src/viewmodels/UdpTestViewModel.cpp \
+		src/viewmodels/SystemStateViewModel.cpp \
 		src/infrastructure/input/JoystickHardware.cpp
 QMAKE_TARGET  = RemoteControlSystem_V2
 DESTDIR       = build/release/bin/
@@ -780,8 +786,8 @@ distdir: FORCE
 	$(COPY_FILE) --parents $(DIST) $(DISTDIR)/
 	$(COPY_FILE) --parents resources/qml.qrc $(DISTDIR)/
 	$(COPY_FILE) --parents /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp $(DISTDIR)/
-	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/state/StateStore.h src/core/command/CommandBus.h src/core/event/EventBus.h src/core/query/QueryBus.h src/core/CoreArchitecture.h src/application/ApplicationBootstrap.h src/application/config/ApplicationConfig.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorHandler.h src/application/error/ErrorManager.h src/application/security/SecurityPolicy.h src/application/security/AccessControl.h src/application/security/SecurityManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseCommand.h src/common/base/BaseEvent.h src/common/base/BaseQuery.h src/common/interfaces/IService.h src/common/interfaces/IStateStore.h src/common/interfaces/ICommand.h src/common/interfaces/IEvent.h src/common/interfaces/IQuery.h src/common/interfaces/IDeviceService.h src/common/interfaces/ICommunicationService.h src/common/interfaces/IUserService.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/communication/UdpConnectionInstance.h src/services/device/MotorService.h src/services/device/CylinderService.h src/services/device/CameraService.h src/services/device/workers/VideoDecoderWorker.h src/services/device/workers/VideoEncoderTask.h src/services/user/UserService.h src/services/log/LogService.h src/services/input/JoystickService.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/database/UserRepository.h src/infrastructure/database/LogRepository.h src/infrastructure/database/DatabaseUtils.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/commands/SerialCommands.h src/commands/ConfigCommands.h src/commands/ErrorCommands.h src/commands/SecurityCommands.h src/commands/DeviceCommands.h src/events/SerialEvents.h src/events/ConfigEvents.h src/events/ErrorEvents.h src/events/SecurityEvents.h src/events/DeviceEvents.h src/events/JoystickEvents.h src/events/CameraEvents.h src/events/UdpEvents.h src/events/LogEvents.h src/queries/SerialQueries.h src/queries/DeviceQueries.h src/handlers/SerialCommandHandler.h src/handlers/DeviceCommandHandler.h src/viewmodels/SerialTestViewModel.h src/viewmodels/MotorTestViewModel.h src/viewmodels/CylinderTestViewModel.h src/viewmodels/CameraTestViewModel.h src/viewmodels/DeviceConfigTestViewModel.h src/viewmodels/LoginViewModel.h src/viewmodels/UserManagementViewModel.h src/viewmodels/LogViewModel.h src/viewmodels/JoystickViewModel.h src/viewmodels/UdpTestViewModel.h src/infrastructure/input/JoystickHardware.h $(DISTDIR)/
-	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/state/StateStore.cpp src/core/command/CommandBus.cpp src/core/event/EventBus.cpp src/core/query/QueryBus.cpp src/core/CoreArchitecture.cpp src/application/ApplicationBootstrap.cpp src/application/config/ApplicationConfig.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorHandler.cpp src/application/error/ErrorManager.cpp src/application/security/SecurityPolicy.cpp src/application/security/AccessControl.cpp src/application/security/SecurityManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/communication/UdpConnectionInstance.cpp src/services/device/MotorService.cpp src/services/device/CylinderService.cpp src/services/device/CameraService.cpp src/services/device/workers/VideoDecoderWorker.cpp src/services/device/workers/VideoEncoderTask.cpp src/services/user/UserService.cpp src/services/log/LogService.cpp src/services/input/JoystickService.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/database/UserRepository.cpp src/infrastructure/database/LogRepository.cpp src/infrastructure/database/DatabaseUtils.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/handlers/SerialCommandHandler.cpp src/handlers/DeviceCommandHandler.cpp src/viewmodels/SerialTestViewModel.cpp src/viewmodels/MotorTestViewModel.cpp src/viewmodels/CylinderTestViewModel.cpp src/viewmodels/CameraTestViewModel.cpp src/viewmodels/DeviceConfigTestViewModel.cpp src/viewmodels/LoginViewModel.cpp src/viewmodels/UserManagementViewModel.cpp src/viewmodels/LogViewModel.cpp src/viewmodels/JoystickViewModel.cpp src/viewmodels/UdpTestViewModel.cpp src/infrastructure/input/JoystickHardware.cpp $(DISTDIR)/
+	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/state/StateStore.h src/core/command/CommandBus.h src/core/event/EventBus.h src/core/query/QueryBus.h src/core/CoreArchitecture.h src/application/ApplicationBootstrap.h src/application/config/ApplicationConfig.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorHandler.h src/application/error/ErrorManager.h src/application/security/SecurityPolicy.h src/application/security/AccessControl.h src/application/security/SecurityManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseCommand.h src/common/base/BaseEvent.h src/common/base/BaseQuery.h src/common/interfaces/IService.h src/common/interfaces/IStateStore.h src/common/interfaces/ICommand.h src/common/interfaces/IEvent.h src/common/interfaces/IQuery.h src/common/interfaces/IDeviceService.h src/common/interfaces/ICommunicationService.h src/common/interfaces/IUserService.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/communication/UdpConnectionInstance.h src/services/device/MotorService.h src/services/device/CylinderService.h src/services/device/CameraService.h src/services/device/workers/VideoDecoderWorker.h src/services/device/workers/VideoEncoderTask.h src/services/user/UserService.h src/services/log/LogService.h src/services/input/JoystickService.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/database/UserRepository.h src/infrastructure/database/LogRepository.h src/infrastructure/database/DatabaseUtils.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/commands/SerialCommands.h src/commands/ConfigCommands.h src/commands/ErrorCommands.h src/commands/SecurityCommands.h src/commands/DeviceCommands.h src/events/SerialEvents.h src/events/ConfigEvents.h src/events/ErrorEvents.h src/events/SecurityEvents.h src/events/DeviceEvents.h src/events/JoystickEvents.h src/events/CameraEvents.h src/events/UdpEvents.h src/events/LogEvents.h src/queries/SerialQueries.h src/queries/DeviceQueries.h src/handlers/SerialCommandHandler.h src/handlers/DeviceCommandHandler.h src/viewmodels/SerialTestViewModel.h src/viewmodels/MotorTestViewModel.h src/viewmodels/CylinderTestViewModel.h src/viewmodels/CameraTestViewModel.h src/viewmodels/DeviceConfigTestViewModel.h src/viewmodels/LoginViewModel.h src/viewmodels/UserManagementViewModel.h src/viewmodels/LogViewModel.h src/viewmodels/JoystickViewModel.h src/viewmodels/UdpTestViewModel.h src/viewmodels/SystemStateViewModel.h src/infrastructure/input/JoystickHardware.h $(DISTDIR)/
+	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/state/StateStore.cpp src/core/command/CommandBus.cpp src/core/event/EventBus.cpp src/core/query/QueryBus.cpp src/core/CoreArchitecture.cpp src/application/ApplicationBootstrap.cpp src/application/config/ApplicationConfig.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorHandler.cpp src/application/error/ErrorManager.cpp src/application/security/SecurityPolicy.cpp src/application/security/AccessControl.cpp src/application/security/SecurityManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/communication/UdpConnectionInstance.cpp src/services/device/MotorService.cpp src/services/device/CylinderService.cpp src/services/device/CameraService.cpp src/services/device/workers/VideoDecoderWorker.cpp src/services/device/workers/VideoEncoderTask.cpp src/services/user/UserService.cpp src/services/log/LogService.cpp src/services/input/JoystickService.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/database/UserRepository.cpp src/infrastructure/database/LogRepository.cpp src/infrastructure/database/DatabaseUtils.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/handlers/SerialCommandHandler.cpp src/handlers/DeviceCommandHandler.cpp src/viewmodels/SerialTestViewModel.cpp src/viewmodels/MotorTestViewModel.cpp src/viewmodels/CylinderTestViewModel.cpp src/viewmodels/CameraTestViewModel.cpp src/viewmodels/DeviceConfigTestViewModel.cpp src/viewmodels/LoginViewModel.cpp src/viewmodels/UserManagementViewModel.cpp src/viewmodels/LogViewModel.cpp src/viewmodels/JoystickViewModel.cpp src/viewmodels/UdpTestViewModel.cpp src/viewmodels/SystemStateViewModel.cpp src/infrastructure/input/JoystickHardware.cpp $(DISTDIR)/
 
 
 clean: compiler_clean 
@@ -821,6 +827,7 @@ build/release/rcc/qrc_qml.cpp: resources/qml.qrc \
 		resources/qml/views/developer/DeviceConfigTestView.qml \
 		resources/qml/views/developer/SerialTestView.qml \
 		resources/qml/views/developer/MotorTestView.qml \
+		resources/qml/views/developer/SystemStateView.qml \
 		resources/qml/views/developer/UserManagementView.qml \
 		resources/qml/views/developer/LogViewer.qml \
 		resources/qml/views/developer/UdpTestView.qml \
@@ -838,10 +845,10 @@ compiler_moc_predefs_clean:
 build/release/moc/moc_predefs.h: /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 	g++ -pipe -O2 -std=gnu++1z -Wall -Wextra -dM -E -o build/release/moc/moc_predefs.h /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 
-compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_LogService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_JoystickEvents.cpp build/release/moc/moc_CameraEvents.cpp build/release/moc/moc_UdpEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_JoystickViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_JoystickHardware.cpp
+compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_LogService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_JoystickEvents.cpp build/release/moc/moc_CameraEvents.cpp build/release/moc/moc_UdpEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_JoystickViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_JoystickHardware.cpp
 compiler_moc_header_clean:
 	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_StateStore.cpp build/release/moc/moc_CommandBus.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_QueryBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ApplicationConfig.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_AccessControl.cpp build/release/moc/moc_SecurityManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseCommand.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseQuery.cpp build/release/moc/moc_IService.cpp build/release/moc/moc_IStateStore.cpp build/release/moc/moc_ICommand.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_IQuery.cpp build/release/moc/moc_IDeviceService.cpp build/release/moc/moc_ICommunicationService.cpp build/release/moc/moc_IUserService.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_LogService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_SerialCommands.cpp build/release/moc/moc_ConfigCommands.cpp build/release/moc/moc_ErrorCommands.cpp build/release/moc/moc_SecurityCommands.cpp build/release/moc/moc_DeviceCommands.cpp build/release/moc/moc_SerialEvents.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_ErrorEvents.cpp build/release/moc/moc_SecurityEvents.cpp build/release/moc/moc_DeviceEvents.cpp build/release/moc/moc_JoystickEvents.cpp
-	-$(DEL_FILE) build/release/moc/moc_CameraEvents.cpp build/release/moc/moc_UdpEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_JoystickViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_JoystickHardware.cpp
+	-$(DEL_FILE) build/release/moc/moc_CameraEvents.cpp build/release/moc/moc_UdpEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialQueries.cpp build/release/moc/moc_DeviceQueries.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_JoystickViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_JoystickHardware.cpp
 build/release/moc/moc_ServiceContainer.cpp: src/core/container/ServiceContainer.h \
 		src/core/container/ServiceContainer_impl.h \
 		src/core/container/ServiceContainer.h \
@@ -1382,6 +1389,11 @@ build/release/moc/moc_UdpTestViewModel.cpp: src/viewmodels/UdpTestViewModel.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/UdpTestViewModel.h -o build/release/moc/moc_UdpTestViewModel.cpp
 
+build/release/moc/moc_SystemStateViewModel.cpp: src/viewmodels/SystemStateViewModel.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/SystemStateViewModel.h -o build/release/moc/moc_SystemStateViewModel.cpp
+
 build/release/moc/moc_JoystickHardware.cpp: src/infrastructure/input/JoystickHardware.h \
 		src/common/types/CoreTypes.h \
 		build/release/moc/moc_predefs.h \
@@ -1494,6 +1506,7 @@ build/release/obj/ApplicationBootstrap.o: src/application/ApplicationBootstrap.c
 		src/infrastructure/database/LogRepository.h \
 		src/viewmodels/JoystickViewModel.h \
 		src/viewmodels/UdpTestViewModel.h \
+		src/viewmodels/SystemStateViewModel.h \
 		src/services/log/LogService.h \
 		src/services/input/JoystickService.h \
 		src/infrastructure/input/JoystickHardware.h
@@ -1706,7 +1719,9 @@ build/release/obj/UserService.o: src/services/user/UserService.cpp src/services/
 		src/common/base/BaseEvent.h \
 		src/services/log/LogService.h \
 		src/application/log/LogLevel.h \
-		src/infrastructure/database/LogRepository.h
+		src/infrastructure/database/LogRepository.h \
+		src/core/state/StateStore.h \
+		src/common/interfaces/IStateStore.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserService.o src/services/user/UserService.cpp
 
 build/release/obj/LogService.o: src/services/log/LogService.cpp src/services/log/LogService.h \
@@ -1720,7 +1735,9 @@ build/release/obj/LogService.o: src/services/log/LogService.cpp src/services/log
 		src/common/interfaces/IService.h \
 		src/application/security/SecurityPolicy.h \
 		src/events/LogEvents.h \
-		src/common/base/BaseEvent.h
+		src/common/base/BaseEvent.h \
+		src/core/state/StateStore.h \
+		src/common/interfaces/IStateStore.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/LogService.o src/services/log/LogService.cpp
 
 build/release/obj/JoystickService.o: src/services/input/JoystickService.cpp src/services/input/JoystickService.h \
@@ -1949,6 +1966,22 @@ build/release/obj/UdpTestViewModel.o: src/viewmodels/UdpTestViewModel.cpp src/vi
 		src/services/communication/UdpConnectionInstance.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UdpTestViewModel.o src/viewmodels/UdpTestViewModel.cpp
 
+build/release/obj/SystemStateViewModel.o: src/viewmodels/SystemStateViewModel.cpp src/viewmodels/SystemStateViewModel.h \
+		src/core/state/StateStore.h \
+		src/common/interfaces/IStateStore.h \
+		src/common/types/CoreTypes.h \
+		src/common/interfaces/ICommunicationService.h \
+		src/common/interfaces/IService.h \
+		src/services/log/LogService.h \
+		src/application/log/LogLevel.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h \
+		src/infrastructure/database/LogRepository.h \
+		src/services/user/UserService.h \
+		src/common/interfaces/IUserService.h \
+		src/application/security/SecurityPolicy.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SystemStateViewModel.o src/viewmodels/SystemStateViewModel.cpp
+
 build/release/obj/JoystickHardware.o: src/infrastructure/input/JoystickHardware.cpp src/infrastructure/input/JoystickHardware.h \
 		src/common/types/CoreTypes.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/JoystickHardware.o src/infrastructure/input/JoystickHardware.cpp
@@ -2150,6 +2183,9 @@ build/release/obj/moc_JoystickViewModel.o: build/release/moc/moc_JoystickViewMod
 
 build/release/obj/moc_UdpTestViewModel.o: build/release/moc/moc_UdpTestViewModel.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_UdpTestViewModel.o build/release/moc/moc_UdpTestViewModel.cpp
+
+build/release/obj/moc_SystemStateViewModel.o: build/release/moc/moc_SystemStateViewModel.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_SystemStateViewModel.o build/release/moc/moc_SystemStateViewModel.cpp
 
 build/release/obj/moc_JoystickHardware.o: build/release/moc/moc_JoystickHardware.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_JoystickHardware.o build/release/moc/moc_JoystickHardware.cpp

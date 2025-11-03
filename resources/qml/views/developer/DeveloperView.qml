@@ -19,6 +19,7 @@ Rectangle {
     signal udpTestRequested()
     signal cylinderTestRequested()
     signal cameraTestRequested()
+    signal systemStateRequested()
     
     // 主布局
     ColumnLayout {
@@ -383,6 +384,30 @@ Rectangle {
                         font.pixelSize: 12
                         color: "#ecf0f1"
                     }
+                }
+            }
+
+            // 系统状态
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#2c3e50"
+                radius: 10
+                border.color: "#1f2d3a"
+                border.width: 2
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#3b4a5a"
+                    onExited: parent.color = "#2c3e50"
+                    onClicked: root.systemStateRequested()
+                }
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "🧭"; font.pixelSize: 48; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "系统状态"; font.pixelSize: 16; font.bold: true; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "统一状态查看"; font.pixelSize: 12; color: "#ecf0f1" }
                 }
             }
             

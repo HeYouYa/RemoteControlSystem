@@ -148,6 +148,18 @@ bool CameraService::registerCamera(quint8 cameraId, const CameraParams& params)
     // 更新StateStore
     updateCameraState(cameraId);
     
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -260,9 +272,69 @@ void CameraService::reloadCameraConfigs()
         params.retry_interval_ms = static_cast<quint16>(cameraObj.value("retry_interval_ms").toInt(300));
         params.recording_path = cameraObj.value("recording_path").toString("/tmp/recordings");
         
-        // 注册相机
-        if (!registerCamera(params.camera_id, params)) {
-            qWarning() << "[CameraService] 注册相机失败:" << params.id;
+        // 注册或最小化热更
+        quint8 camId = params.camera_id;
+        if (!m_cameras.contains(camId)) {
+            if (!registerCamera(camId, params)) {
+                qWarning() << "[CameraService] 注册相机失败:" << params.id;
+            }
+        } else {
+            // 已注册：计算差异并按映射采取动作
+            auto& ctx = m_cameras[camId];
+            const CameraParams old = ctx.params;
+            QStringList diffs;
+            bool needDecoderRestart = false;
+            bool needUdpReconnect = false;
+
+            if (old.rtsp_url != params.rtsp_url) { diffs << QString("rtsp_url: %1 -> %2").arg(old.rtsp_url, params.rtsp_url); needDecoderRestart = true; }
+            if (old.codec != params.codec) { diffs << QString("codec: %1 -> %2").arg(old.codec, params.codec); needDecoderRestart = true; }
+            if (old.resolution != params.resolution) { diffs << QString("resolution: %1 -> %2").arg(old.resolution, params.resolution); needDecoderRestart = true; }
+            if (old.frameRate != params.frameRate) { diffs << QString("frameRate: %1 -> %2").arg(old.frameRate).arg(params.frameRate); needDecoderRestart = true; }
+            if (old.username != params.username || old.password != params.password) { diffs << "auth changed"; needDecoderRestart = true; }
+
+            if (old.ip != params.ip || old.port != params.port) { diffs << QString("udp: %1:%2 -> %3:%4").arg(old.ip).arg(old.port).arg(params.ip).arg(params.port); needUdpReconnect = true; }
+            if (old.max_retry != params.max_retry || old.retry_interval_ms != params.retry_interval_ms) { diffs << QString("retry: %1/%2 -> %3/%4").arg(old.max_retry).arg(old.retry_interval_ms).arg(params.max_retry).arg(params.retry_interval_ms); needUdpReconnect = true; }
+
+            if (old.recording_path != params.recording_path) { diffs << QString("recording_path: %1 -> %2").arg(old.recording_path, params.recording_path); }
+
+            // 应用参数
+            ctx.params = params;
+
+            // 执行动作（先控制面，后解码）
+            if (needUdpReconnect) {
+                qCInfo(cameraService) << QString("[CameraService] 相机%1 UDP控制参数变更，重建控制连接").arg(camId);
+                destroyUdpConnection(camId);
+                createUdpConnection(camId);
+            }
+
+            if (needDecoderRestart) {
+                qCInfo(cameraService) << QString("[CameraService] 相机%1 视频参数变更，重启解码器").arg(camId);
+                // 如果当前在Streaming或Paused，重启解码器
+                const auto prevState = ctx.state.streamState;
+                bool wasRunning = (prevState == VideoStreamState::Streaming || prevState == VideoStreamState::Paused);
+                stopVideoDecoder(camId);
+                if (wasRunning) {
+                    if (!startVideoDecoder(camId)) {
+                        qCCritical(cameraService) << "[CameraService] 解码器重启失败，相机" << camId;
+                        if (m_logService) {
+                            m_logService->logDevice(QString::number(camId), "camera", "decoder_restart_failed", LogLevel::Critical, "视频参数变更后解码器重启失败");
+                        }
+                        // 回滚：尽力回滚旧参数（仅记录，详尽回滚可后续实现）
+                    }
+                }
+            }
+
+            if (!diffs.isEmpty()) {
+                qCInfo(cameraService) << QString("[CameraService] 相机%1参数变更: ").arg(camId) << diffs.join(", ");
+            }
+
+            // 更新状态
+            updateCameraState(camId);
+            if (m_eventBus) {
+                auto ev = std::make_shared<CameraStateChangedEvent>(camId, ctx.state);
+                m_eventBus->publish(ev);
+            }
+            emit cameraStateChanged(camId, ctx.state);
         }
     }
     
@@ -540,6 +612,14 @@ bool CameraService::startVideoStream(quint8 cameraId)
                                QString("启动视频流: %1").arg(ctx.params.rtsp_url));
     }
     
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -566,6 +646,10 @@ bool CameraService::stopVideoStream(quint8 cameraId)
                                LogLevel::Info, "停止视频流");
     }
     
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -589,6 +673,10 @@ bool CameraService::pauseVideoStream(quint8 cameraId)
     updateCameraState(cameraId);
     
     qDebug() << "[CameraService] 暂停视频流:" << cameraId;
+    if (m_eventBus) {
+        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
+        m_eventBus->publish(ev);
+    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;

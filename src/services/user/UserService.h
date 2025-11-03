@@ -14,6 +14,7 @@ namespace RCS {
 // 前向声明
 class UserRepository;
 class LogService;
+class IStateStore;
 
 /**
  * @brief 用户服务
@@ -53,6 +54,7 @@ public:
     void setEventBus(IEventBus* eventBus);
     void setUserRepository(UserRepository* repository);
     void setLogService(LogService* logService);
+    void setStateStore(IStateStore* stateStore) { m_stateStore = stateStore; }
     
     // ==================== 认证相关 ====================
     
@@ -108,6 +110,11 @@ public:
      * @return 统计信息
      */
     QVariantMap getActivityStatistics(int days = 7) const;
+
+    // ==================== 配置热更 ====================
+    bool reloadUserConfigs();
+    // 供上层触发一次状态发布（只读快照）
+    void requestStatePublish();
     
 private:
     /**
@@ -184,6 +191,8 @@ private:
     void publishUserLoggedOut(const QString& userId);
     void publishUserInfoChanged(const UserInfo& userInfo);
     void publishUserPermissionsChanged(const QString& userId, Permissions permissions);
+
+    void publishState();
     
     /**
      * @brief 定期清理过期会话(定时器回调)
@@ -193,6 +202,7 @@ private:
     UserRepository* m_repository;                   // 数据仓储
     IEventBus* m_eventBus;                          // 事件总线
     LogService* m_logService;                       // 日志服务
+    IStateStore* m_stateStore = nullptr;            // 状态中心
     QTimer* m_cleanupTimer;                         // 清理定时器
     mutable QMutex m_mutex;                         // 线程安全锁
     bool m_initialized;                             // 是否已初始化

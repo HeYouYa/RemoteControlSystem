@@ -437,6 +437,17 @@ void JoystickService::onJoystickConnected(int joystickId)
         qCDebug(joystickService) << "发布事件: JOYSTICK_CONNECTED, ID=" << joystickId;
     }
     
+    // 更新状态
+    if (m_stateStore) {
+        QVariantMap state;
+        state["joystickId"] = joystickId;
+        state["connected"] = true;
+        state["name"] = (joystickId == 0 ? "左手柄" : "右手柄");
+        state["connectedCount"] = getConnectedCount();
+        state["lastEventTime"] = QDateTime::currentDateTime();
+        m_stateStore->updateDeviceState(QString("joystick_%1").arg(joystickId), state);
+    }
+    
     // 记录日志
     if (m_logService) {
         m_logService->logDevice(QString::number(joystickId), "joystick", "connected",
@@ -474,6 +485,17 @@ void JoystickService::onJoystickDisconnected(int joystickId)
         auto event = std::make_shared<JoystickDisconnectedEvent>(joystickId, jsName);
         m_eventBus->publish(event);
         qCDebug(joystickService) << "发布事件: JOYSTICK_DISCONNECTED, ID=" << joystickId;
+    }
+    
+    // 更新状态
+    if (m_stateStore) {
+        QVariantMap state;
+        state["joystickId"] = joystickId;
+        state["connected"] = false;
+        state["name"] = (joystickId == 0 ? "左手柄" : "右手柄");
+        state["connectedCount"] = getConnectedCount();
+        state["lastEventTime"] = QDateTime::currentDateTime();
+        m_stateStore->updateDeviceState(QString("joystick_%1").arg(joystickId), state);
     }
     
     // 记录日志

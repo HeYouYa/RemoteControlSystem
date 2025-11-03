@@ -427,9 +427,20 @@ bool CylinderService::reloadCylinderConfigs()
             qCDebug(cylinderService) << QString("[CylinderService] 油缸%1已按配置注册").arg(i);
         } else {
             CylinderParams& params = m_cylinders[i].params;
+            QStringList diffs;
+            if (params.hasPositionSensor != newParams.hasPositionSensor) diffs << QString("hasPositionSensor: %1->%2").arg(params.hasPositionSensor).arg(newParams.hasPositionSensor);
+            if (!qFuzzyCompare(params.maxPosition + 1.0f, newParams.maxPosition + 1.0f)) diffs << QString("maxPosition: %1->%2").arg(params.maxPosition).arg(newParams.maxPosition);
+            if (!qFuzzyCompare(params.minPosition + 1.0f, newParams.minPosition + 1.0f)) diffs << QString("minPosition: %1->%2").arg(params.minPosition).arg(newParams.minPosition);
+            if (!qFuzzyCompare(params.safetyMargin + 1.0f, newParams.safetyMargin + 1.0f)) diffs << QString("safetyMargin: %1->%2").arg(params.safetyMargin).arg(newParams.safetyMargin);
+            if (params.extendTimeout != newParams.extendTimeout) diffs << QString("extendTimeout: %1->%2").arg(params.extendTimeout).arg(newParams.extendTimeout);
+            if (params.retractTimeout != newParams.retractTimeout) diffs << QString("retractTimeout: %1->%2").arg(params.retractTimeout).arg(newParams.retractTimeout);
             params = newParams;
             updatedCount++;
-            qCDebug(cylinderService) << QString("[CylinderService] 油缸%1配置已更新").arg(i);
+            if (!diffs.isEmpty()) {
+                qCInfo(cylinderService) << QString("[CylinderService] 油缸%1参数变更: ").arg(i) << diffs.join(", ");
+            } else {
+                qCDebug(cylinderService) << QString("[CylinderService] 油缸%1配置已更新（无参数差异）").arg(i);
+            }
         }
     }
     
@@ -641,7 +652,7 @@ void CylinderService::updateStateStore(quint8 cylinderId)
     stateData["lastError"] = state.lastError;
     stateData["lastUpdateTime"] = state.lastUpdateTime;
     
-    QString stateKey = QString("cylinder.%1.state").arg(cylinderId);
+    QString stateKey = QString("cylinder_%1").arg(cylinderId);
     m_stateStore->updateDeviceState(stateKey, stateData);
 }
 

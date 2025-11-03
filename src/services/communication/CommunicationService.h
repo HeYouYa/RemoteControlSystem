@@ -40,6 +40,10 @@ public:
     QString getName() const { return "CommunicationService"; }
     QString getVersion() const { return "1.0.0"; }
     void shutdown();
+    // 配置热更
+    bool reloadCommunicationConfigs();
+    // 提供给 ViewModel 的只读触发接口（非QML调用）：请求立即发布一次当前状态快照到 StateStore
+    void requestStateSnapshot() { publishState(); }
     
     // 核心架构依赖注入接口
     void setEventBus(IEventBus* eventBus) { m_eventBus = eventBus; }
@@ -98,12 +102,19 @@ private:
         QDateTime serviceStartTime;
         QDateTime lastActivity;
     } m_stats;
+    // 汇总指标（跨连接）
+    qint64 m_totalBytesSent = 0;
+    qint64 m_totalBytesReceived = 0;
+    int m_totalReconnects = 0; // 来自串口连接的重连累计（按需汇总）
+    QString m_lastErrorText;
+    QDateTime m_lastErrorAt;
     
     // 辅助方法
     std::shared_ptr<SerialConnectionInstance> createSerialConnection(const ConnectionConfig& config);
     void setupConnectionSignals(std::shared_ptr<SerialConnectionInstance> connection);
     QString generateConnectionId(CommunicationType type) const;
     void updateServiceStatistics(const QString& operation);
+    void publishState();
     ConnectionInfo createConnectionInfo(std::shared_ptr<SerialConnectionInstance> connection) const;
     bool validateConnectionConfig(const ConnectionConfig& config) const;
 };
