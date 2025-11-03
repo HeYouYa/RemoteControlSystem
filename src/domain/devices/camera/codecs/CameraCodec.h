@@ -3,115 +3,92 @@
 
 #include <QByteArray>
 #include <QtGlobal>
-#include <optional>
-#include "../../../../common/types/CoreTypes.h"
 
 namespace RCS {
 
 /**
- * @brief 相机协议编解码器
+ * @brief 相机PTZ协议编解码器
  * 
- * 负责构造相机命令数据包与验证/解析响应。
+ * 协议格式（A8Mini云台相机）：
+ * 帧结构: STX(0x6655,LE) | CTRL(1B) | LEN(2B,LE) | SEQ(2B,LE) | CMD(1B) | DATA | CRC16(2B,LE)
  * 
- * 相机协议帧结构:
- * STX(0x6655, 小端序发送为 0x55 0x66) | CTRL(1B) | LEN(2B, LE) | 
- * SEQ(2B, LE) | CMD(1B) | DATA | CRC16(2B, LE)
- * 
- * 注意：相机使用独立的CRC16-CCITT算法（多项式0x1021，初始值0x0000）
+ * - STX: 起始标志 0x6655 (小端序发送: 0x55 0x66)
+ * - CTRL: 控制字节 (默认0x01)
+ * - LEN: 数据长度 (小端序, 仅DATA部分)
+ * - SEQ: 序列号 (小端序)
+ * - CMD: 命令ID
+ * - DATA: 命令数据载荷
+ * - CRC16: CRC校验 (小端序, 覆盖从STX到DATA的所有字节)
  */
 class CameraCodec
 {
 public:
+    // ==================== 命令ID定义 ====================
+    
+    static constexpr quint8 CMD_GET_FIRMWARE_VERSION = 0x01;   ///< 获取固件版本
+    static constexpr quint8 CMD_GET_HARDWARE_ID = 0x02;        ///< 获取硬件ID
+    static constexpr quint8 CMD_SET_MANUAL_ZOOM = 0x05;        ///< 手动变焦
+    static constexpr quint8 CMD_SET_GIMBAL_TURN = 0x07;        ///< 云台转动
+    static constexpr quint8 CMD_GET_SYSTEM_INFO = 0x0A;        ///< 获取系统信息
+    static constexpr quint8 CMD_SET_SYSTEM_PARAMS = 0x0C;      ///< 设置系统参数
+    static constexpr quint8 CMD_GET_GIMBAL_ATTITUDE = 0x0D;    ///< 获取云台姿态
+    static constexpr quint8 CMD_SET_GIMBAL_ATTITUDE = 0x0E;    ///< 设置云台姿态
+    static constexpr quint8 CMD_SET_ABSOLUTE_ZOOM = 0x0F;      ///< 绝对变焦
+    static constexpr quint8 CMD_GET_ZOOM_MAX = 0x16;           ///< 获取最大变焦
+    static constexpr quint8 CMD_GET_ZOOM = 0x18;               ///< 获取当前变焦
+    static constexpr quint8 CMD_GET_GIMBAL_MODE = 0x19;        ///< 获取云台模式
+    static constexpr quint8 CMD_GET_ENCODING_PARAMS = 0x20;    ///< 获取编码参数
+    static constexpr quint8 CMD_SET_ENCODING_PARAMS = 0x21;    ///< 设置编码参数
+    static constexpr quint8 CMD_SET_UTC_TIME = 0x30;           ///< 设置UTC时间
+    static constexpr quint8 CMD_SET_REBOOT = 0x80;             ///< 重启设备
+    
     /**
-     * @brief 构造相机命令帧
+     * @brief 构造命令帧
      * @param cmdId 命令ID
-     * @param payload 命令载荷数据
+     * @param payload 数据载荷
      * @param seq 序列号
-     * @param ctrl 控制字节 (默认0x01)
-     * @return 完整的命令帧（包含STX、长度、序列号、CRC）
+     * @param ctrl 控制字节（默认0x01）
+     * @return 完整的命令帧（含头、CRC）
      */
-    static QByteArray buildCommand(quint8 cmdId, 
-                                   const QByteArray& payload = QByteArray(), 
-                                   quint16 seq = 0, 
-                                   quint8 ctrl = 0x01);
+    static QByteArray buildCommand(quint8 cmdId, const QByteArray& payload, 
+                                   quint16 seq, quint8 ctrl = 0x01);
     
     /**
-     * @brief 解析相机响应帧
-     * @param packet 接收到的完整数据包
+     * @brief 解析响应帧
+     * @param packet 接收到的数据包
      * @param cmdIdOut 输出：命令ID
-     * @param payloadOut 输出：载荷数据
-     * @return true 解析成功，false 失败（CRC错误或格式错误）
+     * @param payloadOut 输出：数据载荷（不含头和CRC）
+     * @return 解析是否成功（验证STX和CRC）
      */
-    static bool parsePacket(const QByteArray& packet, 
-                           quint8& cmdIdOut, 
-                           QByteArray& payloadOut);
+    static bool parsePacket(const QByteArray& packet, quint8& cmdIdOut, QByteArray& payloadOut);
     
     /**
-     * @brief 计算CRC16-CCITT校验值
-     * @param data 待计算的数据
-     * @return CRC16校验值
+     * @brief 构造云台转动命令载荷
+     * @param panSpeed 水平转速 (-100到100, 负值左转，正值右转)
+     * @param tiltSpeed 垂直转速 (-100到100, 负值下转，正值上转)
+     * @return 云台转动命令的DATA部分
+     */
+    static QByteArray buildGimbalTurnPayload(qint16 panSpeed, qint16 tiltSpeed);
+    
+    /**
+     * @brief 构造变焦命令载荷
+     * @param zoomSpeed 变焦速度 (-100到100, 负值缩小，正值放大)
+     * @return 变焦命令的DATA部分
+     */
+    static QByteArray buildZoomPayload(qint16 zoomSpeed);
+    
+private:
+    /**
+     * @brief 计算CRC16校验码
+     * @param data 待校验数据
+     * @return CRC16值
      */
     static quint16 calculateCRC16(const QByteArray& data);
     
-    // ==================== 常用命令构造 ====================
-    
-    /**
-     * @brief 构造拍照命令
-     * @param seq 序列号
-     * @return 拍照命令帧
-     */
-    static QByteArray buildTakePhotoCommand(quint16 seq = 0);
-    
-    /**
-     * @brief 构造开始录像命令
-     * @param seq 序列号
-     * @return 开始录像命令帧
-     */
-    static QByteArray buildStartRecordingCommand(quint16 seq = 0);
-    
-    /**
-     * @brief 构造停止录像命令
-     * @param seq 序列号
-     * @return 停止录像命令帧
-     */
-    static QByteArray buildStopRecordingCommand(quint16 seq = 0);
-    
-    /**
-     * @brief 构造开始视频流命令
-     * @param seq 序列号
-     * @return 开始视频流命令帧
-     */
-    static QByteArray buildStartStreamCommand(quint16 seq = 0);
-    
-    /**
-     * @brief 构造停止视频流命令
-     * @param seq 序列号
-     * @return 停止视频流命令帧
-     */
-    static QByteArray buildStopStreamCommand(quint16 seq = 0);
-    
-    /**
-     * @brief 构造获取状态命令
-     * @param seq 序列号
-     * @return 获取状态命令帧
-     */
-    static QByteArray buildGetStatusCommand(quint16 seq = 0);
-    
-    /**
-     * @brief 构造重置相机命令
-     * @param seq 序列号
-     * @return 重置命令帧
-     */
-    static QByteArray buildResetCommand(quint16 seq = 0);
-    
-private:
-    // 协议常量
-    static constexpr quint8 STX_FIRST = 0x55;   // 帧头第一字节
-    static constexpr quint8 STX_SECOND = 0x66;  // 帧头第二字节
-    static constexpr int MIN_PACKET_SIZE = 10;  // 最小包长度
+    // CRC16查找表
+    static const quint16 CRC16_TABLE[256];
 };
 
 } // namespace RCS
 
 #endif // RCS_CAMERA_CODEC_H
-

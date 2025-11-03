@@ -8,6 +8,7 @@
 #include "../services/communication/CommunicationService.h"
 #include "../services/device/MotorService.h"
 #include "../services/device/CylinderService.h"
+#include "../services/device/CameraService.h"
 #include "../handlers/SerialCommandHandler.h"
 #include "../handlers/DeviceCommandHandler.h"
 #include "../viewmodels/SerialTestViewModel.h"
@@ -480,7 +481,29 @@ bool ApplicationBootstrap::configureBaseServices()
         // 6.1 由 CylinderService 自行从配置加载并注册
         cylinderService->reloadCylinderConfigs();
         
-        // 7. 创建 JoystickService
+        // 7. 创建并注册 CameraService
+        qCDebug(bootstrap) << "创建 CameraService";
+        auto cameraService = std::make_shared<CameraService>(this);
+        
+        // 注册到服务容器
+        m_container->registerService(cameraService);
+        qCDebug(bootstrap) << "CameraService 已注册到容器";
+        
+        // 自动注入依赖
+        m_container->injectDependencies(cameraService);
+        qCDebug(bootstrap) << "CameraService 自动依赖注入完成";
+        
+        // 初始化服务
+        if (!cameraService->initialize()) {
+            qCCritical(bootstrap) << "CameraService 初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "CameraService 初始化完成";
+        
+        // 7.1 TODO: 从配置文件加载相机配置
+        // cameraService->reloadCameraConfigs();
+        
+        // 8. 创建 JoystickService
         qCDebug(bootstrap) << "创建 JoystickService";
         auto joystickService = std::make_shared<JoystickService>(this);
         

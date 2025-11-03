@@ -1,0 +1,805 @@
+#include "CameraService.h"
+#include "../../common/interfaces/ICommunicationService.h"
+#include "../../services/log/LogService.h"
+#include "../../application/config/ConfigurationManager.h"
+#include "../../events/DeviceEvents.h"
+#include "../../core/event/EventBus.h"
+#include "../../domain/devices/camera/codecs/CameraCodec.h"
+#include <QDebug>
+#include <QLoggingCategory>
+#include <QTimer>
+
+Q_LOGGING_CATEGORY(cameraService, "RCS.CameraService")
+
+namespace RCS {
+
+CameraService::CameraService(QObject* parent)
+    : QObject(parent)
+    , m_sequenceNumber(0)
+    , m_eventBus(nullptr)
+    , m_stateStore(nullptr)
+    , m_commService(nullptr)
+    , m_logService(nullptr)
+    , m_configManager(nullptr)
+    , m_initialized(false)
+{
+    qDebug() << "[CameraService] 创建相机服务";
+}
+
+CameraService::~CameraService()
+{
+    shutdown();
+    qDebug() << "[CameraService] 销毁相机服务";
+}
+
+bool CameraService::initialize()
+{
+    qDebug() << "[CameraService] 初始化相机服务";
+    
+    if (!m_eventBus || !m_stateStore || !m_commService) {
+        qWarning() << "[CameraService] 依赖注入未完成，无法初始化";
+        return false;
+    }
+    
+    // TODO: 订阅UDP数据接收事件（待创建UdpEvents.h后实现）
+    // m_eventBus->subscribe("UDP_DATA_RECEIVED", [this](std::shared_ptr<IEvent> event) {
+    //     auto udpEvent = std::dynamic_pointer_cast<UdpDataReceivedEvent>(event);
+    //     if (udpEvent) {
+    //         onUdpDataReceived(udpEvent->connectionId(), udpEvent->data());
+    //     }
+    // });
+    
+    // 订阅配置重载事件
+    m_eventBus->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
+        Q_UNUSED(event);
+        if (m_configManager) {
+            // TODO: 重载相机配置
+            qDebug() << "[CameraService] 配置重载事件（待实现重载逻辑）";
+        }
+    });
+    
+    m_initialized = true;
+    qDebug() << "[CameraService] 相机服务初始化完成";
+    return true;
+}
+
+void CameraService::shutdown()
+{
+    QMutexLocker locker(&m_mutex);
+    qDebug() << "[CameraService] 关闭相机服务，当前管理" << m_cameras.size() << "个相机";
+    
+    // 停止所有相机的视频流和解码器
+    auto cameraIds = m_cameras.keys();
+    for (quint8 cameraId : cameraIds) {
+        stopVideoStream(cameraId);
+        unregisterCamera(cameraId);
+    }
+    
+    m_cameras.clear();
+    m_initialized = false;
+}
+
+void CameraService::setEventBus(IEventBus* eventBus)
+{
+    m_eventBus = eventBus;
+}
+
+void CameraService::setStateStore(IStateStore* stateStore)
+{
+    m_stateStore = stateStore;
+}
+
+void CameraService::setCommunicationService(ICommunicationService* commService)
+{
+    m_commService = commService;
+}
+
+void CameraService::setLogService(LogService* logService)
+{
+    m_logService = logService;
+    qDebug() << "[CameraService] LogService已注入";
+}
+
+void CameraService::setConfigurationManager(ConfigurationManager* configManager)
+{
+    m_configManager = configManager;
+    qDebug() << "[CameraService] ConfigurationManager已注入";
+}
+
+// ==================== 相机注册/注销 ====================
+
+bool CameraService::registerCamera(quint8 cameraId, const CameraParams& params)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (m_cameras.contains(cameraId)) {
+        qWarning() << "[CameraService] 相机已注册:" << cameraId;
+        return false;
+    }
+    
+    CameraContext ctx;
+    ctx.params = params;
+    ctx.state.id = params.id;
+    ctx.state.camera_id = cameraId;
+    ctx.state.name = params.name;
+    ctx.state.controlMode = CameraControlMode::Manual;
+    ctx.state.lastUpdate = QDateTime::currentDateTime();
+    
+    m_cameras.insert(cameraId, ctx);
+    
+    qDebug() << "[CameraService] 注册相机:" << cameraId << params.id << params.name;
+    
+    // 记录设备日志
+    if (m_logService) {
+        m_logService->logDevice(QString::number(cameraId), "camera", "registered",
+                               LogLevel::Info, 
+                               QString("注册相机: ID=%1, 名称=%2, RTSP=%3")
+                                   .arg(cameraId).arg(params.name).arg(params.rtsp_url));
+    }
+    
+    // 更新StateStore
+    updateCameraState(cameraId);
+    
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+void CameraService::unregisterCamera(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        qWarning() << "[CameraService] 相机未注册:" << cameraId;
+        return;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 停止视频流
+    if (ctx.state.streamState != VideoStreamState::Idle) {
+        stopVideoStream(cameraId);
+    }
+    
+    // 停止录制
+    if (ctx.state.recordingState != RecordingState::Idle) {
+        stopRecording(cameraId);
+    }
+    
+    // 断开UDP连接
+    destroyUdpConnection(cameraId);
+    
+    // 停止解码器
+    stopVideoDecoder(cameraId);
+    
+    // 记录日志
+    if (m_logService) {
+        m_logService->logDevice(QString::number(cameraId), "camera", "unregistered",
+                               LogLevel::Info, 
+                               QString("注销相机: ID=%1").arg(cameraId));
+    }
+    
+    m_cameras.remove(cameraId);
+    qDebug() << "[CameraService] 注销相机:" << cameraId;
+}
+
+CameraInfo CameraService::getCameraState(quint8 cameraId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return CameraInfo();
+    }
+    
+    return m_cameras[cameraId].state;
+}
+
+CameraParams CameraService::getCameraParams(quint8 cameraId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return CameraParams();
+    }
+    
+    return m_cameras[cameraId].params;
+}
+
+QList<quint8> CameraService::getAllCameraIds() const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_cameras.keys();
+}
+
+// ==================== 私有方法：状态更新 ====================
+
+void CameraService::updateCameraState(quint8 cameraId)
+{
+    if (!m_cameras.contains(cameraId)) {
+        return;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    ctx.state.lastUpdate = QDateTime::currentDateTime();
+    
+    // 更新StateStore
+    if (m_stateStore) {
+        QVariantMap stateData;
+        stateData["id"] = ctx.state.id;
+        stateData["camera_id"] = ctx.state.camera_id;
+        stateData["name"] = ctx.state.name;
+        stateData["streamState"] = static_cast<int>(ctx.state.streamState);
+        stateData["recordingState"] = static_cast<int>(ctx.state.recordingState);
+        stateData["controlMode"] = static_cast<int>(ctx.state.controlMode);
+        stateData["isTracking"] = ctx.state.isTracking;
+        stateData["control_connected"] = ctx.state.control_connected;
+        stateData["video_connected"] = ctx.state.video_connected;
+        
+        m_stateStore->setState(QString("camera.%1").arg(cameraId), stateData);
+    }
+}
+
+void CameraService::publishCameraEvent(quint8 cameraId, const QString& eventType, const QVariantMap& data)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    // TODO: 创建相机事件类并发布
+    // auto event = std::make_shared<CameraEvent>(cameraId, eventType, data);
+    // m_eventBus->publish(event);
+    
+    Q_UNUSED(cameraId);
+    Q_UNUSED(eventType);
+    Q_UNUSED(data);
+}
+
+// ==================== UDP连接管理 ====================
+
+bool CameraService::createUdpConnection(quint8 cameraId)
+{
+    if (!m_cameras.contains(cameraId) || !m_commService) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    const auto& params = ctx.params;
+    
+    // 构建UDP连接ID
+    QString connectionId = QString("camera_udp_%1").arg(cameraId);
+    
+    // 创建UDP连接配置
+    ConnectionConfig config;
+    config.connectionId = connectionId;
+    config.type = CommunicationType::UDP;
+    config.name = QString("Camera %1 PTZ Control").arg(cameraId);
+    config.parameters["host"] = params.ip;
+    config.parameters["port"] = params.port;
+    config.autoReconnect = false;
+    
+    // 创建连接
+    if (m_commService->createConnection(config)) {
+        ctx.udpConnectionId = connectionId;
+        ctx.state.control_connected = true;
+        
+        qDebug() << "[CameraService] UDP连接创建成功:" << connectionId 
+                 << params.ip << ":" << params.port;
+        
+        updateCameraState(cameraId);
+        return true;
+    }
+    
+    qWarning() << "[CameraService] UDP连接创建失败:" << cameraId;
+    return false;
+}
+
+void CameraService::destroyUdpConnection(quint8 cameraId)
+{
+    if (!m_cameras.contains(cameraId) || !m_commService) {
+        return;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (!ctx.udpConnectionId.isEmpty()) {
+        m_commService->closeConnection(ctx.udpConnectionId);
+        ctx.udpConnectionId.clear();
+        ctx.state.control_connected = false;
+        
+        qDebug() << "[CameraService] UDP连接已关闭:" << cameraId;
+        updateCameraState(cameraId);
+    }
+}
+
+// ==================== 视频解码器管理 ====================
+
+bool CameraService::startVideoDecoder(quint8 cameraId)
+{
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // TODO: 创建VideoDecoderWorker并启动
+    // 当前占位实现
+    qDebug() << "[CameraService] 启动视频解码器（占位）:" << cameraId << ctx.params.rtsp_url;
+    
+    ctx.state.video_connected = true;
+    ctx.state.streamState = VideoStreamState::Streaming;
+    updateCameraState(cameraId);
+    
+    return true;
+}
+
+void CameraService::stopVideoDecoder(quint8 cameraId)
+{
+    if (!m_cameras.contains(cameraId)) {
+        return;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // TODO: 停止VideoDecoderWorker
+    qDebug() << "[CameraService] 停止视频解码器（占位）:" << cameraId;
+    
+    if (ctx.decoderWorker) {
+        // 停止并清理
+        ctx.decoderWorker = nullptr;
+    }
+    
+    if (ctx.decoderThread) {
+        ctx.decoderThread = nullptr;
+    }
+    
+    ctx.state.video_connected = false;
+    ctx.state.streamState = VideoStreamState::Idle;
+    updateCameraState(cameraId);
+}
+
+// ==================== 视频流控制 ====================
+
+bool CameraService::startVideoStream(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        qWarning() << "[CameraService] 相机未注册:" << cameraId;
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.streamState == VideoStreamState::Streaming) {
+        qDebug() << "[CameraService] 视频流已在运行:" << cameraId;
+        return true;
+    }
+    
+    qDebug() << "[CameraService] 启动视频流:" << cameraId;
+    
+    // 启动解码器
+    if (!startVideoDecoder(cameraId)) {
+        qWarning() << "[CameraService] 启动解码器失败:" << cameraId;
+        return false;
+    }
+    
+    // 记录日志
+    if (m_logService) {
+        m_logService->logDevice(QString::number(cameraId), "camera", "stream_started",
+                               LogLevel::Info, 
+                               QString("启动视频流: %1").arg(ctx.params.rtsp_url));
+    }
+    
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+bool CameraService::stopVideoStream(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    qDebug() << "[CameraService] 停止视频流:" << cameraId;
+    
+    // 停止解码器
+    stopVideoDecoder(cameraId);
+    
+    // 记录日志
+    if (m_logService) {
+        m_logService->logDevice(QString::number(cameraId), "camera", "stream_stopped",
+                               LogLevel::Info, "停止视频流");
+    }
+    
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+bool CameraService::pauseVideoStream(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.streamState != VideoStreamState::Streaming) {
+        return false;
+    }
+    
+    ctx.state.streamState = VideoStreamState::Paused;
+    updateCameraState(cameraId);
+    
+    qDebug() << "[CameraService] 暂停视频流:" << cameraId;
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+bool CameraService::resumeVideoStream(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.streamState != VideoStreamState::Paused) {
+        return false;
+    }
+    
+    ctx.state.streamState = VideoStreamState::Streaming;
+    updateCameraState(cameraId);
+    
+    qDebug() << "[CameraService] 恢复视频流:" << cameraId;
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+// ==================== PTZ控制 ====================
+
+bool CameraService::setControlMode(quint8 cameraId, CameraControlMode mode)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    ctx.state.controlMode = mode;
+    
+    qDebug() << "[CameraService] 设置控制模式:" << cameraId 
+             << (mode == CameraControlMode::Manual ? "手动" : "自动跟踪");
+    
+    updateCameraState(cameraId);
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 检查控制模式
+    if (ctx.state.controlMode != CameraControlMode::Manual) {
+        qWarning() << "[CameraService] 非手动模式，无法控制云台:" << cameraId;
+        return false;
+    }
+    
+    // 构建PTZ控制包
+    QByteArray packet = buildPtzControlPacket(cameraId, control);
+    
+    // 发送UDP命令
+    bool success = sendPtzCommand(cameraId, packet);
+    
+    if (success) {
+        qDebug() << "[CameraService] 云台控制:" << cameraId 
+                 << "Pan:" << control.panSpeed 
+                 << "Tilt:" << control.tiltSpeed;
+    }
+    
+    return success;
+}
+
+bool CameraService::stopGimbal(quint8 cameraId)
+{
+    GimbalControl stopControl;
+    stopControl.cameraId = cameraId;
+    stopControl.stop = true;
+    
+    return controlGimbal(cameraId, stopControl);
+}
+
+bool CameraService::resetGimbalPosition(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    qDebug() << "[CameraService] 重置云台位置（占位）:" << cameraId;
+    
+    // TODO: 实现云台复位协议
+    
+    return true;
+}
+
+// ==================== PTZ协议（占位） ====================
+
+bool CameraService::sendPtzCommand(quint8 cameraId, const QByteArray& command)
+{
+    if (!m_cameras.contains(cameraId) || !m_commService) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.udpConnectionId.isEmpty()) {
+        // 创建UDP连接
+        if (!createUdpConnection(cameraId)) {
+            return false;
+        }
+    }
+    
+    // 发送UDP数据
+    return m_commService->sendData(ctx.udpConnectionId, command);
+}
+
+QByteArray CameraService::buildPtzControlPacket(quint8 cameraId, const GimbalControl& control)
+{
+    Q_UNUSED(cameraId);  // cameraId已在路由层使用，协议层不需要
+    
+    QByteArray packet;
+    
+    // 如果是停止命令，发送全0速度
+    if (control.stop) {
+        QByteArray payload = CameraCodec::buildGimbalTurnPayload(0, 0);
+        packet = CameraCodec::buildCommand(CameraCodec::CMD_SET_GIMBAL_TURN, 
+                                          payload, 
+                                          m_sequenceNumber++);
+        
+        qDebug() << "[CameraService] 构建PTZ停止命令:" << packet.toHex();
+        return packet;
+    }
+    
+    // 云台转动控制
+    if (control.panSpeed != 0.0f || control.tiltSpeed != 0.0f) {
+        // 将float速度转换为qint16 (-100 到 100)
+        qint16 panSpeed = static_cast<qint16>(qBound(-100.0f, control.panSpeed, 100.0f));
+        qint16 tiltSpeed = static_cast<qint16>(qBound(-100.0f, control.tiltSpeed, 100.0f));
+        
+        QByteArray payload = CameraCodec::buildGimbalTurnPayload(panSpeed, tiltSpeed);
+        packet = CameraCodec::buildCommand(CameraCodec::CMD_SET_GIMBAL_TURN, 
+                                          payload, 
+                                          m_sequenceNumber++);
+        
+        qDebug() << "[CameraService] 构建PTZ转动命令: Pan=" << panSpeed 
+                 << "Tilt=" << tiltSpeed << "Hex:" << packet.toHex();
+    }
+    
+    // 变焦控制
+    if (control.zoomSpeed != 0.0f) {
+        qint16 zoomSpeed = static_cast<qint16>(qBound(-100.0f, control.zoomSpeed, 100.0f));
+        
+        QByteArray payload = CameraCodec::buildZoomPayload(zoomSpeed);
+        packet = CameraCodec::buildCommand(CameraCodec::CMD_SET_MANUAL_ZOOM, 
+                                          payload, 
+                                          m_sequenceNumber++);
+        
+        qDebug() << "[CameraService] 构建变焦命令: Zoom=" << zoomSpeed 
+                 << "Hex:" << packet.toHex();
+    }
+    
+    return packet;
+}
+
+// ==================== 录制控制 ====================
+
+QString CameraService::generateRecordingFilename(quint8 cameraId)
+{
+    QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+    return QString("camera%1_%2.mp4").arg(cameraId).arg(timestamp);
+}
+
+bool CameraService::startRecording(quint8 cameraId, const QString& outputPath)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.recordingState != RecordingState::Idle) {
+        qWarning() << "[CameraService] 已在录制中:" << cameraId;
+        return false;
+    }
+    
+    // 生成录制文件路径
+    QString filePath = outputPath.isEmpty() ? 
+        ctx.params.recording_path + "/" + generateRecordingFilename(cameraId) : outputPath;
+    
+    ctx.currentRecordingFile = filePath;
+    ctx.recordingStartTime = QDateTime::currentDateTime();
+    ctx.state.recordingState = RecordingState::Recording;
+    ctx.state.recordingFilePath = filePath;
+    
+    qDebug() << "[CameraService] 开始录制（占位）:" << cameraId << filePath;
+    
+    // TODO: 实现FFmpeg录制逻辑
+    
+    updateCameraState(cameraId);
+    emit recordingStateChanged(cameraId, RecordingState::Recording, filePath);
+    
+    return true;
+}
+
+bool CameraService::stopRecording(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.recordingState == RecordingState::Idle) {
+        return true;
+    }
+    
+    qDebug() << "[CameraService] 停止录制:" << cameraId;
+    
+    // TODO: 停止FFmpeg录制
+    
+    ctx.state.recordingState = RecordingState::Idle;
+    ctx.state.recordingFilePath.clear();
+    ctx.currentRecordingFile.clear();
+    
+    updateCameraState(cameraId);
+    emit recordingStateChanged(cameraId, RecordingState::Idle, QString());
+    
+    return true;
+}
+
+bool CameraService::pauseRecording(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.recordingState != RecordingState::Recording) {
+        return false;
+    }
+    
+    ctx.state.recordingState = RecordingState::Paused;
+    updateCameraState(cameraId);
+    
+    qDebug() << "[CameraService] 暂停录制:" << cameraId;
+    emit recordingStateChanged(cameraId, RecordingState::Paused, ctx.currentRecordingFile);
+    
+    return true;
+}
+
+bool CameraService::resumeRecording(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    if (ctx.state.recordingState != RecordingState::Paused) {
+        return false;
+    }
+    
+    ctx.state.recordingState = RecordingState::Recording;
+    updateCameraState(cameraId);
+    
+    qDebug() << "[CameraService] 恢复录制:" << cameraId;
+    emit recordingStateChanged(cameraId, RecordingState::Recording, ctx.currentRecordingFile);
+    
+    return true;
+}
+
+// ==================== 自动跟踪 ====================
+
+bool CameraService::startTracking(quint8 cameraId, const QRectF& bbox)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 切换到自动跟踪模式
+    ctx.state.controlMode = CameraControlMode::AutoTrack;
+    ctx.state.isTracking = true;
+    ctx.state.trackingBox = bbox;
+    
+    qDebug() << "[CameraService] 开始目标跟踪（占位）:" << cameraId << bbox;
+    
+    // TODO: 启动跟踪Worker
+    
+    updateCameraState(cameraId);
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
+bool CameraService::stopTracking(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    ctx.state.isTracking = false;
+    ctx.state.trackingBox = QRectF();
+    ctx.state.trackingConfidence = 0.0f;
+    
+    qDebug() << "[CameraService] 停止目标跟踪:" << cameraId;
+    
+    // TODO: 停止跟踪Worker
+    
+    updateCameraState(cameraId);
+    emit trackingLost(cameraId);
+    
+    return true;
+}
+
+// ==================== 事件处理 ====================
+
+void CameraService::onVideoFrameDecoded(const QImage& frame)
+{
+    // TODO: 确定是哪个相机的帧
+    // 当前占位实现
+    Q_UNUSED(frame);
+}
+
+void CameraService::onDecoderError(const QString& errorMessage)
+{
+    qWarning() << "[CameraService] 解码器错误:" << errorMessage;
+    // TODO: 处理解码错误
+}
+
+void CameraService::onUdpDataReceived(const QString& connectionId, const QByteArray& data)
+{
+    // TODO: 解析UDP响应数据
+    qDebug() << "[CameraService] UDP数据接收:" << connectionId << data.size() << "bytes";
+}
+
+} // namespace RCS
+
