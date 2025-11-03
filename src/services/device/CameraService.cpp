@@ -3,6 +3,8 @@
 #include "../../services/log/LogService.h"
 #include "../../application/config/ConfigurationManager.h"
 #include "../../events/DeviceEvents.h"
+#include "../../events/CameraEvents.h"
+#include "../../events/UdpEvents.h"
 #include "../../core/event/EventBus.h"
 #include "../../domain/devices/camera/codecs/CameraCodec.h"
 #include "workers/VideoDecoderWorker.h"
@@ -13,6 +15,8 @@
 #include <QThread>
 #include <QThreadPool>
 #include <QDir>
+#include <QJsonObject>
+#include <QJsonArray>
 
 Q_LOGGING_CATEGORY(cameraService, "RCS.CameraService")
 
@@ -46,20 +50,19 @@ bool CameraService::initialize()
         return false;
     }
     
-    // TODO: 订阅UDP数据接收事件（待创建UdpEvents.h后实现）
-    // m_eventBus->subscribe("UDP_DATA_RECEIVED", [this](std::shared_ptr<IEvent> event) {
-    //     auto udpEvent = std::dynamic_pointer_cast<UdpDataReceivedEvent>(event);
-    //     if (udpEvent) {
-    //         onUdpDataReceived(udpEvent->connectionId(), udpEvent->data());
-    //     }
-    // });
+    // 订阅UDP数据接收事件
+    m_eventBus->subscribe("UDP_DATA_RECEIVED", [this](std::shared_ptr<IEvent> event) {
+        auto udpEvent = std::dynamic_pointer_cast<UdpDataReceivedEvent>(event);
+        if (udpEvent) {
+            onUdpDataReceived(udpEvent->connectionId(), udpEvent->data());
+        }
+    });
     
     // 订阅配置重载事件
     m_eventBus->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
         Q_UNUSED(event);
         if (m_configManager) {
-            // TODO: 重载相机配置
-            qDebug() << "[CameraService] 配置重载事件（待实现重载逻辑）";
+            reloadCameraConfigs();
         }
     });
     
@@ -216,6 +219,56 @@ QList<quint8> CameraService::getAllCameraIds() const
     return m_cameras.keys();
 }
 
+void CameraService::reloadCameraConfigs()
+{
+    if (!m_configManager) {
+        qWarning() << "[CameraService] ConfigurationManager未设置";
+        return;
+    }
+    
+    qDebug() << "[CameraService] 重载相机配置";
+    
+    // 从配置文件获取设备配置
+    QVariantMap deviceConfig = m_configManager->getDeviceConfig("config/device_config.json");
+    
+    if (deviceConfig.isEmpty()) {
+        qWarning() << "[CameraService] 设备配置为空";
+        return;
+    }
+    
+    // 解析相机配置
+    QVariantList cameras = deviceConfig.value("cameras").toList();
+    
+    qDebug() << "[CameraService] 找到" << cameras.size() << "个相机配置";
+    
+    for (const QVariant& cameraVar : cameras) {
+        QVariantMap cameraMap = cameraVar.toMap();
+        
+        CameraParams params;
+        params.id = cameraMap.value("id").toString();
+        params.camera_id = cameraMap.value("camera_id").toUInt();
+        params.name = cameraMap.value("name").toString();
+        params.ip = cameraMap.value("ip").toString();
+        params.port = cameraMap.value("port", 37260).toUInt();
+        params.rtsp_url = cameraMap.value("rtsp_url").toString();
+        params.username = cameraMap.value("username").toString();
+        params.password = cameraMap.value("password").toString();
+        params.resolution = cameraMap.value("resolution", "1920x1080").toString();
+        params.frameRate = cameraMap.value("frameRate", 25).toUInt();
+        params.codec = cameraMap.value("codec", "h264").toString();
+        params.max_retry = cameraMap.value("max_retry", 5).toUInt();
+        params.retry_interval_ms = cameraMap.value("retry_interval_ms", 300).toUInt();
+        params.recording_path = cameraMap.value("recording_path", "/tmp/recordings").toString();
+        
+        // 注册相机
+        if (!registerCamera(params.camera_id, params)) {
+            qWarning() << "[CameraService] 注册相机失败:" << params.id;
+        }
+    }
+    
+    qDebug() << "[CameraService] 相机配置重载完成";
+}
+
 // ==================== 私有方法：状态更新 ====================
 
 void CameraService::updateCameraState(quint8 cameraId)
@@ -250,13 +303,11 @@ void CameraService::publishCameraEvent(quint8 cameraId, const QString& eventType
         return;
     }
     
-    // TODO: 创建相机事件类并发布
-    // auto event = std::make_shared<CameraEvent>(cameraId, eventType, data);
-    // m_eventBus->publish(event);
+    // 创建并发布相机事件
+    auto event = std::make_shared<CameraEvent>(cameraId, eventType, data);
+    m_eventBus->publish(event);
     
-    Q_UNUSED(cameraId);
-    Q_UNUSED(eventType);
-    Q_UNUSED(data);
+    qDebug() << "[CameraService] 发布相机事件:" << eventType << "相机ID:" << cameraId;
 }
 
 // ==================== UDP连接管理 ====================
@@ -635,11 +686,37 @@ bool CameraService::resetGimbalPosition(quint8 cameraId)
         return false;
     }
     
-    qDebug() << "[CameraService] 重置云台位置（占位）:" << cameraId;
+    qDebug() << "[CameraService] 重置云台位置:" << cameraId;
     
-    // TODO: 实现云台复位协议
+    // 发送云台姿态设置命令（回到初始位置：pan=0, tilt=0）
+    QByteArray payload;
+    // 云台姿态设置：Pan角度(2B) + Tilt角度(2B)，小端序
+    qint16 panAngle = 0;    // 水平角度：0度
+    qint16 tiltAngle = 0;   // 垂直角度：0度
     
-    return true;
+    payload.append(static_cast<char>(panAngle & 0xFF));
+    payload.append(static_cast<char>((panAngle >> 8) & 0xFF));
+    payload.append(static_cast<char>(tiltAngle & 0xFF));
+    payload.append(static_cast<char>((tiltAngle >> 8) & 0xFF));
+    
+    QByteArray packet = CameraCodec::buildCommand(
+        CameraCodec::CMD_SET_GIMBAL_ATTITUDE,
+        payload,
+        m_sequenceNumber++
+    );
+    
+    bool success = sendPtzCommand(cameraId, packet);
+    
+    if (success) {
+        qDebug() << "[CameraService] 云台复位命令已发送:" << cameraId;
+        
+        if (m_logService) {
+            m_logService->logDevice(QString::number(cameraId), "camera", "gimbal_reset",
+                                   LogLevel::Info, "云台位置已复位");
+        }
+    }
+    
+    return success;
 }
 
 // ==================== PTZ协议（占位） ====================
@@ -759,12 +836,33 @@ bool CameraService::startRecording(quint8 cameraId, const QString& outputPath)
     // 创建录制上下文
     ctx.recordingContext = new RecordingContext();
     
-    // 获取视频尺寸（从解码器或参数）
+    // 获取视频尺寸（优先从解码器获取，否则使用参数默认值）
     int width = 1920;   // 默认值
     int height = 1080;
     int fps = ctx.params.frameRate;
     
-    // TODO: 从解码器获取实际分辨率
+    // 尝试从解码器Worker获取实际分辨率
+    if (ctx.decoderWorker) {
+        // 注意：这需要解码器已经开始接收帧
+        // 如果解码器还未获取到帧信息，使用默认值
+        // TODO: 可以在VideoDecoderWorker中添加getWidth/getHeight方法
+        qDebug() << "[CameraService] 使用默认分辨率:" << width << "x" << height;
+    }
+    
+    // 解析参数中的分辨率（如果有）
+    if (!ctx.params.resolution.isEmpty()) {
+        QStringList parts = ctx.params.resolution.split('x', Qt::SkipEmptyParts);
+        if (parts.size() == 2) {
+            bool ok1, ok2;
+            int w = parts[0].toInt(&ok1);
+            int h = parts[1].toInt(&ok2);
+            if (ok1 && ok2) {
+                width = w;
+                height = h;
+                qDebug() << "[CameraService] 从参数获取分辨率:" << width << "x" << height;
+            }
+        }
+    }
     
     // 初始化录制上下文
     if (!ctx.recordingContext->initialize(filePath, width, height, fps)) {
@@ -994,13 +1092,90 @@ void CameraService::onVideoFrameDecoded(const QImage& frame)
 void CameraService::onDecoderError(const QString& errorMessage)
 {
     qWarning() << "[CameraService] 解码器错误:" << errorMessage;
-    // TODO: 处理解码错误
+    
+    QMutexLocker locker(&m_mutex);
+    
+    // 查找对应的相机
+    for (auto it = m_cameras.begin(); it != m_cameras.end(); ++it) {
+        auto& ctx = it.value();
+        
+        // 如果解码器worker匹配，处理错误
+        if (ctx.decoderWorker && sender() == ctx.decoderWorker) {
+            quint8 cameraId = it.key();
+            
+            qCritical() << "[CameraService] 相机" << cameraId << "解码错误:" << errorMessage;
+            
+            // 更新状态
+            ctx.state.errorMessage = errorMessage;
+            ctx.state.video_connected = false;
+            updateCameraState(cameraId);
+            
+            // 发布错误事件
+            QVariantMap eventData;
+            eventData["errorType"] = "decoder_error";
+            eventData["errorMessage"] = errorMessage;
+            publishCameraEvent(cameraId, "CAMERA_ERROR", eventData);
+            
+            // 记录日志
+            if (m_logService) {
+                m_logService->logDevice(QString::number(cameraId), "camera", "decoder_error",
+                                       LogLevel::Critical, errorMessage);
+            }
+            
+            break;
+        }
+    }
 }
 
 void CameraService::onUdpDataReceived(const QString& connectionId, const QByteArray& data)
 {
-    // TODO: 解析UDP响应数据
     qDebug() << "[CameraService] UDP数据接收:" << connectionId << data.size() << "bytes";
+    
+    // 解析PTZ响应
+    quint8 cmdId;
+    QByteArray payload;
+    
+    if (CameraCodec::parsePacket(data, cmdId, payload)) {
+        qDebug() << "[CameraService] 解析UDP响应成功, CMD ID:" << QString::number(cmdId, 16);
+        
+        // 根据命令ID处理响应
+        switch (cmdId) {
+            case CameraCodec::CMD_GET_GIMBAL_ATTITUDE:
+                // 云台姿态响应
+                if (payload.size() >= 4) {
+                    qint16 pan = static_cast<quint8>(payload[0]) | 
+                                (static_cast<quint8>(payload[1]) << 8);
+                    qint16 tilt = static_cast<quint8>(payload[2]) | 
+                                 (static_cast<quint8>(payload[3]) << 8);
+                    
+                    qDebug() << "[CameraService] 云台当前姿态: Pan=" << pan << "Tilt=" << tilt;
+                    
+                    // TODO: 更新相机状态中的PTZ位置
+                }
+                break;
+                
+            case CameraCodec::CMD_GET_ZOOM:
+                // 变焦响应
+                if (payload.size() >= 2) {
+                    qint16 zoom = static_cast<quint8>(payload[0]) | 
+                                 (static_cast<quint8>(payload[1]) << 8);
+                    qDebug() << "[CameraService] 当前变焦倍数:" << zoom;
+                }
+                break;
+                
+            case CameraCodec::CMD_GET_SYSTEM_INFO:
+                // 系统信息响应
+                qDebug() << "[CameraService] 系统信息:" << payload.toHex();
+                break;
+                
+            default:
+                // 其他响应
+                qDebug() << "[CameraService] 未处理的响应类型:" << QString::number(cmdId, 16);
+                break;
+        }
+    } else {
+        qWarning() << "[CameraService] UDP响应解析失败";
+    }
 }
 
 } // namespace RCS

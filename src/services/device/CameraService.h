@@ -81,6 +81,11 @@ public:
      */
     QList<quint8> getAllCameraIds() const;
     
+    /**
+     * @brief 从配置文件重新加载相机配置
+     */
+    void reloadCameraConfigs();
+    
     // ==================== 视频流控制 ====================
     
     /**
