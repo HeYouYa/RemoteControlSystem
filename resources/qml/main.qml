@@ -119,6 +119,9 @@ ApplicationWindow {
             onCylinderTestRequested: {
                 stackView.push(cylinderTestComponent)
             }
+            onCameraTestRequested: {
+                stackView.push(cameraTestComponent)
+            }
         }
     }
     
@@ -214,6 +217,14 @@ ApplicationWindow {
     Component {
         id: cylinderTestComponent
         CylinderTestView {
+            onBackRequested: stackView.pop()
+        }
+    }
+    
+    // 相机测试
+    Component {
+        id: cameraTestComponent
+        CameraTestView {
             onBackRequested: stackView.pop()
         }
     }

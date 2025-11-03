@@ -100,6 +100,7 @@ SOURCES += \
     $$PWD/src/viewmodels/SerialTestViewModel.cpp \
     $$PWD/src/viewmodels/MotorTestViewModel.cpp \
     $$PWD/src/viewmodels/CylinderTestViewModel.cpp \
+    $$PWD/src/viewmodels/CameraTestViewModel.cpp \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp \
     $$PWD/src/viewmodels/LoginViewModel.cpp \
     $$PWD/src/viewmodels/UserManagementViewModel.cpp \
@@ -198,6 +199,7 @@ HEADERS += \
     $$PWD/src/viewmodels/SerialTestViewModel.h \
     $$PWD/src/viewmodels/MotorTestViewModel.h \
     $$PWD/src/viewmodels/CylinderTestViewModel.h \
+    $$PWD/src/viewmodels/CameraTestViewModel.h \
     $$PWD/src/viewmodels/DeviceConfigTestViewModel.h \
     $$PWD/src/viewmodels/LoginViewModel.h \
     $$PWD/src/viewmodels/UserManagementViewModel.h \

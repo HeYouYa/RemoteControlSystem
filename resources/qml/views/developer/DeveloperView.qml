@@ -18,6 +18,7 @@ Rectangle {
     signal joystickTestRequested()
     signal udpTestRequested()
     signal cylinderTestRequested()
+    signal cameraTestRequested()
     
     // 主布局
     ColumnLayout {
@@ -135,6 +136,31 @@ Rectangle {
                     Text { Layout.alignment: Qt.AlignHCenter; text: "油缸控制调试"; font.pixelSize: 12; color: "#ecf0f1" }
                 }
             }
+            
+            // 相机测试
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.preferredHeight: 150
+                color: "#e67e22"
+                radius: 10
+                border.color: "#d35400"
+                border.width: 2
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: parent.color = "#f39c12"
+                    onExited: parent.color = "#e67e22"
+                    onClicked: root.cameraTestRequested()
+                }
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "📹"; font.pixelSize: 48; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "相机测试"; font.pixelSize: 16; font.bold: true; color: "white" }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "视频流+PTZ调试"; font.pixelSize: 12; color: "#ecf0f1" }
+                }
+            }
+            
             // 3D视图
             Rectangle {
                 Layout.preferredWidth: 250

@@ -14,6 +14,7 @@
 #include "../viewmodels/SerialTestViewModel.h"
 #include "../viewmodels/MotorTestViewModel.h"
 #include "../viewmodels/CylinderTestViewModel.h"
+#include "../viewmodels/CameraTestViewModel.h"
 #include "../viewmodels/DeviceConfigTestViewModel.h"
 #include "../services/user/UserService.h"
 #include "../infrastructure/database/UserRepository.h"
@@ -693,6 +694,9 @@ void ApplicationBootstrap::registerQmlTypes()
     // 注册油缸测试ViewModel
     qmlRegisterType<RCS::CylinderTestViewModel>("RCS", 1, 0, "CylinderTestViewModel");
     
+    // 注册相机测试ViewModel
+    qmlRegisterType<RCS::CameraTestViewModel>("RCS", 1, 0, "CameraTestViewModel");
+    
     // 注册用户管理ViewModel
     qmlRegisterType<RCS::LoginViewModel>("RCS", 1, 0, "LoginViewModel");
     qmlRegisterType<RCS::UserManagementViewModel>("RCS", 1, 0, "UserManagementViewModel");
@@ -768,6 +772,28 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("cylinderTestViewModel", cylinderTestViewModel);
     qCDebug(bootstrap) << "CylinderTestViewModel 已设置到 QML 上下文";
     
+    // 创建并配置 CameraTestViewModel
+    qCDebug(bootstrap) << "创建 CameraTestViewModel";
+    auto cameraTestViewModel = new CameraTestViewModel(engine);
+    
+    // 自动注入依赖 (EventBus, StateStore)
+    m_container->injectDependencies(std::shared_ptr<CameraTestViewModel>(cameraTestViewModel, [](CameraTestViewModel*){}));
+    qCDebug(bootstrap) << "CameraTestViewModel 自动依赖注入完成";
+    
+    // 手动注入 CameraService
+    if (auto cameraService = m_container->getService<CameraService>()) {
+        cameraTestViewModel->setCameraService(cameraService.get());
+        qCDebug(bootstrap) << "CameraService 已注入到 CameraTestViewModel";
+    } else {
+        qCWarning(bootstrap) << "CameraService 未找到，CameraTestViewModel 功能受限";
+    }
+    
+    // 初始化
+    cameraTestViewModel->initialize();
+    
+    rootContext->setContextProperty("cameraTestViewModel", cameraTestViewModel);
+    qCDebug(bootstrap) << "CameraTestViewModel 已设置到 QML 上下文";
+    
     // 创建并配置 UdpTestViewModel
     qCDebug(bootstrap) << "创建 UdpTestViewModel";
     auto udpTestViewModel = new UdpTestViewModel(engine);
@@ -812,6 +838,12 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
                 } else {
                     qCWarning(bootstrap) << "  ✗ CylinderService 配置同步失败";
                 }
+            }
+            
+            // 重载 CameraService 配置
+            if (auto cameraService = m_container->getService<CameraService>()) {
+                cameraService->reloadCameraConfigs();
+                qCDebug(bootstrap) << "  ✓ CameraService 配置已同步";
             }
             
             // 重载 JoystickService 配置
