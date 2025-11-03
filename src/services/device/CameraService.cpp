@@ -6,10 +6,13 @@
 #include "../../core/event/EventBus.h"
 #include "../../domain/devices/camera/codecs/CameraCodec.h"
 #include "workers/VideoDecoderWorker.h"
+#include "workers/VideoEncoderTask.h"
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QTimer>
 #include <QThread>
+#include <QThreadPool>
+#include <QDir>
 
 Q_LOGGING_CATEGORY(cameraService, "RCS.CameraService")
 
@@ -731,21 +734,63 @@ bool CameraService::startRecording(quint8 cameraId, const QString& outputPath)
         return false;
     }
     
+    // 检查视频流是否正在运行
+    if (ctx.state.streamState != VideoStreamState::Streaming) {
+        qWarning() << "[CameraService] 视频流未运行，无法录制:" << cameraId;
+        return false;
+    }
+    
     // 生成录制文件路径
     QString filePath = outputPath.isEmpty() ? 
         ctx.params.recording_path + "/" + generateRecordingFilename(cameraId) : outputPath;
+    
+    // 确保录制目录存在
+    QFileInfo fileInfo(filePath);
+    QDir dir = fileInfo.dir();
+    if (!dir.exists()) {
+        if (!dir.mkpath(".")) {
+            qCritical() << "[CameraService] 无法创建录制目录:" << dir.path();
+            return false;
+        }
+    }
+    
+    qDebug() << "[CameraService] 开始录制:" << cameraId << filePath;
+    
+    // 创建录制上下文
+    ctx.recordingContext = new RecordingContext();
+    
+    // 获取视频尺寸（从解码器或参数）
+    int width = 1920;   // 默认值
+    int height = 1080;
+    int fps = ctx.params.frameRate;
+    
+    // TODO: 从解码器获取实际分辨率
+    
+    // 初始化录制上下文
+    if (!ctx.recordingContext->initialize(filePath, width, height, fps)) {
+        delete ctx.recordingContext;
+        ctx.recordingContext = nullptr;
+        
+        qCritical() << "[CameraService] 录制上下文初始化失败:" << cameraId;
+        return false;
+    }
     
     ctx.currentRecordingFile = filePath;
     ctx.recordingStartTime = QDateTime::currentDateTime();
     ctx.state.recordingState = RecordingState::Recording;
     ctx.state.recordingFilePath = filePath;
     
-    qDebug() << "[CameraService] 开始录制（占位）:" << cameraId << filePath;
-    
-    // TODO: 实现FFmpeg录制逻辑
-    
     updateCameraState(cameraId);
     emit recordingStateChanged(cameraId, RecordingState::Recording, filePath);
+    
+    // 记录日志
+    if (m_logService) {
+        m_logService->logDevice(QString::number(cameraId), "camera", "recording_started",
+                               LogLevel::Info, 
+                               QString("开始录制: %1").arg(filePath));
+    }
+    
+    qDebug() << "[CameraService] 录制已启动:" << cameraId;
     
     return true;
 }
@@ -766,14 +811,39 @@ bool CameraService::stopRecording(quint8 cameraId)
     
     qDebug() << "[CameraService] 停止录制:" << cameraId;
     
-    // TODO: 停止FFmpeg录制
+    // 等待线程池中的编码任务完成
+    QThreadPool::globalInstance()->waitForDone();
+    
+    // 完成录制（写入文件尾）
+    if (ctx.recordingContext) {
+        ctx.recordingContext->finalize();
+        ctx.recordingContext->cleanup();
+        delete ctx.recordingContext;
+        ctx.recordingContext = nullptr;
+    }
+    
+    QString recordedFile = ctx.currentRecordingFile;
+    qint64 duration = ctx.recordingStartTime.secsTo(QDateTime::currentDateTime());
     
     ctx.state.recordingState = RecordingState::Idle;
     ctx.state.recordingFilePath.clear();
+    ctx.state.recordingDuration = 0;
     ctx.currentRecordingFile.clear();
     
     updateCameraState(cameraId);
     emit recordingStateChanged(cameraId, RecordingState::Idle, QString());
+    
+    // 记录日志
+    if (m_logService) {
+        m_logService->logDevice(QString::number(cameraId), "camera", "recording_stopped",
+                               LogLevel::Info, 
+                               QString("停止录制: %1, 时长: %2秒")
+                                   .arg(recordedFile).arg(duration));
+    }
+    
+    qDebug() << "[CameraService] 录制已停止:" << cameraId 
+             << "文件:" << recordedFile
+             << "时长:" << duration << "秒";
     
     return true;
 }
@@ -879,9 +949,46 @@ bool CameraService::stopTracking(quint8 cameraId)
 
 void CameraService::onVideoFrameDecoded(const QImage& frame)
 {
-    // TODO: 确定是哪个相机的帧
-    // 当前占位实现
-    Q_UNUSED(frame);
+    // 遍历所有相机，找到正在录制的相机
+    QMutexLocker locker(&m_mutex);
+    
+    for (auto it = m_cameras.begin(); it != m_cameras.end(); ++it) {
+        auto& ctx = it.value();
+        
+        // 检查是否正在录制
+        if (ctx.state.recordingState == RecordingState::Recording && 
+            ctx.recordingContext && 
+            ctx.recordingContext->isInitialized()) {
+            
+            // 检查线程池队列是否满（背压控制）
+            if (QThreadPool::globalInstance()->activeThreadCount() >= 
+                QThreadPool::globalInstance()->maxThreadCount()) {
+                // 队列满，丢弃帧
+                qWarning() << "[CameraService] 编码队列满，丢弃帧，相机:" << it.key();
+                continue;
+            }
+            
+            // 创建编码任务
+            qint64 pts = ctx.recordingContext->frameCount();
+            auto task = new VideoEncoderTask(
+                frame,
+                pts,
+                ctx.recordingContext->codecContext(),
+                ctx.recordingContext->formatContext(),
+                ctx.recordingContext->mutex()
+            );
+            
+            // 提交到线程池
+            QThreadPool::globalInstance()->start(task);
+            
+            // 增加帧计数
+            ctx.recordingContext->incrementFrameCount();
+            
+            // 更新录制时长
+            ctx.state.recordingDuration = 
+                ctx.recordingStartTime.secsTo(QDateTime::currentDateTime());
+        }
+    }
 }
 
 void CameraService::onDecoderError(const QString& errorMessage)

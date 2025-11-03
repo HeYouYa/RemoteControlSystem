@@ -17,6 +17,7 @@ namespace RCS {
 // 前向声明
 class ICommunicationService;
 class VideoDecoderWorker;
+class RecordingContext;
 
 /**
  * @brief 相机服务
@@ -235,6 +236,7 @@ private:
         QThread* decoderThread;                 // 解码器线程
         
         // 录制
+        RecordingContext* recordingContext;     // 录制上下文
         QString currentRecordingFile;           // 当前录制文件
         QDateTime recordingStartTime;           // 录制开始时间
         
@@ -244,6 +246,7 @@ private:
         CameraContext() 
             : decoderWorker(nullptr)
             , decoderThread(nullptr)
+            , recordingContext(nullptr)
         {}
     };
     
