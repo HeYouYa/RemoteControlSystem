@@ -211,6 +211,8 @@ private:
     
     // ==================== 辅助方法 ====================
     QString generateUuid() const;
+    QString logLevelToString(LogLevel level) const;
+    QString logCategoryToString(LogCategory category) const;
     void publishLogEvent(const QString& eventType, const QVariantMap& data);
     void initializeCategoryRoles();
     

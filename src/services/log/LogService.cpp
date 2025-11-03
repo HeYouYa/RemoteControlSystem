@@ -1,5 +1,6 @@
 #include "LogService.h"
 #include "../../application/security/PermissionManager.h"
+#include "../../events/LogEvents.h"
 #include <QMutexLocker>
 #include <QDebug>
 #include <QUuid>
@@ -595,11 +596,124 @@ bool LogService::exportLogsToFile(const QString& requestUserId,
     out << "时间范围: " << startTime.toString(Qt::ISODate) << " ~ " << endTime.toString(Qt::ISODate) << Qt::endl;
     out << "========================================" << Qt::endl << Qt::endl;
     
-    // TODO: 根据logType查询并写入日志内容
-    // 这里简化实现，实际应该调用相应的query方法
+    // 根据logType查询并写入日志内容
+    int logCount = 0;
+    
+    if (logType == "system") {
+        // 查询系统日志
+        QList<LogEntry> logs = m_repository->querySystemLogs(category, startTime, endTime, LogLevel::Trace, 10000);
+        logCount = logs.size();
+        
+        for (const auto& log : logs) {
+            out << "[" << log.timestamp.toString(Qt::ISODate) << "] ";
+            out << "[" << logLevelToString(log.level) << "] ";
+            out << "[" << logCategoryToString(log.category) << "] ";
+            out << log.message;
+            if (!log.details.isEmpty()) {
+                out << " | " << log.details;
+            }
+            out << Qt::endl;
+        }
+    }
+    else if (logType == "operation") {
+        // 查询操作日志
+        QList<OperationLog> logs = m_repository->queryOperationLogs("", startTime, endTime, 10000);
+        logCount = logs.size();
+        
+        for (const auto& log : logs) {
+            out << "[" << log.timestamp.toString(Qt::ISODate) << "] ";
+            out << "[" << log.userId << "] ";
+            out << "[" << log.operationType << "] ";
+            out << log.operationTarget << " - " << log.operationResult;
+            if (!log.resultMessage.isEmpty()) {
+                out << " | " << log.resultMessage;
+            }
+            out << Qt::endl;
+        }
+    }
+    else if (logType == "security") {
+        // 查询安全日志
+        QList<SecurityLog> logs = m_repository->querySecurityLogs("", startTime, endTime, 10000);
+        logCount = logs.size();
+        
+        for (const auto& log : logs) {
+            out << "[" << log.timestamp.toString(Qt::ISODate) << "] ";
+            out << "[" << logLevelToString(log.severity) << "] ";
+            out << "[" << log.eventType << "] ";
+            out << "User: " << log.userId;
+            if (!log.targetUserId.isEmpty()) {
+                out << " -> " << log.targetUserId;
+            }
+            if (!log.details.isEmpty()) {
+                out << " | " << log.details;
+            }
+            out << Qt::endl;
+        }
+    }
+    else if (logType == "device") {
+        // 查询设备日志
+        QList<DeviceLog> logs = m_repository->queryDeviceLogsByType("", startTime, endTime, 10000);
+        logCount = logs.size();
+        
+        for (const auto& log : logs) {
+            out << "[" << log.timestamp.toString(Qt::ISODate) << "] ";
+            out << "[" << logLevelToString(log.level) << "] ";
+            out << "[" << log.deviceType << "/" << log.deviceId << "] ";
+            out << log.eventType << " - " << log.message;
+            if (!log.details.isEmpty()) {
+                out << " | " << log.details;
+            }
+            out << Qt::endl;
+        }
+    }
+    else if (logType == "network") {
+        // 查询网络日志
+        QList<NetworkLog> logs = m_repository->queryNetworkLogs("", startTime, endTime, 10000);
+        logCount = logs.size();
+        
+        for (const auto& log : logs) {
+            out << "[" << log.timestamp.toString(Qt::ISODate) << "] ";
+            out << "[" << logLevelToString(log.level) << "] ";
+            out << "[" << log.connectionType << "] ";
+            out << log.eventType << " - " << log.message;
+            if (log.bytesSent > 0 || log.bytesReceived > 0) {
+                out << " | Sent: " << log.bytesSent << "B, Recv: " << log.bytesReceived << "B";
+            }
+            out << Qt::endl;
+        }
+    }
+    else if (logType == "performance") {
+        // 查询性能日志
+        QList<PerformanceLog> logs = m_repository->queryPerformanceLogs("", startTime, endTime, 10000);
+        logCount = logs.size();
+        
+        for (const auto& log : logs) {
+            out << "[" << log.timestamp.toString(Qt::ISODate) << "] ";
+            out << "[" << logLevelToString(log.level) << "] ";
+            out << "[" << log.metricType << "/" << log.metricName << "] ";
+            out << log.metricValue << " " << log.metricUnit;
+            if (!log.message.isEmpty()) {
+                out << " | " << log.message;
+            }
+            out << Qt::endl;
+        }
+    }
+    
+    // 写入统计信息
+    out << Qt::endl << "========================================" << Qt::endl;
+    out << "总计导出 " << logCount << " 条日志" << Qt::endl;
     
     file.close();
-    qInfo() << "日志导出成功:" << filePath;
+    qInfo() << "日志导出成功:" << filePath << "，共" << logCount << "条记录";
+    
+    // 发布日志导出事件
+    QVariantMap eventData;
+    eventData["logType"] = logType;
+    eventData["filePath"] = filePath;
+    eventData["recordCount"] = logCount;
+    eventData["success"] = true;
+    publishLogEvent("LOG_EXPORTED", eventData);
+    
     return true;
 }
 
@@ -616,6 +730,15 @@ int LogService::cleanupOldLogs(const QString& logType, const QDateTime& beforeDa
     int deletedCount = m_repository->cleanupOldLogs(logType, beforeDate);
     
     qInfo() << "清理" << logType << "旧日志，删除" << deletedCount << "条记录";
+    
+    // 发布日志清理事件
+    if (deletedCount > 0) {
+        QVariantMap eventData;
+        eventData["logType"] = logType;
+        eventData["deletedCount"] = deletedCount;
+        publishLogEvent("LOG_CLEANED_UP", eventData);
+    }
+    
     return deletedCount;
 }
 
@@ -685,14 +808,70 @@ QString LogService::generateUuid() const
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
+QString LogService::logLevelToString(LogLevel level) const
+{
+    switch (level) {
+        case LogLevel::Trace:    return "TRACE";
+        case LogLevel::Debug:    return "DEBUG";
+        case LogLevel::Info:     return "INFO";
+        case LogLevel::Warning:  return "WARNING";
+        case LogLevel::Critical: return "CRITICAL";
+        case LogLevel::Fatal:    return "FATAL";
+        default:                 return "UNKNOWN";
+    }
+}
+
+QString LogService::logCategoryToString(LogCategory category) const
+{
+    switch (category) {
+        case LogCategory::System:      return "System";
+        case LogCategory::Application: return "Application";
+        case LogCategory::Network:     return "Network";
+        case LogCategory::Device:      return "Device";
+        case LogCategory::User:        return "User";
+        case LogCategory::Security:    return "Security";
+        case LogCategory::Performance: return "Performance";
+        case LogCategory::Debug:       return "Debug";
+        default:                       return "Unknown";
+    }
+}
+
 void LogService::publishLogEvent(const QString& eventType, const QVariantMap& data)
 {
     if (!m_eventBus) {
         return;
     }
     
-    // TODO: 发布事件到EventBus
-    // m_eventBus->publish(eventType, data);
+    // 根据事件类型创建不同的事件对象
+    std::shared_ptr<IEvent> event;
+    
+    if (eventType == "LOG_RECORDED") {
+        event = std::make_shared<LogRecordedEvent>(
+            data.value("logType").toString(),
+            data.value("level").toString(),
+            data.value("message").toString(),
+            data.value("userId").toString()
+        );
+    }
+    else if (eventType == "LOG_EXPORTED") {
+        event = std::make_shared<LogExportedEvent>(
+            data.value("logType").toString(),
+            data.value("filePath").toString(),
+            data.value("recordCount").toInt(),
+            data.value("success").toBool()
+        );
+    }
+    else if (eventType == "LOG_CLEANED_UP") {
+        event = std::make_shared<LogCleanedUpEvent>(
+            data.value("logType").toString(),
+            data.value("deletedCount").toInt()
+        );
+    }
+    
+    if (event) {
+        m_eventBus->publish(event);
+        qDebug() << "[LogService] 发布事件:" << eventType;
+    }
 }
 
 } // namespace RCS

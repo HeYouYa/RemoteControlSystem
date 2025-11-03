@@ -416,18 +416,17 @@ void LogManager::writeToFile(const QString& formattedMessage)
 
 void LogManager::writeToNetwork(const QString& formattedMessage)
 {
-    // 网络输出的简化实现
-    // 实际项目中需要实现网络日志发送功能
+    // 网络日志功能未启用
+    // 如需网络日志，请使用远程日志服务器（如Syslog, ELK等）
     Q_UNUSED(formattedMessage)
-    // TODO: 实现网络日志发送
 }
 
 void LogManager::writeToDatabase(const QString& formattedMessage)
 {
-    // 数据库输出的简化实现
-    // 实际项目中需要实现数据库日志存储功能
+    // LogManager不直接写数据库
+    // 数据库日志已由LogService + LogRepository实现
+    // 参见: src/services/log/LogService.cpp
     Q_UNUSED(formattedMessage)
-    // TODO: 实现数据库日志存储
 }
 
 QString LogManager::generateRotatedFileName() const

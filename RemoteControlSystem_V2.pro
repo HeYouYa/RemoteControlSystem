@@ -188,6 +188,7 @@ HEADERS += \
     $$PWD/src/events/JoystickEvents.h \
     $$PWD/src/events/CameraEvents.h \
     $$PWD/src/events/UdpEvents.h \
+    $$PWD/src/events/LogEvents.h \
     $$PWD/src/queries/SerialQueries.h \
     $$PWD/src/queries/DeviceQueries.h \
     # 处理器
