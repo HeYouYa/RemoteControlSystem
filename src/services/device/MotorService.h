@@ -194,6 +194,16 @@ private:
     
     // 串口连接ID（用于发送数据）
     QString m_serialConnectionId;
+
+    // ====== 设备侧节流/合并（限频+合并，减少总线与存储压力）======
+    QTimer m_flushTimer;                          // 批量刷新定时器（默认10~20ms可调）
+    QMap<quint8, MotorInfo> m_pendingInfos;       // 等待发布的最新电机状态（last-write-wins）
+    QMap<quint8, QDateTime> m_lastPublishTime;    // 上次发布时间（用于低频限流）
+    static constexpr int FLUSH_INTERVAL_MS = 16;  // 刷新周期，~60Hz
+    static constexpr int MIN_PUBLISH_INTERVAL_MS = 20; // 单个电机最小发布间隔，~50Hz
+    void startFlushTimer();
+    void stopFlushTimer();
+    void flushPending();
     
 };
 

@@ -391,6 +391,7 @@ struct CameraParams {
     QString resolution;              // 分辨率 (如: "1920x1080")
     quint8 frameRate;                // 帧率 (25/30)
     QString codec;                   // 编码格式 (h264/h265)
+    bool flip_vertical;              // 是否垂直翻转显示（部分相机固件坐标系差异）
 
     // 重连参数
     quint8 max_retry;                // 最大重试次数
@@ -408,6 +409,7 @@ struct CameraParams {
         , resolution("1920x1080")
         , frameRate(25)
         , codec("h264")
+        , flip_vertical(false)
         , max_retry(5)
         , retry_interval_ms(300)
     {}

@@ -1,0 +1,135 @@
+{
+    "version": "1.0",
+    "model": {
+        "file": "qrc:/models/MainAssembly_fixed.fbx",
+        "base_rotation": {
+            "x": 90,
+            "y": 0,
+            "z": 0
+        }
+    },
+    "motors": {
+        "1": {
+            "node_name": "Pivot_RoboticArm_Shoulder",
+            "transform_type": "rotation",
+            "axis": "x",
+            "scale": 1.0,
+            "offset": 0.0,
+            "min_value": -1000,
+            "max_value": 1000,
+            "comment": "电机1 - 旋转关节"
+        },
+        "2": {
+            "node_name": "Motor2_Joint",
+            "transform_type": "rotation",
+            "axis": "y",
+            "scale": 1.0,
+            "offset": 0.0,
+            "min_value": -1000,
+            "max_value": 1000,
+            "comment": "电机2 - 俯仰关节"
+        },
+        "3": {
+            "node_name": "Motor3_Joint",
+            "transform_type": "rotation",
+            "axis": "x",
+            "scale": 1.0,
+            "offset": 0.0,
+            "min_value": -1000,
+            "max_value": 1000,
+            "comment": "电机3"
+        },
+        "4": {
+            "node_name": "Motor4_Joint",
+            "transform_type": "rotation",
+            "axis": "z",
+            "scale": 1.0,
+            "offset": 0.0,
+            "min_value": -1000,
+            "max_value": 1000,
+            "comment": "电机4"
+        },
+        "5": {
+            "node_name": "Motor5_Joint",
+            "transform_type": "rotation",
+            "axis": "y",
+            "scale": 1.0,
+            "offset": 0.0,
+            "min_value": -1000,
+            "max_value": 1000,
+            "comment": "电机5"
+        },
+        "6": {
+            "node_name": "Motor6_Joint",
+            "transform_type": "rotation",
+            "axis": "x",
+            "scale": 1.0,
+            "offset": 0.0,
+            "min_value": -1000,
+            "max_value": 1000,
+            "comment": "电机6"
+        }
+    },
+    "cylinders": {
+        "1": {
+            "node_name": "Cylinder1_Piston",
+            "transform_type": "translation",
+            "axis": "z",
+            "scale": 0.01,
+            "offset": 0.0,
+            "min_value": 0.0,
+            "max_value": 150.0,
+            "comment": "油缸1 - 伸缩运动"
+        },
+        "2": {
+            "node_name": "Cylinder2_Piston",
+            "transform_type": "translation",
+            "axis": "z",
+            "scale": 0.01,
+            "offset": 0.0,
+            "min_value": 0.0,
+            "max_value": 150.0,
+            "comment": "油缸2"
+        },
+        "3": {
+            "node_name": "Cylinder3_Piston",
+            "transform_type": "translation",
+            "axis": "z",
+            "scale": 0.01,
+            "offset": 0.0,
+            "min_value": 0.0,
+            "max_value": 150.0,
+            "comment": "油缸3"
+        },
+        "4": {
+            "node_name": "Cylinder4_Piston",
+            "transform_type": "translation",
+            "axis": "y",
+            "scale": 0.01,
+            "offset": 0.0,
+            "min_value": 0.0,
+            "max_value": 150.0,
+            "comment": "油缸4"
+        },
+        "5": {
+            "node_name": "Cylinder5_Piston",
+            "transform_type": "translation",
+            "axis": "y",
+            "scale": 0.01,
+            "offset": 0.0,
+            "min_value": 0.0,
+            "max_value": 150.0,
+            "comment": "油缸5"
+        },
+        "6": {
+            "node_name": "Cylinder6_Piston",
+            "transform_type": "translation",
+            "axis": "x",
+            "scale": 0.01,
+            "offset": 0.0,
+            "min_value": 0.0,
+            "max_value": 150.0,
+            "comment": "油缸6"
+        }
+    }
+}

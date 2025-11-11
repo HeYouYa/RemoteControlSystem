@@ -235,6 +235,18 @@ private:
     // ========== 超时检测 ==========
     QTimer* m_timeoutCheckTimer;                     // 超时检测定时器
     static constexpr int TIMEOUT_CHECK_INTERVAL = 100;  // 检测间隔(ms)
+
+    // ====== 设备侧节流/合并（油缸）======
+    QTimer m_flushTimer;                               // 批量刷新定时器（默认~60Hz）
+    QMap<quint8, float> m_pendingPositions;            // 等待发布的最新位置（有传感器）
+    QMap<quint8, quint8> m_pendingStates;              // 等待发布的最新状态
+    QMap<quint8, QDateTime> m_lastPublishTime;         // 单缸最小发布间隔控制
+    static constexpr int FLUSH_INTERVAL_MS = 16;       // 刷新周期
+    static constexpr int MIN_PUBLISH_INTERVAL_MS = 20; // 最小发布间隔
+    static constexpr float MIN_POSITION_DELTA = 0.1f;  // 位置变化阈值（mm）
+    void startFlushTimer();
+    void stopFlushTimer();
+    void flushPending();
 };
 
 } // namespace RCS

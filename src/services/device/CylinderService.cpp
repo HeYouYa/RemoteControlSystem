@@ -41,6 +41,12 @@ bool CylinderService::initialize()
         return false;
     }
     
+    // 启动批量刷新定时器（设备侧节流/合并）
+    m_flushTimer.setInterval(FLUSH_INTERVAL_MS);
+    m_flushTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_flushTimer, &QTimer::timeout, this, &CylinderService::flushPending);
+    startFlushTimer();
+    
     // 订阅串口数据接收事件
     m_eventBus->subscribe("SERIAL_DATA_RECEIVED", [this](std::shared_ptr<IEvent> event) {
         auto dataEvent = std::dynamic_pointer_cast<SerialDataReceivedEvent>(event);
@@ -94,9 +100,12 @@ void CylinderService::shutdown()
     if (m_timeoutCheckTimer) {
         m_timeoutCheckTimer->stop();
     }
+    stopFlushTimer();
     
     // 清空油缸数据
     m_cylinders.clear();
+    m_pendingPositions.clear();
+    m_pendingStates.clear();
 }
 
 // ========== 依赖注入 ==========
@@ -532,11 +541,9 @@ void CylinderService::parseCylinderFeedback(quint8 cylinderId, const QByteArray&
         float oldPosition = state.currentPosition;
         state.currentPosition = static_cast<float>(info.position);
         
-        // 如果位置变化，发布位置变化事件
-        if (qAbs(oldPosition - state.currentPosition) > 0.1f) {
-            locker.unlock();
-            publishCylinderPositionChanged(cylinderId);
-            locker.relock();
+        // 合并位置（达到阈值时在flush中发布）
+        if (qAbs(oldPosition - state.currentPosition) >= MIN_POSITION_DELTA) {
+            m_pendingPositions[cylinderId] = state.currentPosition;
         }
     }
     
@@ -548,10 +555,8 @@ void CylinderService::parseCylinderFeedback(quint8 cylinderId, const QByteArray&
             state.currentState == CylinderStateEnum::IDLE) {
             state.isOperating = false;
         }
-        
-        locker.unlock();
-        publishCylinderStateChanged(cylinderId);
-        locker.relock();
+        // 合并状态，等待flush统一发布
+        m_pendingStates[cylinderId] = static_cast<quint8>(state.currentState);
     }
     
     // 更新 StateStore
@@ -743,6 +748,67 @@ void CylinderService::onTimeoutCheck()
     // 检查每个油缸的超时
     for (quint8 cylinderId : cylinderIds) {
         checkOperationTimeout(cylinderId);
+    }
+}
+
+void CylinderService::startFlushTimer()
+{
+    if (!m_flushTimer.isActive()) {
+        m_flushTimer.start();
+    }
+}
+
+void CylinderService::stopFlushTimer()
+{
+    if (m_flushTimer.isActive()) {
+        m_flushTimer.stop();
+    }
+}
+
+void CylinderService::flushPending()
+{
+    QMap<quint8, float> posBatch;
+    QMap<quint8, quint8> stateBatch;
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_pendingPositions.isEmpty()) {
+            posBatch = m_pendingPositions;
+            m_pendingPositions.clear();
+        }
+        if (!m_pendingStates.isEmpty()) {
+            stateBatch = m_pendingStates;
+            m_pendingStates.clear();
+        }
+    }
+    
+    const QDateTime now = QDateTime::currentDateTime();
+    
+    // 发布状态变化（限频）
+    for (auto it = stateBatch.begin(); it != stateBatch.end(); ++it) {
+        quint8 id = it.key();
+        QDateTime last = m_lastPublishTime.value(id);
+        if (!last.isValid() || last.msecsTo(now) >= MIN_PUBLISH_INTERVAL_MS) {
+            publishCylinderStateChanged(id);
+            m_lastPublishTime[id] = now;
+        } else {
+            // 还不到时间，合回队列
+            QMutexLocker locker(&m_mutex);
+            m_pendingStates[id] = it.value();
+        }
+    }
+    
+    // 发布位置变化（限频）
+    for (auto it = posBatch.begin(); it != posBatch.end(); ++it) {
+        quint8 id = it.key();
+        QDateTime last = m_lastPublishTime.value(id);
+        if (!last.isValid() || last.msecsTo(now) >= MIN_PUBLISH_INTERVAL_MS) {
+            emit cylinderPositionChanged(id, it.value());
+            m_lastPublishTime[id] = now;
+            qCDebug(cylinderService) << "[CylinderService] 位置发布 id=" << id << " pos=" << it.value();
+        } else {
+            QMutexLocker locker(&m_mutex);
+            m_pendingPositions[id] = it.value();
+        }
     }
 }
 

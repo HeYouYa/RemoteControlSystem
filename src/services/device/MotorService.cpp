@@ -25,6 +25,11 @@ MotorService::MotorService(QObject* parent)
     , m_configManager(nullptr)
 {
     qDebug() << "[MotorService] 创建电机服务";
+    
+    // 初始化批量刷新定时器（设备侧节流/合并）
+    m_flushTimer.setInterval(FLUSH_INTERVAL_MS);
+    m_flushTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_flushTimer, &QTimer::timeout, this, &MotorService::flushPending);
 }
 
 MotorService::~MotorService()
@@ -41,6 +46,9 @@ bool MotorService::initialize()
         qWarning() << "[MotorService] 依赖注入未完成，无法初始化";
         return false;
     }
+    
+    // 启动批量刷新（限频输出）
+    startFlushTimer();
     
     // 订阅串口数据接收事件
     m_eventBus->subscribe("SERIAL_DATA_RECEIVED", [this](std::shared_ptr<IEvent> event) {
@@ -77,7 +85,9 @@ void MotorService::shutdown()
 {
     QMutexLocker locker(&m_mutex);
     qDebug() << "[MotorService] 关闭电机服务，当前管理" << m_motors.size() << "个电机";
+    stopFlushTimer();
     m_motors.clear();
+    m_pendingInfos.clear();
 }
 
 void MotorService::setEventBus(IEventBus* eventBus)
@@ -413,9 +423,7 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
 {
     MotorInfo info;
     QDateTime now = QDateTime::currentDateTime();
-    QDateTime lastUpdate;
     qint8 temperature = 0;
-    bool shouldUpdate = false;
     
     {
         QMutexLocker locker(&m_mutex);
@@ -438,37 +446,19 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
         }
         
         info = infoOpt.value();
-        lastUpdate = m_motors[motorId].lastUpdateTime;
         temperature = info.temperature;
         
         // 更新本地状态
         m_motors[motorId].currentInfo = info;
         m_motors[motorId].lastUpdateTime = now;
         
-        // 节流：只在距离上次更新超过100ms时才打印日志和发布事件
-        qint64 elapsedMs = lastUpdate.msecsTo(now);
-        shouldUpdate = (elapsedMs >= 100);
+        // 合并到待发布缓存（last-write-wins）
+        m_pendingInfos[motorId] = info;
         
     } // 锁在这里释放
     
-    // 在锁释放后执行所有可能导致死锁的操作
-    if (shouldUpdate) {
-        qCDebug(motorService) << "电机" << motorId << "状态:"
-                 << "速度=" << info.speed_rpm
-                 << "位置=" << info.position
-                 << "温度=" << info.temperature
-                 << "电压=" << info.voltage
-                 << "力矩=" << info.torque;
-        
-        // 温度保护检查（这个函数内部会再次获取锁）
-        checkTemperatureProtection(motorId, temperature);
-        
-        // 发布状态变化事件（可能触发信号槽）
-        publishMotorStateChanged(motorId, info);
-        
-        // 更新StateStore
-        updateStateStore(motorId);
-    }
+    // 在锁释放后执行保护逻辑（无需限频）
+    checkTemperatureProtection(motorId, temperature);
 }
 
 void MotorService::publishMotorStateChanged(quint8 motorId, const MotorInfo& info)
@@ -523,6 +513,56 @@ void MotorService::updateStateStore(quint8 motorId)
     
     QString stateKey = QString("motor_%1").arg(motorId);
     m_stateStore->updateDeviceState(stateKey, stateData);
+}
+
+void MotorService::startFlushTimer()
+{
+    if (!m_flushTimer.isActive()) {
+        m_flushTimer.start();
+    }
+}
+
+void MotorService::stopFlushTimer()
+{
+    if (m_flushTimer.isActive()) {
+        m_flushTimer.stop();
+    }
+}
+
+void MotorService::flushPending()
+{
+    // 将待发布的最新状态，按最小发布间隔限频后发布/入库
+    QMap<quint8, MotorInfo> batch;
+    {
+        QMutexLocker locker(&m_mutex);
+        if (m_pendingInfos.isEmpty()) return;
+        batch = m_pendingInfos;
+        m_pendingInfos.clear();
+    }
+    
+    const QDateTime now = QDateTime::currentDateTime();
+    for (auto it = batch.begin(); it != batch.end(); ++it) {
+        quint8 motorId = it.key();
+        const MotorInfo& info = it.value();
+        
+        QDateTime last = m_lastPublishTime.value(motorId);
+        if (!last.isValid() || last.msecsTo(now) >= MIN_PUBLISH_INTERVAL_MS) {
+            // 发布事件与更新状态存储
+            publishMotorStateChanged(motorId, info);
+            updateStateStore(motorId);
+            m_lastPublishTime[motorId] = now;
+            
+            qCDebug(motorService) << "电机" << motorId << "状态"
+                     << " 速度=" << info.speed_rpm
+                     << " 位置=" << info.position
+                     << " 温度=" << info.temperature;
+        } else {
+            // 未达到最小发布间隔，合并回等待队列，稍后发布
+            QMutexLocker locker(&m_mutex);
+            // 仅保留最新
+            m_pendingInfos[motorId] = info;
+        }
+    }
 }
 
 // ==================== 安全限制检查（简化版）====================

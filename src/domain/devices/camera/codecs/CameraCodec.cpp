@@ -136,13 +136,13 @@ QByteArray CameraCodec::buildGimbalTurnPayload(qint16 panSpeed, qint16 tiltSpeed
 {
     QByteArray payload;
     
-    // Pan速度 (小端序, 2字节有符号整数)
-    payload.append(static_cast<char>(panSpeed & 0xFF));
-    payload.append(static_cast<char>((panSpeed >> 8) & 0xFF));
+    // Pan速度和Tilt速度各占1字节（qint8: -127到127）
+    // 将qint16限制到qint8范围
+    qint8 pan8 = static_cast<qint8>(qBound(-127, static_cast<int>(panSpeed), 127));
+    qint8 tilt8 = static_cast<qint8>(qBound(-127, static_cast<int>(tiltSpeed), 127));
     
-    // Tilt速度 (小端序, 2字节有符号整数)
-    payload.append(static_cast<char>(tiltSpeed & 0xFF));
-    payload.append(static_cast<char>((tiltSpeed >> 8) & 0xFF));
+    payload.append(static_cast<char>(pan8));
+    payload.append(static_cast<char>(tilt8));
     
     return payload;
 }
@@ -151,9 +151,11 @@ QByteArray CameraCodec::buildZoomPayload(qint16 zoomSpeed)
 {
     QByteArray payload;
     
-    // Zoom速度 (小端序, 2字节有符号整数)
-    payload.append(static_cast<char>(zoomSpeed & 0xFF));
-    payload.append(static_cast<char>((zoomSpeed >> 8) & 0xFF));
+    // Zoom速度占1字节（qint8: -127到127）
+    // V1版本使用的是 -1/0/1，但这里支持更大范围
+    qint8 zoom8 = static_cast<qint8>(qBound(-127, static_cast<int>(zoomSpeed), 127));
+    
+    payload.append(static_cast<char>(zoom8));
     
     return payload;
 }
