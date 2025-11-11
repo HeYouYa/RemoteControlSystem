@@ -18,6 +18,7 @@ VideoDecoderWorker::VideoDecoderWorker(QObject* parent)
     : QObject(parent)
     , m_maxRetry(5)
     , m_enableHardwareAccel(true)
+    , m_flipVertical(false)
     , m_formatContext(nullptr)
     , m_codecContext(nullptr)
     , m_frame(nullptr)
@@ -64,6 +65,11 @@ void VideoDecoderWorker::setMaxRetry(int maxRetry)
 void VideoDecoderWorker::setHardwareAcceleration(bool enable)
 {
     m_enableHardwareAccel = enable;
+}
+
+void VideoDecoderWorker::setFlipVertical(bool flip)
+{
+    m_flipVertical = flip;
 }
 
 void VideoDecoderWorker::start()
@@ -488,6 +494,7 @@ void VideoDecoderWorker::decodeLoop()
                 // 每秒更新一次FPS
                 if (fpsTimer.elapsed() >= 1000) {
                     m_currentFps = frameCount;
+                    qDebug() << "[VideoDecoderWorker] FPS:" << m_currentFps << "丢帧:" << m_droppedFrames;
                     frameCount = 0;
                     fpsTimer.restart();
                 }
@@ -509,10 +516,21 @@ void VideoDecoderWorker::decodeLoop()
 
 bool VideoDecoderWorker::decodeFrame()
 {
+    static int successCount = 0;
+    static int sendFailCount = 0;
+    static int receiveFailCount = 0;
+    static int hwTransferFailCount = 0;
+    static int convertFailCount = 0;
+    
     // 发送packet到解码器
     int ret = avcodec_send_packet(m_codecContext, m_packet);
     if (ret < 0) {
-        qWarning() << "[VideoDecoderWorker] 发送packet到解码器失败";
+        sendFailCount++;
+        if (sendFailCount < 5) {  // 只打印前5次
+            char errbuf[AV_ERROR_MAX_STRING_SIZE];
+            av_strerror(ret, errbuf, sizeof(errbuf));
+            qWarning() << "[VideoDecoderWorker] 发送packet失败:" << errbuf;
+        }
         return false;
     }
     
@@ -521,7 +539,12 @@ bool VideoDecoderWorker::decodeFrame()
     if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
         return false;
     } else if (ret < 0) {
-        qWarning() << "[VideoDecoderWorker] 接收解码帧失败";
+        receiveFailCount++;
+        if (receiveFailCount < 5) {  // 只打印前5次
+            char errbuf[AV_ERROR_MAX_STRING_SIZE];
+            av_strerror(ret, errbuf, sizeof(errbuf));
+            qWarning() << "[VideoDecoderWorker] 接收解码帧失败:" << errbuf;
+        }
         return false;
     }
     
@@ -531,7 +554,12 @@ bool VideoDecoderWorker::decodeFrame()
         AVFrame* tmpFrame = av_frame_alloc();
         ret = av_hwframe_transfer_data(tmpFrame, m_frame, 0);
         if (ret < 0) {
-            qWarning() << "[VideoDecoderWorker] 硬件帧传输失败";
+            hwTransferFailCount++;
+            if (hwTransferFailCount < 5) {  // 只打印前5次
+                char errbuf[AV_ERROR_MAX_STRING_SIZE];
+                av_strerror(ret, errbuf, sizeof(errbuf));
+                qWarning() << "[VideoDecoderWorker] 硬件帧传输失败:" << errbuf;
+            }
             av_frame_free(&tmpFrame);
             return false;
         }
@@ -547,8 +575,17 @@ bool VideoDecoderWorker::decodeFrame()
     }
     
     if (!image.isNull()) {
+        successCount++;
+        if (successCount <= 5) {  // 打印前5次成功
+            qDebug() << "[VideoDecoderWorker] 成功解码并发送帧，尺寸:" << image.width() << "x" << image.height();
+        }
         emit frameReady(image);
         return true;
+    } else {
+        convertFailCount++;
+        if (convertFailCount < 5) {
+            qWarning() << "[VideoDecoderWorker] 帧转换为QImage失败";
+        }
     }
     
     return false;
@@ -592,7 +629,14 @@ QImage VideoDecoderWorker::convertFrameToImage(AVFrame* avFrame)
                 m_frameRGB->linesize[0], QImage::Format_RGB888);
     
     // 复制数据（QImage不拥有数据）
-    return image.copy();
+    QImage result = image.copy();
+    
+    // 修复某些相机视频上下颠倒的问题
+    if (m_flipVertical) {
+        result = result.mirrored(false, true);  // 垂直翻转
+    }
+    
+    return result;
 }
 
 bool VideoDecoderWorker::reconnect()

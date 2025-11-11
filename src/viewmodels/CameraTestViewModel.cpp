@@ -12,6 +12,7 @@ CameraTestViewModel::CameraTestViewModel(QObject* parent)
     , m_eventBus(nullptr)
     , m_stateStore(nullptr)
     , m_cameraService(nullptr)
+    , m_videoImageProvider(new VideoImageProvider())
     , m_selectedCameraId(1)
     , m_isVideoConnected(false)
     , m_isControlConnected(false)
@@ -84,11 +85,16 @@ void CameraTestViewModel::setCameraService(CameraService* cameraService)
     m_cameraService = cameraService;
     
     if (m_cameraService) {
-        // 连接视频帧信号 (CameraService发出 void(quint8, QImage)，我们转发 void(QImage))
+        // 连接视频帧信号并更新ImageProvider
         connect(m_cameraService, &CameraService::videoFrameReady,
                 this, [this](quint8 cameraId, const QImage& frame) {
-            // 只转发当前选中相机的视频帧
+            // 只处理当前选中相机的视频帧
             if (cameraId == m_selectedCameraId) {
+                // 更新ImageProvider
+                m_videoImageProvider->updateImage(frame);
+                // 通知QML刷新
+                emit videoFrameUpdated();
+                // 也发出原始信号（兼容）
                 emit videoFrameReady(frame);
             }
         });
@@ -159,11 +165,17 @@ void CameraTestViewModel::startVideoStream()
         return;
     }
     
+    qDebug() << "[CameraTestViewModel] 调用startVideoStream, 相机ID:" << m_selectedCameraId;
     addLog(QString("启动视频流: 相机%1").arg(m_selectedCameraId));
     
     bool success = m_cameraService->startVideoStream(m_selectedCameraId);
+    qDebug() << "[CameraTestViewModel] startVideoStream返回:" << success;
+    
     if (success) {
         setStatusMessage("视频流启动中...");
+        // 立即更新状态
+        qDebug() << "[CameraTestViewModel] 立即调用updateCameraState";
+        updateCameraState();
     } else {
         setErrorMessage("启动视频流失败");
     }
@@ -181,6 +193,8 @@ void CameraTestViewModel::stopVideoStream()
     if (success) {
         setStatusMessage("视频流已停止");
     }
+    // 立即更新状态
+    updateCameraState();
 }
 
 void CameraTestViewModel::pauseVideoStream()
@@ -195,6 +209,8 @@ void CameraTestViewModel::pauseVideoStream()
     if (success) {
         setStatusMessage("视频流已暂停");
     }
+    // 立即更新状态
+    updateCameraState();
 }
 
 void CameraTestViewModel::resumeVideoStream()
@@ -209,6 +225,8 @@ void CameraTestViewModel::resumeVideoStream()
     if (success) {
         setStatusMessage("视频流已恢复");
     }
+    // 立即更新状态
+    updateCameraState();
 }
 
 // ==================== 录制控制 ====================
@@ -234,6 +252,8 @@ void CameraTestViewModel::startRecording()
     } else {
         setErrorMessage("开始录制失败");
     }
+    // 立即更新状态
+    updateCameraState();
 }
 
 void CameraTestViewModel::stopRecording()
@@ -248,6 +268,8 @@ void CameraTestViewModel::stopRecording()
     if (success) {
         setStatusMessage("录制已停止");
     }
+    // 立即更新状态
+    updateCameraState();
 }
 
 void CameraTestViewModel::pauseRecording()
@@ -456,10 +478,13 @@ void CameraTestViewModel::onCameraEvent(std::shared_ptr<IEvent> event)
 void CameraTestViewModel::updateCameraState()
 {
     if (!m_cameraService) {
+        qWarning() << "[CameraTestViewModel] updateCameraState: CameraService为空";
         return;
     }
     
     CameraInfo state = m_cameraService->getCameraState(m_selectedCameraId);
+    qDebug() << "[CameraTestViewModel] updateCameraState: 相机" << m_selectedCameraId 
+             << "streamState =" << static_cast<int>(state.streamState);
     
     // 更新连接状态
     bool videoConnectedChanged = (m_isVideoConnected != state.video_connected);
@@ -485,11 +510,13 @@ void CameraTestViewModel::updateCameraState()
     
     if (m_isStreaming != streaming) {
         m_isStreaming = streaming;
+        qDebug() << "[CameraTestViewModel] isStreaming changed:" << m_isStreaming;
         emit isStreamingChanged();
     }
     
     if (m_isPaused != paused) {
         m_isPaused = paused;
+        qDebug() << "[CameraTestViewModel] isPaused changed:" << m_isPaused;
         emit isPausedChanged();
     }
     

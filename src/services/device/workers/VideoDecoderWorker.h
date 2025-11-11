@@ -65,6 +65,12 @@ public:
     void setHardwareAcceleration(bool enable);
     
     /**
+     * @brief 设置是否垂直翻转视频
+     * @param flip true=翻转，false=不翻转
+     */
+    void setFlipVertical(bool flip);
+    
+    /**
      * @brief 获取当前帧率
      */
     int getCurrentFps() const { return m_currentFps; }
@@ -195,6 +201,7 @@ private:
     QString m_password;
     int m_maxRetry;
     bool m_enableHardwareAccel;
+    bool m_flipVertical;
     
     // FFmpeg上下文
     AVFormatContext* m_formatContext;

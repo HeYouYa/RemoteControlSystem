@@ -507,8 +507,9 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "CameraService 初始化完成";
         
-        // 7.1 TODO: 从配置文件加载相机配置
-        // cameraService->reloadCameraConfigs();
+        // 7.1 从配置文件加载相机配置
+        cameraService->reloadCameraConfigs();
+        qCDebug(bootstrap) << "CameraService 配置加载完成";
         
         // 8. 创建 JoystickService
         qCDebug(bootstrap) << "创建 JoystickService";
@@ -804,6 +805,10 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     // 初始化
     cameraTestViewModel->initialize();
     
+    // 注册VideoImageProvider到QML引擎
+    engine->addImageProvider("videoframe", cameraTestViewModel->videoImageProvider());
+    qCDebug(bootstrap) << "VideoImageProvider 已注册到 QML 引擎";
+    
     rootContext->setContextProperty("cameraTestViewModel", cameraTestViewModel);
     qCDebug(bootstrap) << "CameraTestViewModel 已设置到 QML 上下文";
     
@@ -943,6 +948,19 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("joystickViewModel", joystickViewModel);
     qCDebug(bootstrap) << "JoystickViewModel 已设置到 QML 上下文";
     
+    // 创建 ThreeDViewModel（3D视图）
+    qCDebug(bootstrap) << "创建 ThreeDViewModel";
+    auto threeDViewModel = new ThreeDViewModel(engine);
+    
+    // 自动注入依赖
+    m_container->injectDependencies(std::shared_ptr<ThreeDViewModel>(threeDViewModel, [](ThreeDViewModel*){}));
+    qCDebug(bootstrap) << "ThreeDViewModel 自动依赖注入完成";
+    
+    // 注册ThreeDSceneAdapter到QML
+    rootContext->setContextProperty("threeDViewModel", threeDViewModel);
+    rootContext->setContextProperty("threeDSceneAdapter", threeDViewModel->sceneAdapter());
+    qCDebug(bootstrap) << "ThreeDViewModel 已设置到 QML 上下文";
+    
     // 创建并配置 SystemStateViewModel（统一状态展示）
     qCDebug(bootstrap) << "创建 SystemStateViewModel";
     auto systemStateViewModel = new SystemStateViewModel(engine);
@@ -951,19 +969,6 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("systemStateViewModel", systemStateViewModel);
     qCDebug(bootstrap) << "SystemStateViewModel 已设置到 QML 上下文";
 
-    // 3D 模块（开发/测试）
-    {
-        qCDebug(bootstrap) << "创建 ThreeDViewModel 与 ThreeDSceneAdapter";
-        auto threeDViewModel = new ThreeDViewModel(engine);
-        auto threeDSceneAdapter = new ThreeDSceneAdapter(engine);
-        if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
-            threeDViewModel->setStateStore(m_coreArchitecture->getStateStore().get());
-        }
-        threeDViewModel->setSceneAdapter(threeDSceneAdapter);
-        rootContext->setContextProperty("threeDViewModel", threeDViewModel);
-        rootContext->setContextProperty("threeDSceneAdapter", threeDSceneAdapter);
-        qCDebug(bootstrap) << "ThreeDViewModel/ThreeDSceneAdapter 已设置到 QML 上下文";
-    }
 
     // 设置权限管理器到QML上下文
     if (m_permissionManager) {

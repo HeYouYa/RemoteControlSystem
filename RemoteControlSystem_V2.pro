@@ -1,7 +1,7 @@
 # RemoteControlSystem_V2.pro
 # 远程控制系统 V2 主项目文件
 
-QT += core gui widgets qml quick quickcontrols2 network serialport sql concurrent
+QT += core gui widgets qml quick quickcontrols2 network serialport sql concurrent 3dcore 3drender 3dinput 3dextras
 
 CONFIG += c++17
 
@@ -108,6 +108,9 @@ SOURCES += \
     $$PWD/src/viewmodels/JoystickViewModel.cpp \
     $$PWD/src/viewmodels/UdpTestViewModel.cpp \
     $$PWD/src/viewmodels/SystemStateViewModel.cpp \
+    $$PWD/src/viewmodels/ThreeDSceneAdapter.cpp \
+    $$PWD/src/viewmodels/ThreeDViewModel.cpp \
+    $$PWD/src/viewmodels/VideoImageProvider.cpp \
     $$PWD/src/infrastructure/input/JoystickHardware.cpp
 
 # 头文件
@@ -208,6 +211,9 @@ HEADERS += \
     $$PWD/src/viewmodels/JoystickViewModel.h \
     $$PWD/src/viewmodels/UdpTestViewModel.h \
     $$PWD/src/viewmodels/SystemStateViewModel.h \
+    $$PWD/src/viewmodels/ThreeDSceneAdapter.h \
+    $$PWD/src/viewmodels/ThreeDViewModel.h \
+    $$PWD/src/viewmodels/VideoImageProvider.h \
     $$PWD/src/infrastructure/input/JoystickHardware.h
 
 # 资源文件

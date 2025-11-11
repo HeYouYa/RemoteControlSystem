@@ -3,9 +3,9 @@
         <file>qml/main.qml</file>
         <file>qml/views/LoginView.qml</file>
         <file>qml/views/SettingsView.qml</file>
-        <file>qml/views/ThreeDView.qml</file>
         <!-- 开发人员界面 -->
         <file>qml/views/developer/DeveloperView.qml</file>
+        <file>qml/views/developer/ThreeDView.qml</file>
         <file>qml/views/developer/SerialTestView.qml</file>
         <file>qml/views/developer/MotorTestView.qml</file>
         <file>qml/views/developer/CylinderTestView.qml</file>
@@ -22,5 +22,7 @@
         <file>qml/components/JoystickConfigPanel.qml</file>
         <file>qml/components/CylinderControlCard.qml</file>
         <file>qml/styles/AppStyle.qml</file>
+        <!-- 3D 模型资源 -->
+        <file>models/MainAssembly_fixed.fbx</file>
     </qresource>
 </RCC>

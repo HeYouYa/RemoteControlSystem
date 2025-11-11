@@ -268,6 +268,7 @@ void CameraService::reloadCameraConfigs()
         params.resolution = cameraObj.value("resolution").toString("1920x1080");
         params.frameRate = static_cast<quint8>(cameraObj.value("frameRate").toInt(25));
         params.codec = cameraObj.value("codec").toString("h264");
+        params.flip_vertical = cameraObj.value("flip_vertical").toBool(false);
         params.max_retry = static_cast<quint8>(cameraObj.value("max_retry").toInt(5));
         params.retry_interval_ms = static_cast<quint16>(cameraObj.value("retry_interval_ms").toInt(300));
         params.recording_path = cameraObj.value("recording_path").toString("/tmp/recordings");
@@ -401,8 +402,10 @@ bool CameraService::createUdpConnection(quint8 cameraId)
     config.connectionId = connectionId;
     config.type = CommunicationType::UDP;
     config.name = QString("Camera %1 PTZ Control").arg(cameraId);
-    config.parameters["host"] = params.ip;
-    config.parameters["port"] = params.port;
+    config.parameters["remoteAddress"] = params.ip;
+    config.parameters["remotePort"] = params.port;
+    config.parameters["localAddress"] = "0.0.0.0";
+    config.parameters["localPort"] = 0;  // 自动分配
     config.autoReconnect = false;
     
     // 创建连接
@@ -469,30 +472,38 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
     ctx.decoderWorker->setRtspUrl(ctx.params.rtsp_url);
     ctx.decoderWorker->setMaxRetry(ctx.params.max_retry);
     ctx.decoderWorker->setHardwareAcceleration(true);  // 启用VAAPI硬件加速
+    ctx.decoderWorker->setFlipVertical(ctx.params.flip_vertical);  // 设置是否翻转
     
     if (!ctx.params.username.isEmpty()) {
         ctx.decoderWorker->setAuthentication(ctx.params.username, ctx.params.password);
     }
     
-    // 连接信号
-    connect(ctx.decoderWorker, &VideoDecoderWorker::frameReady,
-            this, [this, cameraId](const QImage& frame) {
-        onVideoFrameDecoded(frame);
-        emit videoFrameReady(cameraId, frame);
-    });
+    // 连接信号（注意：必须在moveToThread之后，start之前连接）
+    VideoDecoderWorker* worker = ctx.decoderWorker;  // 捕获指针
     
-    connect(ctx.decoderWorker, &VideoDecoderWorker::connected,
+    connect(worker, &VideoDecoderWorker::connected,
             this, [this, cameraId]() {
+        qDebug() << "[CameraService] ✅ 收到connected信号，相机:" << cameraId;
         QMutexLocker locker(&m_mutex);
         if (m_cameras.contains(cameraId)) {
             m_cameras[cameraId].state.video_connected = true;
             m_cameras[cameraId].state.streamState = VideoStreamState::Streaming;
+            qDebug() << "[CameraService] ✅ 设置streamState为Streaming，相机:" << cameraId;
             updateCameraState(cameraId);
+            
+            // 发出事件通知ViewModel
+            if (m_eventBus) {
+                auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, m_cameras[cameraId].state);
+                m_eventBus->publish(ev);
+                qDebug() << "[CameraService] ✅ 发出CAMERA_STATE_CHANGED事件";
+            }
             
             if (m_logService) {
                 m_logService->logDevice(QString::number(cameraId), "camera", "video_connected",
                                        LogLevel::Info, "视频流已连接");
             }
+        } else {
+            qWarning() << "[CameraService] ❌ connected信号处理：相机不存在:" << cameraId;
         }
     });
     
@@ -520,6 +531,21 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
     connect(ctx.decoderWorker, &VideoDecoderWorker::statusChanged,
             this, [this, cameraId](const QString& status) {
         qDebug() << "[CameraService] 解码器状态:" << cameraId << status;
+    });
+    
+    // 连接帧就绪信号
+    connect(ctx.decoderWorker, &VideoDecoderWorker::frameReady,
+            this, [this, cameraId](const QImage& frame) {
+        QMutexLocker locker(&m_mutex);
+        if (m_cameras.contains(cameraId)) {
+            // 发送帧就绪信号
+            emit videoFrameReady(cameraId, frame);
+            
+            // TODO: 如果正在录制，添加到编码队列
+            // if (m_cameras[cameraId].state.recordingState == RecordingState::Recording) {
+            //     // 需要实现录制编码器
+            // }
+        }
     });
     
     // 线程启动时启动Worker
@@ -599,9 +625,15 @@ bool CameraService::startVideoStream(quint8 cameraId)
     
     qDebug() << "[CameraService] 启动视频流:" << cameraId;
     
+    // 立即设置状态为启动中
+    ctx.state.streamState = VideoStreamState::Starting;
+    updateCameraState(cameraId);
+    
     // 启动解码器
     if (!startVideoDecoder(cameraId)) {
         qWarning() << "[CameraService] 启动解码器失败:" << cameraId;
+        ctx.state.streamState = VideoStreamState::Idle;
+        updateCameraState(cameraId);
         return false;
     }
     
@@ -612,10 +644,6 @@ bool CameraService::startVideoStream(quint8 cameraId)
                                QString("启动视频流: %1").arg(ctx.params.rtsp_url));
     }
     
-    if (m_eventBus) {
-        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
-        m_eventBus->publish(ev);
-    }
     if (m_eventBus) {
         auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
         m_eventBus->publish(ev);
@@ -639,6 +667,11 @@ bool CameraService::stopVideoStream(quint8 cameraId)
     
     // 停止解码器
     stopVideoDecoder(cameraId);
+    
+    // 立即设置状态为Idle
+    ctx.state.streamState = VideoStreamState::Idle;
+    ctx.state.video_connected = false;
+    updateCameraState(cameraId);
     
     // 记录日志
     if (m_logService) {
@@ -834,7 +867,11 @@ bool CameraService::sendPtzCommand(quint8 cameraId, const QByteArray& command)
     message.timestamp = QDateTime::currentDateTime();
     
     // 发送UDP数据
-    return m_commService->sendMessage(ctx.udpConnectionId, message);
+    bool sendResult = m_commService->sendMessage(ctx.udpConnectionId, message);
+    qDebug() << "[CameraService] sendMessage结果:" << sendResult 
+             << "连接ID:" << ctx.udpConnectionId
+             << "数据长度:" << command.size();
+    return sendResult;
 }
 
 QByteArray CameraService::buildPtzControlPacket(quint8 cameraId, const GimbalControl& control)

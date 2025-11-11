@@ -439,13 +439,17 @@ Item {
                             anchors.margins: 2
                             fillMode: Image.PreserveAspectFit
                             cache: false
+                            asynchronous: false
                             
-                            // 连接ViewModel的视频帧信号
+                            // 使用ImageProvider显示视频帧
+                            source: cameraTestViewModel.isStreaming ? "image://videoframe/frame_" + Date.now() : ""
+                            
+                            // 连接ViewModel的视频帧更新信号
                             Connections {
                                 target: cameraTestViewModel
-                                function onVideoFrameReady(frame) {
-                                    // TODO: 将QImage转换为可显示的图像
-                                    // 这需要在C++侧实现QImage到QML Image的转换
+                                function onVideoFrameUpdated() {
+                                    // 更新图像源以触发重新加载
+                                    videoImage.source = "image://videoframe/frame_" + Date.now()
                                 }
                             }
                             

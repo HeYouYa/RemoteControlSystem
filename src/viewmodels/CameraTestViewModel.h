@@ -11,6 +11,7 @@
 #include "../core/state/StateStore.h"
 #include "../common/types/CoreTypes.h"
 #include "../services/device/CameraService.h"
+#include "VideoImageProvider.h"
 
 namespace RCS {
 
@@ -76,6 +77,9 @@ public:
     void setEventBus(IEventBus* eventBus);
     void setStateStore(IStateStore* stateStore);
     void setCameraService(CameraService* cameraService);
+    
+    // VideoImageProvider访问
+    VideoImageProvider* videoImageProvider() const { return m_videoImageProvider; }
     
     // 初始化
     Q_INVOKABLE void initialize();
@@ -157,6 +161,9 @@ signals:
     void cameraListChanged();
     
     void isVideoConnectedChanged();
+    
+    // 视频帧更新信号 (用于通知QML刷新)
+    void videoFrameUpdated();
     void isControlConnectedChanged();
     void connectionStatusChanged();
     
@@ -206,6 +213,7 @@ private:
     IEventBus* m_eventBus;
     IStateStore* m_stateStore;
     CameraService* m_cameraService;
+    VideoImageProvider* m_videoImageProvider;
     
     // 相机选择
     int m_selectedCameraId;

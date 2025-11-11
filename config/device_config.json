@@ -1,28 +1,44 @@
 {
-    "cameras": {
-        "cam01": {
+    "cameras": [
+        {
             "id": "cam01",
+            "camera_id": 1,
+            "name": "相机1",
             "ip": "192.168.144.26",
-            "max_retry": 5,
-            "panSpeed": 50,
             "port": 37260,
-            "recording_path": "/home/vip/视频/cam01",
-            "retry_interval_ms": 300,
             "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
-            "tiltSpeed": 50
-        },
-        "cam02": {
-            "id": "cam02",
-            "ip": "192.168.144.25",
+            "username": "",
+            "password": "",
+            "resolution": "1920x1080",
+            "frameRate": 25,
+            "codec": "h264",
             "max_retry": 5,
-            "panSpeed": 50,
-            "port": 37260,
-            "recording_path": "/home/vip/视频/cam02",
             "retry_interval_ms": 300,
+            "recording_path": "/home/vip/视频/cam01",
+            "panSpeed": 50,
+            "tiltSpeed": 50,
+            "flip_vertical": false
+        },
+        {
+            "id": "cam02",
+            "camera_id": 2,
+            "name": "相机2",
+            "ip": "192.168.144.25",
+            "port": 37260,
             "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
-            "tiltSpeed": 50
+            "username": "",
+            "password": "",
+            "resolution": "1920x1080",
+            "frameRate": 25,
+            "codec": "h264",
+            "max_retry": 5,
+            "retry_interval_ms": 300,
+            "recording_path": "/home/vip/视频/cam02",
+            "panSpeed": 50,
+            "tiltSpeed": 50,
+            "flip_vertical": false
         }
-    },
+    ],
     "cylinders": {
         "cylinder1": {
             "device_id": 1,

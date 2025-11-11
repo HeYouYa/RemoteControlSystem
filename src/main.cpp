@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QQmlApplicationEngine>
 #include <QLoggingCategory>
+#include <QAbstractSocket>
 
 // 应用程序启动器
 #include "application/ApplicationBootstrap.h"
@@ -12,6 +13,9 @@ Q_LOGGING_CATEGORY(mainLog, "RCS.Main")
  */
 int main(int argc, char *argv[])
 {
+    // 注册自定义元类型
+    qRegisterMetaType<QAbstractSocket::SocketError>();
+    
     // 创建应用程序实例
     QApplication app(argc, argv);
     
