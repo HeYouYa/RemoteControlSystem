@@ -71,10 +71,28 @@ ApplicationWindow {
     Component {
         id: loginView
         LoginView {
-            onLoginSuccess: {
+            onLoginSuccess: function(username, role) {
                 mainWindow.isLoggedIn = true
                 mainWindow.currentUser = username
-                stackView.push(developerView)
+                
+                // 根据用户角色跳转到不同界面
+                if (role === "operator") {
+                    stackView.push(operationView)
+                } else {
+                    stackView.push(developerView)
+                }
+            }
+        }
+    }
+    
+    // 操作界面（操作人员）
+    Component {
+        id: operationView
+        OperationView {
+            onBackRequested: {
+                mainWindow.isLoggedIn = false
+                mainWindow.currentUser = ""
+                stackView.pop()
             }
         }
     }

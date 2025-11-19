@@ -26,6 +26,8 @@
 #include "../viewmodels/UdpTestViewModel.h"
 #include "../viewmodels/SystemStateViewModel.h"
 #include "../viewmodels/ThreeDViewModel.h"
+#include "../viewmodels/OperationViewModel.h"
+#include "../viewmodels/AutoModeViewModel.h"
 #include "../viewmodels/ThreeDSceneAdapter.h"
 #include "../services/log/LogService.h"
 #include "../infrastructure/database/LogRepository.h"
@@ -761,6 +763,25 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("serialTestViewModel", serialTestViewModel);
     qCDebug(bootstrap) << "SerialTestViewModel 已设置到 QML 上下文";
     
+    try {
+        if (m_configManager) {
+            QJsonObject devCfg = m_configManager->getDeviceConfig();
+            if (!devCfg.isEmpty() && devCfg.contains("serialport")) {
+                QJsonObject sp = devCfg.value("serialport").toObject();
+                QString portName = sp.value("portname").toString();
+                int baud = sp.value("baudrate").toInt(115200);
+                if (!portName.isEmpty()) {
+                    serialTestViewModel->setSelectedPort(portName);
+                    serialTestViewModel->setSelectedBaudRate(baud);
+                    serialTestViewModel->connectToPort();
+                    qCDebug(bootstrap) << "已尝试自动连接串口:" << portName << "@" << baud;
+                }
+            }
+        }
+    } catch (...) {
+        qCWarning(bootstrap) << "自动连接串口时发生异常（已忽略）";
+    }
+    
     // 创建并配置 MotorTestViewModel
     qCDebug(bootstrap) << "创建 MotorTestViewModel";
     auto motorTestViewModel = new MotorTestViewModel(engine);
@@ -811,6 +832,28 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     
     rootContext->setContextProperty("cameraTestViewModel", cameraTestViewModel);
     qCDebug(bootstrap) << "CameraTestViewModel 已设置到 QML 上下文";
+
+    // 创建第二个 CameraTestViewModel（用于双路并发显示）
+    qCDebug(bootstrap) << "创建 CameraTestViewModel (第二实例)";
+    auto cameraTestViewModel2 = new CameraTestViewModel(engine);
+    // 自动注入依赖 (EventBus, StateStore)
+    m_container->injectDependencies(std::shared_ptr<CameraTestViewModel>(cameraTestViewModel2, [](CameraTestViewModel*){}));
+    qCDebug(bootstrap) << "CameraTestViewModel(2) 自动依赖注入完成";
+    // 手动注入 CameraService（共享同一个服务实现）
+    if (auto cameraService2 = m_container->getService<CameraService>()) {
+        cameraTestViewModel2->setCameraService(cameraService2.get());
+        qCDebug(bootstrap) << "CameraService 已注入到 CameraTestViewModel(2)";
+    } else {
+        qCWarning(bootstrap) << "CameraService 未找到，CameraTestViewModel(2) 功能受限";
+    }
+    // 初始化第二实例
+    cameraTestViewModel2->initialize();
+    // 为第二实例注册独立的 VideoImageProvider 名称
+    engine->addImageProvider("videoframe2", cameraTestViewModel2->videoImageProvider());
+    qCDebug(bootstrap) << "VideoImageProvider(2) 已注册到 QML 引擎";
+    // 暴露到QML上下文
+    rootContext->setContextProperty("cameraTestViewModel2", cameraTestViewModel2);
+    qCDebug(bootstrap) << "CameraTestViewModel(2) 已设置到 QML 上下文";
     
     // 创建并配置 UdpTestViewModel
     qCDebug(bootstrap) << "创建 UdpTestViewModel";
@@ -960,6 +1003,49 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("threeDViewModel", threeDViewModel);
     rootContext->setContextProperty("threeDSceneAdapter", threeDViewModel->sceneAdapter());
     qCDebug(bootstrap) << "ThreeDViewModel 已设置到 QML 上下文";
+    
+    // 创建 AutoModeViewModel（自动模式流程控制）
+    qCDebug(bootstrap) << "创建 AutoModeViewModel";
+    auto autoModeViewModel = new AutoModeViewModel(engine);
+    
+    // 注入依赖的ViewModel
+    autoModeViewModel->setMotorViewModel(motorTestViewModel);
+    autoModeViewModel->setCylinderViewModel(cylinderTestViewModel);
+    autoModeViewModel->setPrimaryCameraViewModel(cameraTestViewModel);
+    autoModeViewModel->setSecondaryCameraViewModel(cameraTestViewModel2);
+    qCDebug(bootstrap) << "AutoModeViewModel 依赖ViewModel注入完成";
+    
+    // 自动注入核心架构依赖（StateStore, EventBus）
+    m_container->injectDependencies(std::shared_ptr<AutoModeViewModel>(autoModeViewModel, [](AutoModeViewModel*){}));
+    qCDebug(bootstrap) << "AutoModeViewModel 自动依赖注入完成";
+    
+    rootContext->setContextProperty("autoModeViewModel", autoModeViewModel);
+    qCDebug(bootstrap) << "AutoModeViewModel 已设置到 QML 上下文";
+    
+    // 创建 OperationViewModel（操作界面门面）
+    qCDebug(bootstrap) << "创建 OperationViewModel";
+    auto operationViewModel = new OperationViewModel(engine);
+    operationViewModel->setPrimaryCameraViewModel(cameraTestViewModel);
+    operationViewModel->setSecondaryCameraViewModel(cameraTestViewModel2);
+    operationViewModel->setMotorViewModel(motorTestViewModel);
+    operationViewModel->setCylinderViewModel(cylinderTestViewModel);
+    operationViewModel->setJoystickViewModel(joystickViewModel);
+    operationViewModel->setThreeDViewModel(threeDViewModel);
+    
+    // 注入StateStore（用于状态查询）
+    if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
+        operationViewModel->setStateStore(m_coreArchitecture->getStateStore().get());
+        qCDebug(bootstrap) << "StateStore 已注入到 OperationViewModel";
+    }
+    
+    // 注入EventBus（用于发布操作模式变化事件）
+    if (m_coreArchitecture && m_coreArchitecture->getEventBus()) {
+        operationViewModel->setEventBus(m_coreArchitecture->getEventBus().get());
+        qCDebug(bootstrap) << "EventBus 已注入到 OperationViewModel";
+    }
+    
+    rootContext->setContextProperty("operationViewModel", operationViewModel);
+    qCDebug(bootstrap) << "OperationViewModel 已设置到 QML 上下文";
     
     // 创建并配置 SystemStateViewModel（统一状态展示）
     qCDebug(bootstrap) << "创建 SystemStateViewModel";

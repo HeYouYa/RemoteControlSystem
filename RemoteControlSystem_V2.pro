@@ -111,6 +111,8 @@ SOURCES += \
     $$PWD/src/viewmodels/ThreeDSceneAdapter.cpp \
     $$PWD/src/viewmodels/ThreeDViewModel.cpp \
     $$PWD/src/viewmodels/VideoImageProvider.cpp \
+    $$PWD/src/viewmodels/OperationViewModel.cpp \
+    $$PWD/src/viewmodels/AutoModeViewModel.cpp \
     $$PWD/src/infrastructure/input/JoystickHardware.cpp
 
 # 头文件
@@ -214,6 +216,8 @@ HEADERS += \
     $$PWD/src/viewmodels/ThreeDSceneAdapter.h \
     $$PWD/src/viewmodels/ThreeDViewModel.h \
     $$PWD/src/viewmodels/VideoImageProvider.h \
+    $$PWD/src/viewmodels/OperationViewModel.h \
+    $$PWD/src/viewmodels/AutoModeViewModel.h \
     $$PWD/src/infrastructure/input/JoystickHardware.h
 
 # 资源文件

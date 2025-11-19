@@ -70,6 +70,10 @@ public:
     bool initialize();
     void shutdown();
     
+    // ========== 模式控制 ==========
+    void setManualControlEnabled(bool enabled);
+    bool isManualControlEnabled() const { return m_manualControlEnabled; }
+    
     // ========== 依赖注入 ==========
     void setEventBus(IEventBus* eventBus);
     void setStateStore(IStateStore* stateStore);
@@ -163,6 +167,7 @@ private:
     // ========== 状态 ==========
     bool m_initialized;
     bool m_triedLazyLoad = false;    // 首次交互时尝试从ConfigurationManager缓存懒加载映射
+    bool m_manualControlEnabled = true;  // 手动控制是否启用（自动模式下禁用）
 
     // ========== 日志控制/节流 ==========
     bool m_verboseLogsEnabled = false;       // 运行期是否输出详细日志

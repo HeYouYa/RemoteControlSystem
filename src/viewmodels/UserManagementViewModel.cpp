@@ -472,6 +472,8 @@ void UserManagementViewModel::toggleUserStatus(const QString& userId)
 void UserManagementViewModel::createUser(const QString& username, const QString& displayName, 
                                        const QString& password, int role, bool isActive)
 {
+    qDebug() << "[UserManagementViewModel] 开始创建用户:" << username;
+    
     if (!m_userService) {
         setError("用户服务未初始化");
         return;
@@ -482,6 +484,7 @@ void UserManagementViewModel::createUser(const QString& username, const QString&
         return;
     }
     
+    qDebug() << "[UserManagementViewModel] 准备UserInfo";
     UserInfo userInfo;
     userInfo.username = username;
     userInfo.displayName = displayName;
@@ -489,13 +492,22 @@ void UserManagementViewModel::createUser(const QString& username, const QString&
     userInfo.isActive = isActive;
     userInfo.createdTime = QDateTime::currentDateTime();
     
+    qDebug() << "[UserManagementViewModel] 调用UserService::createUser";
     UserOperationResult result = m_userService->createUser(userInfo, password);
+    qDebug() << "[UserManagementViewModel] UserService返回，成功=" << result.success;
+    
     if (result.success) {
+        qDebug() << "[UserManagementViewModel] 准备刷新用户列表";
         refreshUsers();
+        qDebug() << "[UserManagementViewModel] 用户列表刷新完成，发送信号";
         emit userCreated(userInfo.userId);
+        qDebug() << "[UserManagementViewModel] 信号已发送";
     } else {
+        qDebug() << "[UserManagementViewModel] 创建失败:" << result.message;
         setError(result.message);
     }
+    
+    qDebug() << "[UserManagementViewModel] createUser函数结束";
 }
 
 void UserManagementViewModel::updateUser(const QString& userId, const QString& username, 

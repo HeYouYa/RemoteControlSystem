@@ -69,6 +69,18 @@ bool JoystickService::initialize()
             Q_UNUSED(event);
             reloadMappingConfig();
         });
+        
+        // 订阅操作模式变化事件
+        m_eventBus->subscribe("OPERATION_MODE_CHANGED", [this](std::shared_ptr<IEvent> event) {
+            if (!event) return;
+            
+            QVariantMap data = event->getData();
+            bool isManual = data.value("isManual", true).toBool();
+            setManualControlEnabled(isManual);
+            
+            qCDebug(joystickService) << "收到操作模式变化事件: mode=" << data.value("mode").toString()
+                                     << "isManual=" << isManual;
+        });
     }
     
     // 记录日志
@@ -420,6 +432,41 @@ void JoystickService::clearMappings()
     qCDebug(joystickService) << "已清除所有映射配置";
 }
 
+// ========== 模式控制 ==========
+
+void JoystickService::setManualControlEnabled(bool enabled)
+{
+    if (m_manualControlEnabled == enabled) {
+        return;
+    }
+    
+    m_manualControlEnabled = enabled;
+    
+    qCDebug(joystickService) << "手动控制" << (enabled ? "已启用" : "已禁用");
+    
+    // 如果禁用手动控制，停止所有活动的电机
+    if (!enabled && !m_activeButtons.isEmpty()) {
+        qCDebug(joystickService) << "禁用手动控制，停止所有活动电机";
+        
+        for (auto it = m_activeButtons.begin(); it != m_activeButtons.end(); ++it) {
+            DeviceMapping mapping = it.value();
+            if (mapping.targetType == DeviceMapping::Motor && m_commandBus) {
+                auto cmd = std::make_shared<MotorStopCommand>(mapping.targetId);
+                m_commandBus->execute(cmd);
+                qCDebug(joystickService) << "停止电机" << mapping.targetId;
+            }
+        }
+        
+        m_activeButtons.clear();
+    }
+    
+    // 记录日志
+    if (m_logService) {
+        m_logService->logSystem(LogLevel::Info, LogCategory::System,
+                               QString("手柄手动控制%1").arg(enabled ? "已启用" : "已禁用"));
+    }
+}
+
 // ========== 信号回调 ==========
 
 void JoystickService::onJoystickConnected(int joystickId)
@@ -585,6 +632,12 @@ void JoystickService::onAxisChanged(int joystickId, int axis, double value)
 
 void JoystickService::routeButtonEvent(int joystickId, int button, int state)
 {
+    // 检查手动控制是否启用
+    if (!m_manualControlEnabled) {
+        qCDebug(joystickService) << "手动控制已禁用，忽略按钮事件: js" << joystickId << "btn" << button;
+        return;
+    }
+    
     QString key = QString("js%1_btn%2").arg(joystickId).arg(button);
     if (!m_buttonMappings.contains(key)) {
         return;  // 无映射，忽略
@@ -652,6 +705,11 @@ void JoystickService::routeButtonEvent(int joystickId, int button, int state)
 
 void JoystickService::routeAxisEvent(int joystickId, int axis, double value)
 {
+    // 检查手动控制是否启用
+    if (!m_manualControlEnabled) {
+        return;
+    }
+    
     // 检查是否有按钮按下
     if (!m_activeButtons.contains(joystickId)) {
         return;  // 没有按钮按下，忽略轴输入

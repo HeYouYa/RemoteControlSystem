@@ -11,14 +11,14 @@ Rectangle {
     property var viewModel: loginViewModel
     
     // 信号定义
-    signal loginSuccess(string username)
+    signal loginSuccess(string username, string role)
     
     // 监听ViewModel的登录状态
     Connections {
         target: viewModel
         
         function onLoginSucceeded() {
-            loginSuccess(viewModel ? viewModel.currentUsername : "")
+            loginSuccess(viewModel ? viewModel.currentUsername : "", viewModel ? viewModel.currentRole : "")
         }
         
         function onLoginFailed(error) {
@@ -37,7 +37,7 @@ Rectangle {
         // 使用直接连接方式确保信号连接可靠
         if (viewModel) {
             viewModel.loginSucceeded.connect(function() {
-                loginSuccess(viewModel.currentUsername)
+                loginSuccess(viewModel.currentUsername, viewModel.currentRole)
             })
             
             viewModel.loginFailed.connect(function(error) {
@@ -46,7 +46,7 @@ Rectangle {
         }
         
         if (viewModel && viewModel.checkAutoLogin()) {
-            loginSuccess(viewModel.currentUsername)
+            loginSuccess(viewModel.currentUsername, viewModel.currentRole)
         }
     }
     

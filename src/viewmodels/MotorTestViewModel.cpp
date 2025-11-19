@@ -27,6 +27,8 @@ MotorTestViewModel::MotorTestViewModel(QObject* parent)
     , m_isCalibrating(false)
     , m_statusMessage("就绪")
     , m_autoScroll(true)
+    , m_connectedMotorCount(0)
+    , m_connectionCheckTimer(nullptr)
 {
     qDebug() << "[MotorTestViewModel] 创建电机测试视图模型";
     
@@ -34,11 +36,23 @@ MotorTestViewModel::MotorTestViewModel(QObject* parent)
     for (int i = 1; i <= 6; ++i) {
         m_motorList.append(QString("电机 %1").arg(i));
     }
+    
+    // 初始化超时检测定时器
+    m_connectionCheckTimer = new QTimer(this);
+    m_connectionCheckTimer->setInterval(1000);  // 每秒检查一次
+    connect(m_connectionCheckTimer, &QTimer::timeout, this, &MotorTestViewModel::checkConnectionTimeout);
+    m_connectionCheckTimer->start();
+    
+    qDebug() << "[MotorTestViewModel] 超时检测定时器已启动";
 }
 
 MotorTestViewModel::~MotorTestViewModel()
 {
     qDebug() << "[MotorTestViewModel] 销毁电机测试视图模型";
+    
+    if (m_connectionCheckTimer) {
+        m_connectionCheckTimer->stop();
+    }
 }
 
 void MotorTestViewModel::setCommandBus(ICommandBus* commandBus)
@@ -313,8 +327,49 @@ void MotorTestViewModel::setupEventSubscriptions()
 
 void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& info)
 {
+    // 更新连接统计
+    // 判断连接状态：只有收到真实反馈数据才认为已连接
+    // status_bits为0xFF表示无效数据，其他情况需要综合判断是否有有效数据
+    bool hasValidData = (info.status_bits != 0xFF) &&
+                        (info.status_bits != 0x00 ||
+                         info.voltage != 0 ||
+                         info.temperature != 0 ||
+                         qAbs(info.speed_rpm) > 0.01 ||
+                         qAbs(info.position) > 0.01 ||
+                         info.torque != 0);
+    
+    bool wasConnected = m_connectedMotors.contains(motorId);
+    bool isConnected = hasValidData;
+    
+    if (isConnected) {
+        // 更新最后反馈时间
+        updateLastFeedbackTime(motorId);
+        
+        if (!wasConnected) {
+            m_connectedMotors.insert(motorId);
+            m_connectedMotorCount = m_connectedMotors.size();
+            emit connectedMotorCountChanged();
+            qDebug() << "[MotorTestViewModel] 电机" << motorId << "已连接, 总数:" << m_connectedMotorCount;
+        }
+    } else if (!isConnected && wasConnected) {
+        m_connectedMotors.remove(motorId);
+        m_lastFeedbackTime.remove(motorId);
+        m_connectedMotorCount = m_connectedMotors.size();
+        emit connectedMotorCountChanged();
+        qDebug() << "[MotorTestViewModel] 电机" << motorId << "已断开, 总数:" << m_connectedMotorCount;
+    }
+    
     // 只处理当前选中的电机
     if (motorId != m_selectedMotorId) {
+        return;
+    }
+    
+    // 如果电机未连接，显示"未连接"状态
+    if (!isConnected) {
+        if (m_motorStatus != "未连接") {
+            m_motorStatus = "未连接";
+            emit motorStatusChanged();
+        }
         return;
     }
     
@@ -422,6 +477,16 @@ void MotorTestViewModel::appendLog(const QString& message)
 
 void MotorTestViewModel::updateMotorStatus(const MotorInfo& info)
 {
+    // 首先检查是否已连接
+    if (!m_connectedMotors.contains(m_selectedMotorId)) {
+        QString status = "未连接";
+        if (m_motorStatus != status) {
+            m_motorStatus = status;
+            emit motorStatusChanged();
+        }
+        return;
+    }
+    
     // 解析状态位
     bool running = (info.status_bits & 0x01) != 0;
     bool error = (info.status_bits & 0x02) != 0;
@@ -462,6 +527,52 @@ void MotorTestViewModel::setStatusMessage(const QString& message)
         emit statusMessageChanged();
         qDebug() << "[MotorTestViewModel] 状态:" << message;
     }
+}
+
+void MotorTestViewModel::checkConnectionTimeout()
+{
+    qint64 currentTime = QDateTime::currentMSecsSinceEpoch();
+    QList<quint8> timedOutMotors;
+    
+    // 检查所有已连接电机的超时情况
+    for (quint8 motorId : m_connectedMotors) {
+        if (m_lastFeedbackTime.contains(motorId)) {
+            qint64 lastTime = m_lastFeedbackTime[motorId];
+            qint64 elapsed = currentTime - lastTime;
+            
+            if (elapsed > CONNECTION_TIMEOUT_MS) {
+                timedOutMotors.append(motorId);
+                qDebug() << "[MotorTestViewModel] 电机" << motorId << "超时，已" << elapsed << "ms无反馈";
+            }
+        }
+    }
+    
+    // 移除超时的电机
+    for (quint8 motorId : timedOutMotors) {
+        m_connectedMotors.remove(motorId);
+        m_lastFeedbackTime.remove(motorId);
+        
+        // 如果是当前选中的电机，更新状态
+        if (motorId == m_selectedMotorId) {
+            if (m_motorStatus != "未连接") {
+                m_motorStatus = "未连接";
+                emit motorStatusChanged();
+            }
+        }
+    }
+    
+    // 更新连接计数
+    if (!timedOutMotors.isEmpty()) {
+        m_connectedMotorCount = m_connectedMotors.size();
+        emit connectedMotorCountChanged();
+        qDebug() << "[MotorTestViewModel] 超时检测：移除" << timedOutMotors.size()
+                 << "个电机，剩余" << m_connectedMotorCount << "个";
+    }
+}
+
+void MotorTestViewModel::updateLastFeedbackTime(quint8 motorId)
+{
+    m_lastFeedbackTime[motorId] = QDateTime::currentMSecsSinceEpoch();
 }
 
 } // namespace RCS

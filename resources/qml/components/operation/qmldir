@@ -1,0 +1,4 @@
+module Components.Operation
+
+PtzButton 1.0 PtzButton.qml
+CameraControlPanel 1.0 CameraControlPanel.qml

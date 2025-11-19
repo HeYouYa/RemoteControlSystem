@@ -245,13 +245,13 @@ QString LoginViewModel::roleToString(UserRole role) const
 {
     switch (role) {
         case UserRole::Operator:
-            return "操作人员";
+            return "operator";
         case UserRole::Engineer:
-            return "工程师";
+            return "engineer";
         case UserRole::Developer:
-            return "开发人员";
+            return "developer";
         default:
-            return "未知";
+            return "unknown";
     }
 }
 

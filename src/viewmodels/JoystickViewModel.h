@@ -46,12 +46,14 @@ public:
     Q_INVOKABLE void setAxisMapping(int joystickId, int axis, const QString& target, int targetId);
     Q_INVOKABLE void clearMappings();
     Q_INVOKABLE void saveMappings();
+    Q_INVOKABLE QVariantList getButtonMappingSnapshot(int joystickId) const;
     
 signals:
     void joysticksChanged();
     void connectedCountChanged();
     void statusMessageChanged();
     void buttonPressed(int joystickId, int button);
+    void buttonReleased(int joystickId, int button);
     void axisChanged(int joystickId, int axis, double value);
     
 private slots:

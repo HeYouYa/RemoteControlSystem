@@ -147,6 +147,7 @@ void JoystickViewModel::onButtonPressed(int joystickId, int button)
 void JoystickViewModel::onButtonReleased(int joystickId, int button)
 {
     qCDebug(joystickViewModel) << "按钮释放: js" << joystickId << "btn" << button;
+    emit buttonReleased(joystickId, button);
 }
 
 void JoystickViewModel::onButtonLongPressed(int joystickId, int button)
@@ -196,6 +197,44 @@ void JoystickViewModel::setStatusMessage(const QString& message)
         m_statusMessage = message;
         emit statusMessageChanged();
     }
+}
+
+QVariantList JoystickViewModel::getButtonMappingSnapshot(int joystickId) const
+{
+    QVariantList result;
+    if (!m_joystickService || joystickId < 0) {
+        return result;
+    }
+
+    int buttonCount = 7;
+    QList<JoystickInfo> jsList = m_joystickService->getAvailableJoysticks();
+    for (const JoystickInfo& info : jsList) {
+        if (info.id == joystickId) {
+            buttonCount = info.buttonCount > 0 ? info.buttonCount : 7;
+            break;
+        }
+    }
+
+    // 仅返回前7个按钮以匹配当前UI布局（7个按钮）
+    int maxButtons = (buttonCount < 7) ? buttonCount : 7;
+    for (int b = 0; b < maxButtons; ++b) {
+        DeviceMapping map = m_joystickService->getButtonMapping(joystickId, b);
+
+        QVariantMap item;
+        const bool isMotor = (map.targetType == DeviceMapping::Motor);
+        item[QStringLiteral("type")] = isMotor ? QStringLiteral("motor") : QStringLiteral("cylinder");
+        item[QStringLiteral("id")] = QString::number(map.targetId);
+        if (isMotor) {
+            item[QStringLiteral("name")] = QStringLiteral("电机") + QString::number(map.targetId);
+        } else {
+            const QString action = (map.action == DeviceMapping::Extend) ? QStringLiteral("伸出") : QStringLiteral("缩回");
+            item[QStringLiteral("name")] = QStringLiteral("油缸") + QString::number(map.targetId) + QStringLiteral(" ") + action;
+        }
+
+        result.append(item);
+    }
+
+    return result;
 }
 
 } // namespace RCS

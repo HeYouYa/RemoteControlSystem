@@ -5,6 +5,9 @@
 #include <QString>
 #include <QStringList>
 #include <QDateTime>
+#include <QSet>
+#include <QTimer>
+#include <QMap>
 #include "../core/command/CommandBus.h"
 #include "../core/event/EventBus.h"
 #include "../core/state/StateStore.h"
@@ -48,6 +51,9 @@ class MotorTestViewModel : public QObject
     // 数据监视
     Q_PROPERTY(QString motorDataLog READ motorDataLog NOTIFY motorDataLogChanged)
     Q_PROPERTY(bool autoScroll READ autoScroll WRITE setAutoScroll NOTIFY autoScrollChanged)
+    
+    // 连接统计
+    Q_PROPERTY(int connectedMotorCount READ connectedMotorCount NOTIFY connectedMotorCountChanged)
     
 public:
     explicit MotorTestViewModel(QObject* parent = nullptr);
@@ -95,6 +101,8 @@ public:
     bool autoScroll() const { return m_autoScroll; }
     void setAutoScroll(bool autoScroll);
     
+    int connectedMotorCount() const { return m_connectedMotorCount; }
+    
 public slots:
     // 电机控制命令
     void startMotor();      // 根据控制模式启动电机
@@ -126,6 +134,7 @@ signals:
     void statusMessageChanged();
     void motorDataLogChanged();
     void autoScrollChanged();
+    void connectedMotorCountChanged();
     
 private:
     // 事件订阅
@@ -135,6 +144,10 @@ private:
     void onMotorStateChanged(quint8 motorId, const MotorInfo& info);
     void onMotorError(quint8 motorId, const QString& error);
     void onMotorCalibrated(quint8 motorId, bool success);
+    
+    // 超时检测
+    void checkConnectionTimeout();
+    void updateLastFeedbackTime(quint8 motorId);
     
     // 工具方法
     void appendLog(const QString& message);
@@ -173,6 +186,15 @@ private:
     // 数据监视
     QString m_motorDataLog;
     bool m_autoScroll;
+    
+    // 连接统计
+    int m_connectedMotorCount;
+    QSet<quint8> m_connectedMotors;  // 跟踪已连接的电机
+    
+    // 超时检测
+    QTimer* m_connectionCheckTimer;  // 连接检测定时器
+    QMap<quint8, qint64> m_lastFeedbackTime;  // 每个电机的最后反馈时间（毫秒）
+    static const int CONNECTION_TIMEOUT_MS = 3000;  // 3秒超时
     
     // 日志限制
     static const int MAX_LOG_LINES = 1000;

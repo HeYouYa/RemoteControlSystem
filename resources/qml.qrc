@@ -3,6 +3,8 @@
         <file>qml/main.qml</file>
         <file>qml/views/LoginView.qml</file>
         <file>qml/views/SettingsView.qml</file>
+        <!-- 操作人员界面 -->
+        <file>qml/views/OperationView.qml</file>
         <!-- 开发人员界面 -->
         <file>qml/views/developer/DeveloperView.qml</file>
         <file>qml/views/developer/ThreeDView.qml</file>
@@ -16,12 +18,23 @@
         <file>qml/views/developer/JoystickTestView.qml</file>
         <file>qml/views/developer/UdpTestView.qml</file>
         <file>qml/views/developer/SystemStateView.qml</file>
+        <!-- 通用组件 -->
         <file>qml/components/DeviceStatusIndicator.qml</file>
         <file>qml/components/ControlButton.qml</file>
         <file>qml/components/ParameterPanel.qml</file>
         <file>qml/components/JoystickConfigPanel.qml</file>
         <file>qml/components/CylinderControlCard.qml</file>
-        <file>qml/styles/AppStyle.qml</file>
+        <!-- 操作界面组件 -->
+        <file>qml/components/operation/ActionButton.qml</file>
+        <file>qml/components/operation/AutoControlPanel.qml</file>
+        <file>qml/components/operation/CameraControlPanel.qml</file>
+        <file>qml/components/operation/CameraParameterOverlay.qml</file>
+        <file>qml/components/operation/DeviceStatusItem.qml</file>
+        <file>qml/components/operation/GamepadButton.qml</file>
+        <file>qml/components/operation/OperationalThreeDView.qml</file>
+        <file>qml/components/operation/ParameterDisplayPanel.qml</file>
+        <file>qml/components/operation/PtzButton.qml</file>
+        <file>qml/components/operation/Simple3DViewer.qml</file>
         <!-- 3D 模型资源 -->
         <file>models/MainAssembly_fixed.fbx</file>
     </qresource>

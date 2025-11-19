@@ -4,6 +4,10 @@
 #include <QObject>
 #include <QVariantList>
 #include <QString>
+#include <QSet>
+#include <QTimer>
+#include <QMap>
+#include <QDateTime>
 #include <memory>
 
 namespace RCS {
@@ -23,12 +27,14 @@ class CylinderTestViewModel : public QObject
     Q_OBJECT
     
     // ========== 属性 ==========
-    Q_PROPERTY(QVariantList cylinderStates READ cylinderStates 
+    Q_PROPERTY(QVariantList cylinderStates READ cylinderStates
                NOTIFY cylinderStatesChanged)
-    Q_PROPERTY(QString statusMessage READ statusMessage 
+    Q_PROPERTY(QString statusMessage READ statusMessage
                NOTIFY statusMessageChanged)
-    Q_PROPERTY(bool isConnected READ isConnected 
+    Q_PROPERTY(bool isConnected READ isConnected
                NOTIFY isConnectedChanged)
+    Q_PROPERTY(int connectedCylinderCount READ connectedCylinderCount
+               NOTIFY connectedCylinderCountChanged)
     
 public:
     explicit CylinderTestViewModel(QObject* parent = nullptr);
@@ -38,6 +44,7 @@ public:
     QVariantList cylinderStates() const { return m_cylinderStates; }
     QString statusMessage() const { return m_statusMessage; }
     bool isConnected() const { return m_isConnected; }
+    int connectedCylinderCount() const { return m_connectedCylinderCount; }
     
     // ========== 依赖注入 ==========
     void setCommandBus(ICommandBus* commandBus);
@@ -100,6 +107,7 @@ signals:
     void cylinderStatesChanged();
     void statusMessageChanged();
     void isConnectedChanged();
+    void connectedCylinderCountChanged();
     void operationResult(bool success, const QString& message);
     
 private slots:
@@ -115,6 +123,10 @@ private:
     QString stateToString(quint8 state) const;
     void initializeCylinderStates();
     
+    // 超时检测
+    void checkConnectionTimeout();
+    void updateLastFeedbackTime(quint8 cylinderId);
+    
     // 依赖
     ICommandBus* m_commandBus;
     IEventBus* m_eventBus;
@@ -124,6 +136,13 @@ private:
     QVariantList m_cylinderStates;  // 6个油缸的状态
     QString m_statusMessage;
     bool m_isConnected;
+    int m_connectedCylinderCount;
+    QSet<quint8> m_connectedCylinders;  // 跟踪已连接的油缸
+    
+    // 超时检测
+    QTimer* m_connectionCheckTimer;  // 连接检测定时器
+    QMap<quint8, qint64> m_lastFeedbackTime;  // 每个油缸的最后反馈时间（毫秒）
+    static const int CONNECTION_TIMEOUT_MS = 3000;  // 3秒超时
 };
 
 } // namespace RCS

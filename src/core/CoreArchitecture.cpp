@@ -150,7 +150,6 @@ CoreArchitecture::CoreArchitecture(QObject* parent)
 CoreArchitecture::~CoreArchitecture()
 {
     qDebug() << "销毁核心架构管理器";
-    shutdown();
 }
 
 bool CoreArchitecture::initialize()

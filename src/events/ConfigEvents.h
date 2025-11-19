@@ -93,5 +93,36 @@ private:
     bool m_success;
 };
 
+/**
+ * @brief 操作模式变化事件
+ */
+class OperationModeChangedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit OperationModeChangedEvent(const QString& mode, bool isManual)
+        : BaseEvent("OPERATION_MODE_CHANGED", "OperationViewModel")
+        , m_mode(mode)
+        , m_isManual(isManual)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["mode"] = m_mode;
+        data["isManual"] = m_isManual;
+        data["isAuto"] = !m_isManual;
+        return data;
+    }
+    
+    QString mode() const { return m_mode; }
+    bool isManual() const { return m_isManual; }
+    
+private:
+    QString m_mode;
+    bool m_isManual;
+};
+
 } // namespace RCS
 
