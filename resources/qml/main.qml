@@ -71,21 +71,31 @@ ApplicationWindow {
     Component {
         id: loginView
         LoginView {
-            onLoginSuccess: function(username, role) {
+            onLoginSuccess: {
                 mainWindow.isLoggedIn = true
                 mainWindow.currentUser = username
                 
-                // 根据用户角色跳转到不同界面
-                if (role === "operator") {
+                // 基于用户角色进行导航
+                console.log("用户登录成功，角色:", role)
+                
+                if (role === "operator" || role === "engineer") {
+                    // 操作员和工程师进入操作界面
+                    console.log("导航到操作员界面")
                     stackView.push(operationView)
-                } else {
+                } else if (role === "developer") {
+                    // 开发人员进入开发者界面
+                    console.log("导航到开发者界面")
                     stackView.push(developerView)
+                } else {
+                    // 未知角色默认进入操作界面（安全考虑）
+                    console.warn("未知用户角色:", role, "- 默认进入操作界面")
+                    stackView.push(operationView)
                 }
             }
         }
     }
     
-    // 操作界面（操作人员）
+    // 操作员界面
     Component {
         id: operationView
         OperationView {

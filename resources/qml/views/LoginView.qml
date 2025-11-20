@@ -18,7 +18,10 @@ Rectangle {
         target: viewModel
         
         function onLoginSucceeded() {
-            loginSuccess(viewModel ? viewModel.currentUsername : "", viewModel ? viewModel.currentRole : "")
+            loginSuccess(
+                viewModel ? viewModel.currentUsername : "",
+                viewModel ? viewModel.currentRole : ""
+            )
         }
         
         function onLoginFailed(error) {
@@ -34,16 +37,8 @@ Rectangle {
     
     // 组件加载时检查自动登录
     Component.onCompleted: {
-        // 使用直接连接方式确保信号连接可靠
-        if (viewModel) {
-            viewModel.loginSucceeded.connect(function() {
-                loginSuccess(viewModel.currentUsername, viewModel.currentRole)
-            })
-            
-            viewModel.loginFailed.connect(function(error) {
-                showMessage(error, true)
-            })
-        }
+        // 注意：不要在这里重复连接信号，Connections块已经处理了
+        // 这里只检查自动登录
         
         if (viewModel && viewModel.checkAutoLogin()) {
             loginSuccess(viewModel.currentUsername, viewModel.currentRole)

@@ -487,6 +487,13 @@ QVariantMap StateStore::handleBuiltinAction(const QVariantMap& currentState, std
 
         config["devices"] = devicesSection;
         newState["config"] = config;
+    } else if (actionType == "UPDATE_OPERATION_MODE") {
+        // 更新操作模式（手动/自动）
+        QVariantMap operation = newState.value("operation").toMap();
+        operation["controlMode"] = payload.value("controlMode");
+        newState["operation"] = operation;
+        
+        qCDebug(stateStoreLog) << "操作模式已更新到StateStore:" << payload.value("controlMode").toString();
     }
     
     return newState;

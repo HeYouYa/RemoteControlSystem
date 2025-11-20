@@ -16,7 +16,6 @@ class CylinderTestViewModel;
 class JoystickViewModel;
 class ThreeDViewModel;
 class IStateStore;
-class IEventBus;
 
 /**
  * @brief OperationView 对应的门面 ViewModel
@@ -41,7 +40,6 @@ public:
     void setJoystickViewModel(JoystickViewModel* vm);
     void setThreeDViewModel(ThreeDViewModel* vm);
     void setStateStore(IStateStore* stateStore);
-    void setEventBus(IEventBus* eventBus);
 
     Q_INVOKABLE void setCameraIds(int cam1Id, int cam2Id);
     Q_INVOKABLE void initialize();
@@ -71,7 +69,6 @@ private:
     JoystickViewModel* m_joystickViewModel;
     ThreeDViewModel* m_threeDViewModel;
     IStateStore* m_stateStore;
-    IEventBus* m_eventBus;
 
     QString m_controlMode;
     int m_cam1Id;

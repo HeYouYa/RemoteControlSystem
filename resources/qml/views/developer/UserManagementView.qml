@@ -465,19 +465,25 @@ Rectangle {
                         }
                         
                         if (viewModel) {
-                            viewModel.createUser(
-                                newUsername.text,
-                                newDisplayName.text,
-                                newPassword.text,
-                                getRoleFromText(newRole.currentText),
-                                newIsActive.checked
-                            )
-                            // 清空输入框
-                            newUsername.text = ""
-                            newDisplayName.text = ""
-                            newPassword.text = ""
-                            // 关闭对话框
+                            // 先关闭对话框，避免阻塞UI
                             addUserDialog.close()
+                            
+                            // 延迟执行创建操作，让UI先响应
+                            Qt.callLater(function() {
+                                console.log("开始创建用户:", newUsername.text)
+                                viewModel.createUser(
+                                    newUsername.text,
+                                    newDisplayName.text,
+                                    newPassword.text,
+                                    getRoleFromText(newRole.currentText),
+                                    newIsActive.checked
+                                )
+                                
+                                // 清空输入框
+                                newUsername.text = ""
+                                newDisplayName.text = ""
+                                newPassword.text = ""
+                            })
                         }
                     }
                 }
@@ -749,8 +755,12 @@ Rectangle {
             showMessage("用户状态更新成功", false)
         }
         
-        function onError(message) {
-            showMessage(message, true)
+        function onOperationFailed(errorMsg) {
+            showMessage(errorMsg, true)
+        }
+        
+        function onOperationSucceeded(msg) {
+            showMessage(msg, false)
         }
     }
     

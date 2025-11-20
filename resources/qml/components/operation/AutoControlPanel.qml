@@ -27,14 +27,14 @@ Rectangle {
     property var autoModeViewModel: null
     
     /**
-     * @brief 电机ViewModel（单例）
+     * @brief 电机ViewModels列表（从OperationViewModel获取）
      */
-    property var motorViewModel: null
+    property var motorViewModels: []
     
     /**
-     * @brief 油缸ViewModel（单例）
+     * @brief 油缸ViewModels列表（从OperationViewModel获取）
      */
-    property var cylinderViewModel: null
+    property var cylinderViewModels: []
     
     // ==================== 自动动作状态属性 ====================
     
@@ -518,21 +518,20 @@ Rectangle {
                                 deviceId: "motor" + (index + 1)
                                 deviceName: "电机" + (index + 1)
                                 
-                                // 从单例ViewModel获取状态（需要先选择对应的电机）
-                                property int motorId: index + 1
-                                property bool isCurrentMotor: motorViewModel && motorViewModel.selectedMotorId === motorId
+                                // 获取对应的电机ViewModel
+                                property var motorVM: (motorViewModels && motorViewModels.length > index) ? motorViewModels[index] : null
                                 
-                                // 连接和状态（使用模拟数据或从ViewModel获取）
-                                isConnected: motorViewModel ? (motorViewModel.connectedMotorCount > index) : false
-                                isRunning: isCurrentMotor ? motorViewModel.isRunning : false
-                                hasError: isCurrentMotor ? motorViewModel.hasError : false
-                                isIdle: !isRunning && !hasError
+                                // 连接和状态
+                                isConnected: motorVM ? motorVM.isConnected : false
+                                isRunning: motorVM ? (motorVM.state === 2) : false  // 2 = Running state
+                                hasError: motorVM ? (motorVM.state === 4) : false   // 4 = Error state
+                                isIdle: motorVM ? (motorVM.state === 3) : true      // 3 = Stopped state
                                 
-                                // 电机数据（当前选中的电机才显示真实数据）
-                                position: isCurrentMotor ? motorViewModel.currentPosition : 0.0
-                                speed: isCurrentMotor ? motorViewModel.currentSpeed : 0.0
-                                torque: isCurrentMotor ? motorViewModel.currentTorque : 0.0
-                                voltage: isCurrentMotor ? motorViewModel.currentVoltage : 0.0
+                                // 电机数据（从ViewModel获取真实数据）
+                                position: motorVM ? motorVM.position : 0.0
+                                speed: motorVM ? motorVM.speed : 0.0
+                                torque: motorVM ? motorVM.torque : 0.0
+                                voltage: motorVM ? motorVM.voltage : 0.0
                             }
                         }
                     }
@@ -564,18 +563,15 @@ Rectangle {
                                 deviceId: "cylinder" + (index + 1)
                                 deviceName: "油缸" + (index + 1)
                                 
-                                // 从单例ViewModel的cylinderStates数组获取状态
-                                property int cylinderId: index + 1
-                                property var cylinderState: (cylinderViewModel && cylinderViewModel.cylinderStates &&
-                                                            cylinderViewModel.cylinderStates.length > index) ?
-                                                            cylinderViewModel.cylinderStates[index] : null
+                                // 获取对应的油缸ViewModel
+                                property var cylinderVM: (cylinderViewModels && cylinderViewModels.length > index) ? cylinderViewModels[index] : null
                                 
                                 // 连接和状态
-                                isConnected: cylinderState ? cylinderState.isConnected : false
-                                // 基于独立的油缸运行状态
+                                isConnected: cylinderVM ? cylinderVM.isConnected : false
+                                // 修复：基于独立的油缸运行状态
                                 isRunning: {
-                                    if (cylinderState && cylinderState.state === 2) return true  // 2 = Running state
-                                    // 如果没有状态数据，使用本地运行状态
+                                    if (cylinderVM && cylinderVM.state === 2) return true  // 2 = Running state
+                                    // 如果没有ViewModel，使用本地运行状态
                                     switch (index) {
                                     case 0: return cylinder1Running
                                     case 1: return cylinder2Running
@@ -586,14 +582,14 @@ Rectangle {
                                     default: return false
                                     }
                                 }
-                                hasError: cylinderState ? (cylinderState.state === 4) : false   // 4 = Error state
+                                hasError: cylinderVM ? (cylinderVM.state === 4) : false   // 4 = Error state
                                 isIdle: !isRunning
                                 
-                                // 油缸数据（从cylinderStates获取或使用模拟数据）
-                                position: cylinderState ? cylinderState.position : (index < 3 ? (75.0 + Math.random() * 20) : 0.0)
-                                pressure: cylinderState ? cylinderState.pressure : (isRunning ? (6.5 + Math.random() * 1.5) : (index < 3 ? (2.0 + Math.random() * 0.5) : 0.0))
-                                flow: cylinderState ? cylinderState.flow : (isRunning ? (15.0 + Math.random() * 5) : 0)
-                                temperature: cylinderState ? cylinderState.temperature : (index < 3 ? (45 + Math.random() * 10) : 25.0)
+                                // 油缸数据（从ViewModel获取或使用模拟数据）
+                                position: cylinderVM ? cylinderVM.position : (index < 3 ? (75.0 + Math.random() * 20) : 0.0)
+                                pressure: cylinderVM ? cylinderVM.pressure : (isRunning ? (6.5 + Math.random() * 1.5) : (index < 3 ? (2.0 + Math.random() * 0.5) : 0.0))
+                                flow: cylinderVM ? cylinderVM.flow : (isRunning ? (15.0 + Math.random() * 5) : 0)
+                                temperature: cylinderVM ? cylinderVM.temperature : (index < 3 ? (45 + Math.random() * 10) : 25.0)
                             }
                         }
                     }

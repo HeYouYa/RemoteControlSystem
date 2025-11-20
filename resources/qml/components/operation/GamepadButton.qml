@@ -77,12 +77,8 @@ Item {
                 id: buttonCircle
                 property int buttonIndex: mainCircle.buttonConfigs[index].realId
                 property bool isPressed: {
-                    if (useRealJoystick && joystickViewModel) {
-                        // V2使用信号方式，检查buttonStates数组
-                        return buttonStates[buttonIndex] || false
-                    } else {
-                        return buttonStates[buttonIndex] || false
-                    }
+                    updateTrigger  // 依赖updateTrigger来强制更新
+                    return buttonStates[buttonIndex] || false
                 }
                 property bool isHovered: mouseArea.containsMouse
                 
@@ -119,7 +115,6 @@ Item {
                     enabled: true
                     
                     onPressed: {
-                        // 鼠标点击时更新状态并发送信号
                         var newStates = buttonStates.slice()
                         newStates[buttonIndex] = true
                         buttonStates = newStates
@@ -129,7 +124,6 @@ Item {
                     }
                     
                     onReleased: {
-                        // 鼠标释放时更新状态并发送信号
                         var newStates = buttonStates.slice()
                         newStates[buttonIndex] = false
                         buttonStates = newStates
@@ -191,7 +185,6 @@ Item {
                 buttonStates = newStates
                 activeButton = button
                 updateTrigger++
-                // 发出信号通知OperationView
                 gamepadButton.buttonPressed(button)
             }
         }
@@ -206,7 +199,6 @@ Item {
                 buttonStates = newStates
                 if (activeButton === button) activeButton = -1
                 updateTrigger++
-                // 发出信号通知OperationView
                 gamepadButton.buttonReleased(button)
             }
         }

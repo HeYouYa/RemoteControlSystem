@@ -1,218 +1,159 @@
 import QtQuick 2.15
-import QtQuick.Window 2.15
-import QtQuick.Layouts 1.15
 import QtQuick.Controls 2.15
-import QtQml 2.15
+import QtQuick.Layouts 1.15
+import QtGraphicalEffects 1.15
+import "../components"
 import "../components/operation"
 
+/**
+ * @brief 操作界面主视图（基于V1界面设计，优化适配V2架构）
+ * 保留V1的界面布局和外观，优化代码结构
+ */
 Rectangle {
     id: root
     anchors.fill: parent
-
+    
+    // ==================== 信号定义 ====================
     signal backRequested()
-
-    // 相机引用（直接使用已注册的CameraTestViewModel）
+    
+    // ==================== 属性定义 ====================
+    // 相机引用（V2架构）
     property var cam1: cameraTestViewModel
-    property var cam2: cameraTestViewModel2
-
-    // 手柄引用（从JoystickViewModel获取）
-    property var leftJoystick: null
-    property var rightJoystick: null
+    property var cam2: cameraTestViewModel2  
+    property int cam1Id: 1
+    property int cam2Id: 2
     
-    // ==================== 模式控制 ====================
-    property bool manualMode: true
-    property bool autoMode: false
-    
-    // ==================== 控制对象选择 ====================
-    property string leftControlType: ""
+    // 手柄控制属性
+    property string leftControlType: ""  // "motor", "cylinder", "camera"
     property string leftControlId: ""
     property string rightControlType: ""
     property string rightControlId: ""
     
-    // ==================== 工具函数 ====================
-    function extractNumericId(controlId) {
-        if (!controlId) return 0
-        var match = controlId.match(/\d+/)
-        return match ? parseInt(match[0]) : 0
-    }
-    
-    // 手柄按键映射（基于JoystickService的配置）
-    property var leftButtonMappings: [
-        { type: "motor", id: "motor1", name: "电机1" },
-        { type: "motor", id: "motor2", name: "电机2" },
-        { type: "motor", id: "motor3", name: "电机3" },
-        { type: "motor", id: "motor4", name: "电机4" },
-        { type: "motor", id: "motor5", name: "电机5" },
-        { type: "motor", id: "motor6", name: "电机6" }
-    ]
-    
-    property var rightButtonMappings: [
-        { type: "cylinder", id: "cylinder1", name: "油缸1" },
-        { type: "cylinder", id: "cylinder2", name: "油缸2" },
-        { type: "cylinder", id: "cylinder3", name: "油缸3" },
-        { type: "cylinder", id: "cylinder4", name: "油缸4" },
-        { type: "cylinder", id: "cylinder5", name: "油缸5" },
-        { type: "cylinder", id: "cylinder6", name: "油缸6" }
-    ]
-    
-    // 处理左手柄按键
-    function handleLeftButtonPressed(buttonIndex) {
-        console.log("[OperationView] 左手柄按键按下:", buttonIndex)
-        if (buttonIndex >= 0 && buttonIndex < leftButtonMappings.length) {
-            var mapping = leftButtonMappings[buttonIndex]
-            leftControlType = mapping.type
-            leftControlId = mapping.id
-            console.log("[OperationView] 左手柄选中:", mapping.name)
-        }
-    }
-    
-    function handleLeftButtonReleased(buttonIndex) {
-        // 保持选中状态
-    }
-    
-    // 处理右手柄按键
-    function handleRightButtonPressed(buttonIndex) {
-        console.log("[OperationView] 右手柄按键按下:", buttonIndex)
-        if (buttonIndex >= 0 && buttonIndex < rightButtonMappings.length) {
-            var mapping = rightButtonMappings[buttonIndex]
-            rightControlType = mapping.type
-            rightControlId = mapping.id
-            console.log("[OperationView] 右手柄选中:", mapping.name)
-        }
-    }
-    
-    function handleRightButtonReleased(buttonIndex) {
-        // 保持选中状态
-    }
-    
-    // ==================== 模式切换函数 ====================
-    
-    /**
-     * @brief 切换手动/自动模式
-     */
-    function toggleMode() {
-        // 检查自动模式是否有动作正在执行
-        if (autoControlPanel && autoControlPanel.currentActionStep > 0) {
-            console.log("自动模式执行中，无法切换模式")
+    // 手柄按键映射
+    property var leftButtonMappings: []
+    property var rightButtonMappings: []
+
+    function refreshMappings() {
+        if (typeof joystickViewModel === 'undefined' || typeof operationViewModel === 'undefined') {
             return
         }
-        
-        if (root.manualMode) {
-            // 切换到自动模式
-            root.manualMode = false
-            root.autoMode = true
-            console.log("切换到自动模式")
+        if (operationViewModel.leftJoystickId >= 0) {
+            leftButtonMappings = joystickViewModel.getButtonMappingSnapshot(operationViewModel.leftJoystickId)
         } else {
-            // 切换到手动模式
-            root.autoMode = false
-            root.manualMode = true
-            console.log("切换到手动模式")
+            leftButtonMappings = []
         }
-    }
-    
-    // ==================== 手柄分配更新函数 ====================
-    
-    // 更新手柄分配
-    function updateJoystickAssignments() {
-        if (!joystickViewModel) {
-            leftJoystick = null
-            rightJoystick = null
-            return
+        if (operationViewModel.rightJoystickId >= 0) {
+            rightButtonMappings = joystickViewModel.getButtonMappingSnapshot(operationViewModel.rightJoystickId)
+        } else {
+            rightButtonMappings = []
         }
-        
-        var joysticks = joystickViewModel.joysticks
-        if (!joysticks || joysticks.length === 0) {
-            leftJoystick = null
-            rightJoystick = null
-            return
-        }
-        
-        // 收集已连接的手柄
-        var connectedJoysticks = []
-        for (var i = 0; i < joysticks.length; i++) {
-            if (joysticks[i].connected) {
-                connectedJoysticks.push(joysticks[i])
-            }
-        }
-        
-        // 分配左右手柄
-        leftJoystick = connectedJoysticks.length > 0 ? connectedJoysticks[0] : null
-        rightJoystick = connectedJoysticks.length > 1 ? connectedJoysticks[1] : null
-        
-        console.log("[OperationView] 手柄分配: 左=", leftJoystick ? leftJoystick.id : "无",
-                    ", 右=", rightJoystick ? rightJoystick.id : "无")
     }
 
-    // 监听手柄变化
     Connections {
         target: joystickViewModel
-        function onJoysticksChanged() {
-            updateJoystickAssignments()
+        // 在自动模式下完全禁用手柄事件处理，避免访问不存在的UI对象
+        enabled: typeof joystickViewModel !== 'undefined' &&
+                 operationViewModel &&
+                 operationViewModel.controlMode !== "Auto"
+        
+        function onButtonPressed(joystickId, button) {
+            // 双重保护：即使enabled失效也要检查
+            if (!operationViewModel || operationViewModel.controlMode === "Auto") {
+                console.log("[手柄] 自动模式下忽略真实手柄输入", joystickId, button)
+                return
+            }
+            
+            // 将真实手柄按键映射到左右面板
+            var idx = button // 假设按钮索引从0开始
+            if (joystickId === operationViewModel.leftJoystickId) {
+                if (idx >= 0 && idx < leftButtonMappings.length) {
+                    var m = leftButtonMappings[idx]
+                    leftControlType = m.type
+                    leftControlId = m.id
+                    // 安全检查：确保leftPanel存在
+                    if (leftPanel) {
+                        leftPanel.controlType = m.type
+                        leftPanel.controlId = m.id
+                    }
+                    if (m.type === 'motor') motorTestViewModel.selectedMotorId = parseInt(m.id)
+                }
+            } else if (joystickId === operationViewModel.rightJoystickId) {
+                if (idx >= 0 && idx < rightButtonMappings.length) {
+                    var r = rightButtonMappings[idx]
+                    rightControlType = r.type
+                    rightControlId = r.id
+                    // 安全检查：确保rightPanel存在
+                    if (rightPanel) {
+                        rightPanel.controlType = r.type
+                        rightPanel.controlId = r.id
+                    }
+                }
+            }
         }
-        function onConnectedCountChanged() {
-            updateJoystickAssignments()
-        }
+        function onJoysticksChanged() { root.refreshMappings() }
+        function onConnectedCountChanged() { root.refreshMappings() }
     }
 
+    Connections {
+        target: operationViewModel
+        enabled: typeof operationViewModel !== 'undefined'
+        function onJoystickAssignmentsChanged() { root.refreshMappings() }
+    }
+    
+    // ==================== 生命周期 ====================
     Component.onCompleted: {
-        // 初始化手柄分配
-        updateJoystickAssignments()
-        
-        // 初始化OperationViewModel
+        console.log("[OperationView] 初始化")
         if (operationViewModel) {
+            operationViewModel.setCameraIds(cam1Id, cam2Id)
             operationViewModel.initialize()
+            root.refreshMappings()
+        }
+        
+        // V1风格：使用函数调用方式绑定joystickViewModel
+        if (typeof joystickViewModel !== 'undefined' && joystickViewModel) {
+            console.log("[OperationView] 绑定joystickViewModel到GamepadButton")
+            if (leftGamepad) {
+                leftGamepad.bindToJoystickViewModel(joystickViewModel)
+                console.log("[OperationView] 左手柄已绑定")
+            }
+            if (rightGamepad) {
+                rightGamepad.bindToJoystickViewModel(joystickViewModel)
+                console.log("[OperationView] 右手柄已绑定")
+            }
+        } else {
+            console.log("[OperationView] ⚠️ joystickViewModel未定义或为null")
         }
     }
     
     Component.onDestruction: {
-        // 清理OperationViewModel
+        console.log("[OperationView] 清理资源")
         if (operationViewModel) {
             operationViewModel.cleanup()
         }
     }
-
-    // 1. 标题栏区域
+    
+    // ==================== 1. 标题栏区域 ====================
     Rectangle {
         id: titleBar
-        width: parent.width
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
         height: 50
         color: "#2c3e50"
-
+        
         RowLayout {
             anchors.fill: parent
             spacing: 15
-
+            
             Button {
                 Layout.leftMargin: 15
-                text: "← 返回"
+                text: "← 返回登录"
                 flat: true
                 onClicked: {
-                    // 尝试进行资源与绑定清理
-                    try {
-                        if (cam1) {
-                            if (cam1.isRecording) cam1.stopRecording()
-                            cam1.pausePlayer(true)
-                        }
-                        if (cam2) {
-                            if (cam2.isRecording) cam2.stopRecording()
-                            cam2.pausePlayer(true)
-                        }
-                        if (leftGamepad) leftGamepad.bindToJoystickViewModel(null)
-                        if (rightGamepad) rightGamepad.bindToJoystickViewModel(null)
-                    } catch (e) {
-                        console.log("返回前清理异常:", e)
+                    if (operationViewModel) {
+                        operationViewModel.cleanup()
                     }
-
-                    // 发出返回请求，由上层路由处理页面切换
                     root.backRequested()
-
-                    // 若页面由 StackView 承载，尝试回退（可选）
-                    try {
-                        if (typeof StackView !== 'undefined') {
-                            var view = StackView.view
-                            if (view && view.depth > 1) view.pop()
-                        }
-                    } catch (e2) {}
                 }
                 contentItem: Text {
                     text: parent.text
@@ -220,240 +161,476 @@ Rectangle {
                     font.bold: true
                 }
             }
-
+            
             Text {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: root.manualMode ? "手动操作界面" : "自动操作界面"
+                text: operationViewModel && operationViewModel.controlMode === "Auto"
+                      ? "自动操作界面" : "手动操作界面"
                 font.bold: true
                 font.pixelSize: 24
                 color: "white"
             }
-
-            Item { Layout.preferredWidth: 150 }  // 占位，保持标题居中
+            
+            Button {
+                Layout.rightMargin: 15
+                text: operationViewModel && operationViewModel.controlMode === "Auto"
+                      ? "切换到手动模式"
+                      : "切换到自动模式"
+                flat: true
+                onClicked: {
+                    if (operationViewModel) {
+                        var enableAuto = !(operationViewModel.controlMode === "Auto")
+                        operationViewModel.setControlModeAuto(enableAuto)
+                        console.log(enableAuto ? "切换到自动模式" : "切换到手动模式")
+                    }
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "白色" !== "白色" ? "white" : "white" // 保持原有样式
+                    font.bold: true
+                }
+                ToolTip.visible: hovered
+                ToolTip.text: operationViewModel && operationViewModel.controlMode === "Auto"
+                              ? "当前为自动模式，点击切回手动模式"
+                              : "当前为手动模式，点击切换为自动模式"
+            }
         }
     }
-
-    // 2. 状态栏区域
+    
+    // ==================== 2. 状态栏（移到标题栏下方）====================
     Rectangle {
         id: statusBar
         anchors.top: titleBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 0
-        height: 40
-        color: "#34495e"
-        border.color: "#2c3e50"
-        border.width: 1
+        height: 45
+        
+        // 渐变背景
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#ecf0f1" }
+            GradientStop { position: 1.0; color: "#d5dbdb" }
+        }
+        
+        border.color: "#95a5a6"
+        border.width: 2
+        radius: 0
+        
+        // 添加阴影效果
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0
+            verticalOffset: 2
+            radius: 4
+            samples: 8
+            color: "#40000000"
+        }
         
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 15
-            anchors.rightMargin: 15
+            anchors.margins: 8
             spacing: 15
             
-            // 左侧：设备连接状态
-            RowLayout {
-                spacing: 20
+            // 模式指示器 - 增强版
+            Rectangle {
+                Layout.preferredWidth: modeRow.implicitWidth + 20
+                Layout.preferredHeight: 32
                 
-                // 左手柄状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: leftJoystick ? "#27ae60" : "#e74c3c"
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0.0
+                        color: operationViewModel && operationViewModel.controlMode === "Auto" ? "#3498db" : "#27ae60"
                     }
-                    Text {
-                        text: "左手柄"
-                        color: leftJoystick ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 13
-                        font.bold: true
+                    GradientStop {
+                        position: 1.0
+                        color: operationViewModel && operationViewModel.controlMode === "Auto" ? "#2980b9" : "#229954"
                     }
                 }
                 
-                // 右手柄状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: rightJoystick ? "#27ae60" : "#e74c3c"
-                    }
-                    Text {
-                        text: "右手柄"
-                        color: rightJoystick ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 13
-                        font.bold: true
-                    }
+                radius: 6
+                border.color: "#ffffff"
+                border.width: 2
+                
+                // 呼吸动画
+                SequentialAnimation on opacity {
+                    running: true
+                    loops: Animation.Infinite
+                    NumberAnimation { from: 1.0; to: 0.7; duration: 1500 }
+                    NumberAnimation { from: 0.7; to: 1.0; duration: 1500 }
                 }
                 
-                // 电机连接状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
-                    }
+                Row {
+                    id: modeRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
                     Text {
-                        text: {
-                            var count = motorTestViewModel ? motorTestViewModel.connectedMotorCount : 0
-                            return "电机 (" + count + "/6)"
-                        }
-                        color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                        text: operationViewModel && operationViewModel.controlMode === "Auto" ? "🤖" : "🎮"
+                        color: "#ffffff"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: operationViewModel && operationViewModel.controlMode === "Auto" ? "自动模式" : "手动模式"
+                        color: "#ffffff"
                         font.pixelSize: 13
                         font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                 }
+            }
+            
+            // 分隔线
+            Rectangle {
+                width: 2
+                Layout.fillHeight: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                color: "#bdc3c7"
+            }
+            
+            // 串口状态卡片
+            Rectangle {
+                Layout.preferredWidth: serialCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: serialTestViewModel && serialTestViewModel.isConnected ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: serialTestViewModel && serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
+                border.width: 2
                 
-                // 油缸连接状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
-                    }
+                Row {
+                    id: serialCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
                     Text {
-                        text: {
-                            var count = cylinderTestViewModel ? cylinderTestViewModel.connectedCylinderCount : 0
-                            return "油缸 (" + count + "/6)"
-                        }
-                        color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 13
-                        font.bold: true
+                        text: "🔌"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
                     }
-                }
-                
-                // 相机1状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: {
-                            if (!cam1) return "#e74c3c"
-                            if (cam1.isVideoConnected && cam1.isControlConnected) return "#27ae60"
-                            if (cam1.isVideoConnected || cam1.isControlConnected) return "#f39c12"
-                            return "#e74c3c"
-                        }
-                    }
-                    Text {
-                        text: "相机1"
-                        color: {
-                            if (!cam1) return "#e74c3c"
-                            if (cam1.isVideoConnected && cam1.isControlConnected) return "#27ae60"
-                            if (cam1.isVideoConnected || cam1.isControlConnected) return "#f39c12"
-                            return "#e74c3c"
-                        }
-                        font.pixelSize: 13
-                        font.bold: true
-                    }
-                }
-                
-                // 相机2状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: {
-                            if (!cam2) return "#e74c3c"
-                            if (cam2.isVideoConnected && cam2.isControlConnected) return "#27ae60"
-                            if (cam2.isVideoConnected || cam2.isControlConnected) return "#f39c12"
-                            return "#e74c3c"
-                        }
-                    }
-                    Text {
-                        text: "相机2"
-                        color: {
-                            if (!cam2) return "#e74c3c"
-                            if (cam2.isVideoConnected && cam2.isControlConnected) return "#27ae60"
-                            if (cam2.isVideoConnected || cam2.isControlConnected) return "#f39c12"
-                            return "#e74c3c"
-                        }
-                        font.pixelSize: 13
-                        font.bold: true
-                    }
-                }
-                
-                // 串口状态
-                RowLayout {
-                    spacing: 5
-                    Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: serialTestViewModel && serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
-                    }
+                    
                     Text {
                         text: "串口"
-                        color: serialTestViewModel && serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 13
+                        color: "#2c3e50"
+                        font.pixelSize: 12
                         font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: serialTestViewModel && serialTestViewModel.isConnected ? "已连接" : "未连接"
+                        color: serialTestViewModel && serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                 }
             }
             
-            // 弹簧：将模式切换按钮推到最右边
-            Item {
-                Layout.fillWidth: true
+            // 电机连接数
+            Rectangle {
+                Layout.preferredWidth: motorCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: motorCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "⚙️"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "电机"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: motorTestViewModel ? motorTestViewModel.connectedMotorCount + "/6" : "0/6"
+                        color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
             }
             
-            // 右侧：模式切换按钮
+            // 油缸连接数
             Rectangle {
-                Layout.preferredWidth: 120
-                height: 30
-                color: root.manualMode ? "#27ae60" : "#e67e22"
-                radius: 4
-                border.color: root.manualMode ? "#229954" : "#d68910"
+                Layout.preferredWidth: cylinderCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: cylinderCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "🔧"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "油缸"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: cylinderTestViewModel ? cylinderTestViewModel.connectedCylinderCount + "/6" : "0/6"
+                        color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            // 分隔线
+            Rectangle {
+                width: 2
+                Layout.fillHeight: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                color: "#bdc3c7"
+            }
+            
+            // 左手柄状态
+            Rectangle {
+                Layout.preferredWidth: leftJoyCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: leftJoyCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "🎮"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "左手柄"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "在线" : "离线"
+                        color: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            // 右手柄状态
+            Rectangle {
+                Layout.preferredWidth: rightJoyCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: rightJoyCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "🎮"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "右手柄"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "在线" : "离线"
+                        color: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            // 分隔线
+            Rectangle {
+                width: 2
+                Layout.fillHeight: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                color: "#bdc3c7"
+            }
+            
+            // 相机1状态
+            Rectangle {
+                Layout.preferredWidth: cam1Card.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: cam1Card
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "📷"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "相机1"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "在线" : "离线"
+                        color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            // 相机2状态
+            Rectangle {
+                Layout.preferredWidth: cam2Card.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: cam2Card
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "📷"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "相机2"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "在线" : "离线"
+                        color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            Item { Layout.fillWidth: true }  // 占位
+            
+            // 系统时间卡片
+            Rectangle {
+                Layout.preferredWidth: timeText.implicitWidth + 20
+                Layout.preferredHeight: 32
+                color: "#34495e"
+                radius: 6
+                border.color: "#2c3e50"
                 border.width: 1
                 
-                Behavior on color {
-                    ColorAnimation { duration: 300 }
-                }
-                
-                Text {
+                RowLayout {
                     anchors.centerIn: parent
-                    text: root.manualMode ? "🎮 手动模式" : "🤖 自动模式"
-                    color: "#ffffff"
-                    font.pixelSize: 13
-                    font.bold: true
-                }
-                
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.toggleMode()
+                    spacing: 6
+                    
+                    Text {
+                        text: "🕐"
+                        font.pixelSize: 12
+                    }
+                    
+                    Text {
+                        id: timeText
+                        text: Qt.formatDateTime(new Date(), "hh:mm:ss")
+                        color: "#ecf0f1"
+                        font.pixelSize: 12
+                        font.bold: true
+                        
+                        Timer {
+                            interval: 1000
+                            running: true
+                            repeat: true
+                            onTriggered: timeText.text = Qt.formatDateTime(new Date(), "hh:mm:ss")
+                        }
+                    }
                 }
             }
         }
     }
-
-    // 3. 主内容区域 - 上下布局
+    
+    
+    // ==================== 3. 主内容区域 - 上下布局 ====================
     ColumnLayout {
         id: mainContent
         anchors.top: statusBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.bottom: parent.bottom
         anchors.margins: 12
         spacing: 8
-
-        // ==================== 相机显示区域 ====================
+        
+        // 上部区域 - 双相机横向布局
         RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.preferredHeight: parent.height * 0.55
             spacing: 12
             
-            // 相机1区域（显示+控制）
+            // ========== 相机1区域 ==========
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -469,19 +646,26 @@ Rectangle {
                     border.width: 2
                     radius: 8
                     
+                    Behavior on border.color {
+                        ColorAnimation { duration: 300 }
+                    }
+                    
                     // 视频显示
                     Image {
-                        id: videoImage
+                        id: videoImage1
                         anchors.fill: parent
                         anchors.margins: 5
-                        source: {
-                            if (cam1 && cam1.frameUrl) {
-                                return cam1.frameUrl;
-                            }
-                            return "";
-                        }
+                        source: cam1 ? "image://videoframe/frame?ts=" + Date.now() : ""
                         fillMode: Image.PreserveAspectFit
-
+                        cache: false
+                        
+                        Timer {
+                            interval: 33  // 约30fps
+                            running: cam1 && cam1.isStreaming
+                            repeat: true
+                            onTriggered: videoImage1.source = "image://videoframe/frame?ts=" + Date.now()
+                        }
+                        
                         // 相机ID标签
                         RowLayout {
                             anchors.top: parent.top
@@ -490,43 +674,30 @@ Rectangle {
                             anchors.margins: 5
                             spacing: 8
                             
-                            Text {
-                                Layout.fillWidth: true
-                                text: {
-                                    if (!cam1) return "无相机"
-                                    var baseText = "📷 相机" + cam1.selectedCameraId
-                                    if (cam1.isRecording) {
-                                        baseText += " 🔴录制中"
-                                    }
-                                    return baseText
-                                }
-                                color: "#ffffff"
-                                font.pixelSize: 12
-                                font.bold: true
-                            }
-                            
                             Rectangle {
                                 width: 12
                                 height: 12
                                 radius: 6
-                                color: {
-                                    if (!cam1) return "#bdc3c7"
-                                    if (cam1.controlConnected && cam1.videoConnected) return "#27ae60"
-                                    if (cam1.controlConnected || cam1.videoConnected) return "#f39c12"
-                                    return "#e74c3c"
-                                }
+                                color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#27ae60" : "#e74c3c"
                                 border.width: 1
                                 border.color: "#999"
                             }
+                            
+                            Text {
+                                Layout.fillWidth: true
+                                text: "📷 相机1" + (cam1 && cam1.isRecording ? " 🔴录制中" : "")
+                                color: "#ffffff"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
                         }
                         
-                        // 相机1参数覆盖显示
+                        // 相机参数覆盖显示
                         CameraParameterOverlay {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.margins: 8
                             anchors.topMargin: 35
-                            
                             cameraViewModel: cam1
                             cameraTitle: "相机1"
                             position: "topLeft"
@@ -535,16 +706,22 @@ Rectangle {
                     }
                 }
                 
-                // 相机1控制面板（使用V2组件）
+                // 相机1控制按钮区域
                 CameraControlPanel {
+                    id: cam1ControlPanel
                     Layout.fillWidth: true
                     Layout.preferredHeight: 60
+                    visible: true
                     cameraViewModel: cam1
-                    cameraId: 1
+                    cameraId: cam1Id
+                    
+                    Behavior on Layout.preferredHeight {
+                        NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                    }
                 }
             }
             
-            // 相机2区域
+            // ========== 相机2区域 ==========
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -559,55 +736,50 @@ Rectangle {
                     border.width: 2
                     radius: 8
                     
+                    Behavior on border.color {
+                        ColorAnimation { duration: 300 }
+                    }
+                    
                     Image {
                         id: videoImage2
                         anchors.fill: parent
                         anchors.margins: 5
-                        source: {
-                            if (cam2 && cam2.frameUrl) {
-                                return cam2.frameUrl;
-                            }
-                            return "";
-                        }
+                        source: cam2 ? "image://videoframe2/frame?ts=" + Date.now() : ""
                         fillMode: Image.PreserveAspectFit
-
-                        // 相机ID标签（右上角，对称布局）
+                        cache: false
+                        
+                        Timer {
+                            interval: 33  // 约30fps
+                            running: cam2 && cam2.isStreaming
+                            repeat: true
+                            onTriggered: videoImage2.source = "image://videoframe2/frame?ts=" + Date.now()
+                        }
+                        
                         RowLayout {
                             anchors.top: parent.top
                             anchors.right: parent.right
                             anchors.margins: 5
                             spacing: 8
                             
-                            Rectangle {
-                                width: 12
-                                height: 12
-                                radius: 6
-                                color: {
-                                    if (!cam2) return "#bdc3c7"
-                                    if (cam2.isVideoConnected && cam2.isControlConnected) return "#27ae60"
-                                    if (cam2.isVideoConnected || cam2.isControlConnected) return "#f39c12"
-                                    return "#e74c3c"
-                                }
-                                border.width: 1
-                                border.color: "#999"
-                            }
-                            
                             Text {
-                                text: {
-                                    if (!cam2) return "无相机"
-                                    var baseText = "📷 相机" + cam2.selectedCameraId
-                                    if (cam2.isRecording) {
-                                        baseText += " 🔴录制中"
-                                    }
-                                    return baseText
-                                }
+                                Layout.fillWidth: true
+                                text: "📷 相机2" + (cam2 && cam2.isRecording ? " 🔴录制中" : "")
                                 color: "#ffffff"
                                 font.pixelSize: 12
                                 font.bold: true
                                 horizontalAlignment: Text.AlignRight
                             }
+                            
+                            Rectangle {
+                                width: 12
+                                height: 12
+                                radius: 6
+                                color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#27ae60" : "#e74c3c"
+                                border.width: 1
+                                border.color: "#999"
+                            }
                         }
-
+                        
                         CameraParameterOverlay {
                             anchors.top: parent.top
                             anchors.right: parent.right
@@ -621,173 +793,179 @@ Rectangle {
                     }
                 }
                 
-                // 相机2控制面板（使用V2组件）
+                // 相机2控制按钮区域
                 CameraControlPanel {
+                    id: cam2ControlPanel
                     Layout.fillWidth: true
                     Layout.preferredHeight: 60
+                    visible: true
                     cameraViewModel: cam2
-                    cameraId: 2
+                    cameraId: cam2Id
+                    
+                    Behavior on Layout.preferredHeight {
+                        NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                    }
                 }
             }
         }
-    }
-
-    // 4. 参数与手柄区
-    Rectangle {
-        id: paramArea
-        anchors.top: mainContent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 12
-        color: "#f5f7fa"
-        border.color: "#dcdde1"
-        border.width: 1
-        radius: 8
         
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 12
-            spacing: 18
+        // ==================== 4. 参数与手柄区 ====================
+        Rectangle {
+            id: paramArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: "#f5f7fa"
+            border.color: "#dcdde1"
+            border.width: 1
+            radius: 8
             
-            // 左手柄 - 只在手动模式下显示
-            GamepadButton {
-                id: leftGamepad
-                Layout.preferredWidth: Math.min(paramArea.height, paramArea.width/5)
-                Layout.fillHeight: true
-                visible: root.manualMode
-                enabled: root.manualMode
+            // ========== 手动模式参数区域 ==========
+            ColumnLayout {
+                id: manualParamArea
+                visible: operationViewModel && operationViewModel.controlMode === "Manual"
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 12
                 
-                // 绑定到JoystickViewModel
-                joystickViewModel: joystickViewModel
-                joystickId: leftJoystick ? leftJoystick.id : -1
-                useRealJoystick: leftJoystick !== null
-                
-                onButtonPressed: root.handleLeftButtonPressed(buttonIndex)
-                onButtonReleased: root.handleLeftButtonReleased(buttonIndex)
-            }
-
-            // 左手柄参数面板 - 手动模式下显示
-            ParameterDisplayPanel {
-                id: leftParamPanel
-                Layout.fillHeight: true
-                Layout.fillWidth: true
-                visible: root.manualMode
-                
-                handSide: "L"
-                controlType: root.leftControlType
-                controlId: root.leftControlId
-                // 直接使用单例ViewModel，组件内部根据controlId获取对应设备状态
-                motorViewModel: root.leftControlType === "motor" ? motorTestViewModel : null
-                cylinderViewModel: root.leftControlType === "cylinder" ? cylinderTestViewModel : null
-                
-                // 监听controlId变化，更新ViewModel的选中设备
-                Connections {
-                    target: root
-                    function onLeftControlIdChanged() {
-                        if (root.leftControlType === "motor" && leftParamPanel.motorViewModel) {
-                            leftParamPanel.motorViewModel.setSelectedMotorId(extractNumericId(root.leftControlId))
-                        } else if (root.leftControlType === "cylinder" && leftParamPanel.cylinderViewModel) {
-                            leftParamPanel.cylinderViewModel.setSelectedCylinderId(extractNumericId(root.leftControlId))
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 18
+                    
+                    // 左手柄
+                    GamepadButton {
+                        id: leftGamepad
+                        Layout.preferredWidth: Math.min(paramArea.height - 24, paramArea.width/4)
+                        Layout.fillHeight: true
+                        joystickId: operationViewModel ? operationViewModel.leftJoystickId : -1
+                        useRealJoystick: true
+                        
+                        onButtonPressed: {
+                            console.log("[手柄] 左手柄按键按下:", buttonIndex)
+                            if (buttonIndex >= 0 && buttonIndex < leftButtonMappings.length) {
+                                var mapping = leftButtonMappings[buttonIndex]
+                                leftControlType = mapping.type
+                                leftControlId = mapping.id
+                                leftPanel.controlType = mapping.type
+                                leftPanel.controlId = mapping.id
+                                console.log("[手柄] 左手柄选中:", mapping.name)
+                            }
+                        }
+                        onButtonReleased: {
+                            console.log("[手柄] 左手柄按键释放:", buttonIndex)
+                        }
+                    }
+                    
+                    // 左侧参数显示
+                    ParameterDisplayPanel {
+                        id: leftPanel
+                        Layout.preferredWidth: parent.width * 0.25
+                        Layout.fillHeight: true
+                        handSide: "L"
+                        controlType: root.leftControlType
+                        controlId: root.leftControlId
+                        // 绑定真实数据源
+                        motorViewModel: motorTestViewModel
+                        cylinderViewModel: cylinderTestViewModel
+                    }
+                    
+                    // 中间3D显示区域
+                    Rectangle {
+                        Layout.fillHeight: true
+                        Layout.fillWidth: true
+                        radius: 6
+                        color: "#101010"
+                        border.color: "#34495e"
+                        border.width: 2
+                        clip: true
+                        
+                        // 3D模型查看器（联动版）
+                        OperationalThreeDView {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            modelSource: "qrc:/models/MainAssembly_fixed.fbx"
+                            mappingPath: "config/3d_mapping.json"
+                        }
+                        
+                        // 控制提示
+                        Text {
+                            anchors.top: parent.top
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.topMargin: 10
+                            text: "3D模型 - 鼠标拖动旋转"
+                            color: "#ffffff"
+                            font.pixelSize: 11
+                            opacity: 0.8
+                        }
+                    }
+                    
+                    // 右侧参数显示
+                    ParameterDisplayPanel {
+                        id: rightPanel
+                        Layout.preferredWidth: parent.width * 0.25
+                        Layout.fillHeight: true
+                        handSide: "R"
+                        controlType: root.rightControlType
+                        controlId: root.rightControlId
+                        // 绑定真实数据源
+                        motorViewModel: motorTestViewModel
+                        cylinderViewModel: cylinderTestViewModel
+                    }
+                    
+                    // 右手柄
+                    GamepadButton {
+                        id: rightGamepad
+                        Layout.preferredWidth: Math.min(paramArea.height - 24, paramArea.width/4)
+                        Layout.fillHeight: true
+                        joystickId: operationViewModel ? operationViewModel.rightJoystickId : -1
+                        useRealJoystick: true
+                        
+                        onButtonPressed: {
+                            console.log("[手柄] 右手柄按键按下:", buttonIndex)
+                            if (buttonIndex >= 0 && buttonIndex < rightButtonMappings.length) {
+                                var mapping = rightButtonMappings[buttonIndex]
+                                rightControlType = mapping.type
+                                rightControlId = mapping.id
+                                rightPanel.controlType = mapping.type
+                                rightPanel.controlId = mapping.id
+                                console.log("[手柄] 右手柄选中:", mapping.name)
+                            }
+                        }
+                        onButtonReleased: {
+                            console.log("[手柄] 右手柄按键释放:", buttonIndex)
                         }
                     }
                 }
                 
-                Component.onCompleted: {
-                    // 初始化时设置选中的设备ID
-                    if (root.leftControlType === "motor" && motorViewModel) {
-                        motorViewModel.setSelectedMotorId(extractNumericId(root.leftControlId))
-                    } else if (root.leftControlType === "cylinder" && cylinderViewModel) {
-                        cylinderViewModel.setSelectedCylinderId(extractNumericId(root.leftControlId))
-                    }
+                // 自动模式提示
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    visible: operationViewModel && operationViewModel.controlMode === "Auto"
+                    text: "自动模式已启用：电机/油缸手动控制已锁定"
+                    color: "#c0392b"
+                    font.pixelSize: 12
+                    font.bold: true
                 }
             }
             
-            // 中间3D视图 - 只在手动模式下显示
-            Rectangle {
-                Layout.fillHeight: true
-                Layout.preferredWidth: Math.min(paramArea.height, paramArea.width/4)
-                color: "#101010"
-                border.color: "#34495e"
-                border.width: 2
-                radius: 6
-                clip: true
-                visible: root.manualMode
-                
-                OperationalThreeDView {
-                    anchors.fill: parent
-                }
-            }
-            
-            // 右手柄参数面板 - 手动模式下显示
-            ParameterDisplayPanel {
-                id: rightParamPanel
-                Layout.fillHeight: true
-                Layout.fillWidth: true
-                visible: root.manualMode
-                
-                handSide: "R"
-                controlType: root.rightControlType
-                controlId: root.rightControlId
-                // 直接使用单例ViewModel，组件内部根据controlId获取对应设备状态
-                motorViewModel: root.rightControlType === "motor" ? motorTestViewModel : null
-                cylinderViewModel: root.rightControlType === "cylinder" ? cylinderTestViewModel : null
-                
-                // 监听controlId变化，更新ViewModel的选中设备
-                Connections {
-                    target: root
-                    function onRightControlIdChanged() {
-                        if (root.rightControlType === "motor" && rightParamPanel.motorViewModel) {
-                            rightParamPanel.motorViewModel.setSelectedMotorId(extractNumericId(root.rightControlId))
-                        } else if (root.rightControlType === "cylinder" && rightParamPanel.cylinderViewModel) {
-                            rightParamPanel.cylinderViewModel.setSelectedCylinderId(extractNumericId(root.rightControlId))
-                        }
-                    }
-                }
-                
-                Component.onCompleted: {
-                    // 初始化时设置选中的设备ID
-                    if (root.rightControlType === "motor" && motorViewModel) {
-                        motorViewModel.setSelectedMotorId(extractNumericId(root.rightControlId))
-                    } else if (root.rightControlType === "cylinder" && cylinderViewModel) {
-                        cylinderViewModel.setSelectedCylinderId(extractNumericId(root.rightControlId))
-                    }
-                }
-            }
-            
-            // 自动控制面板 - 自动模式下占据整个区域
+            // ========== 自动模式区域 ==========
             AutoControlPanel {
                 id: autoControlPanel
-                Layout.fillHeight: true
-                Layout.fillWidth: true
-                visible: root.autoMode
+                visible: operationViewModel && operationViewModel.controlMode === "Auto"
+                anchors.fill: parent
+                anchors.margins: 10
                 
-                // 绑定数据源（传递单例ViewModel）
-                motorViewModel: motorTestViewModel
-                cylinderViewModel: cylinderTestViewModel
+                // 传递AutoModeViewModel
+                autoModeViewModel: typeof autoModeViewModel !== 'undefined' ? autoModeViewModel : null
                 
-                Behavior on opacity {
-                    NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
-                }
-                opacity: visible ? 1.0 : 0.0
-            }
-            
-            // 右手柄 - 只在手动模式下显示
-            GamepadButton {
-                id: rightGamepad
-                Layout.preferredWidth: Math.min(paramArea.height, paramArea.width/5)
-                Layout.fillHeight: true
-                visible: root.manualMode
-                enabled: root.manualMode
+                // 传递电机ViewModels
+                motorViewModels: motorTestViewModel ? motorTestViewModel.getMotorViewModels() : []
                 
-                // 绑定到JoystickViewModel
-                joystickViewModel: joystickViewModel
-                joystickId: rightJoystick ? rightJoystick.id : -1
-                useRealJoystick: rightJoystick !== null
-                
-                onButtonPressed: root.handleRightButtonPressed(buttonIndex)
-                onButtonReleased: root.handleRightButtonReleased(buttonIndex)
+                // 传递油缸ViewModels
+                cylinderViewModels: cylinderTestViewModel ? cylinderTestViewModel.getCylinderViewModels() : []
             }
         }
     }
+    
 }

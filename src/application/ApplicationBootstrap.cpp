@@ -1032,16 +1032,10 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     operationViewModel->setJoystickViewModel(joystickViewModel);
     operationViewModel->setThreeDViewModel(threeDViewModel);
     
-    // 注入StateStore（用于状态查询）
+    // 注入StateStore依赖（用于模式切换同步）
     if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
         operationViewModel->setStateStore(m_coreArchitecture->getStateStore().get());
-        qCDebug(bootstrap) << "StateStore 已注入到 OperationViewModel";
-    }
-    
-    // 注入EventBus（用于发布操作模式变化事件）
-    if (m_coreArchitecture && m_coreArchitecture->getEventBus()) {
-        operationViewModel->setEventBus(m_coreArchitecture->getEventBus().get());
-        qCDebug(bootstrap) << "EventBus 已注入到 OperationViewModel";
+        qCDebug(bootstrap) << "OperationViewModel StateStore依赖注入完成";
     }
     
     rootContext->setContextProperty("operationViewModel", operationViewModel);

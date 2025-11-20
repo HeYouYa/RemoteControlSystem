@@ -6,9 +6,6 @@
 #include "JoystickViewModel.h"
 #include "ThreeDViewModel.h"
 #include "../core/state/StateStore.h"
-#include "../core/event/EventBus.h"
-#include "../common/types/CoreTypes.h"
-#include "../events/ConfigEvents.h"
 
 #include <QtGlobal>
 #include <QVariantMap>
@@ -26,7 +23,6 @@ OperationViewModel::OperationViewModel(QObject* parent)
     , m_joystickViewModel(nullptr)
     , m_threeDViewModel(nullptr)
     , m_stateStore(nullptr)
-    , m_eventBus(nullptr)
     , m_controlMode(QStringLiteral("Manual"))
     , m_cam1Id(1)
     , m_cam2Id(2)
@@ -83,11 +79,7 @@ void OperationViewModel::setThreeDViewModel(ThreeDViewModel* vm)
 void OperationViewModel::setStateStore(IStateStore* stateStore)
 {
     m_stateStore = stateStore;
-}
-
-void OperationViewModel::setEventBus(IEventBus* eventBus)
-{
-    m_eventBus = eventBus;
+    qCDebug(operationViewModel) << "[OperationViewModel] StateStore已注入";
 }
 
 void OperationViewModel::setCameraIds(int cam1Id, int cam2Id)
@@ -184,26 +176,19 @@ void OperationViewModel::setControlModeInternal(const QString& mode)
         return;
     }
     m_controlMode = mode;
-    emit controlModeChanged();
     
-    // 通过EventBus发布操作模式变化事件
-    if (m_eventBus) {
-        bool isManual = (mode == "Manual");
-        auto event = std::make_shared<OperationModeChangedEvent>(mode, isManual);
-        m_eventBus->publish(event);
-        qCDebug(operationViewModel) << "[OperationViewModel] 操作模式已发布到EventBus:" << mode << "isManual:" << isManual;
-    }
-    
-    // 同时更新StateStore（用于UI状态查询）
+    // 更新到StateStore，让JoystickService能读取到模式变化
     if (m_stateStore) {
-        QVariantMap modeState;
-        modeState["mode"] = mode;
-        modeState["isManual"] = (mode == "Manual");
-        modeState["isAuto"] = (mode == "Auto");
-        
-        auto action = std::make_shared<RCS::Action>("UPDATE_OPERATION_MODE", modeState);
+        auto action = std::make_shared<Action>("UPDATE_OPERATION_MODE", QVariantMap{
+            {"controlMode", mode}
+        });
         m_stateStore->dispatch(action);
+        qCDebug(operationViewModel) << "[OperationViewModel] 控制模式已更新到StateStore:" << mode;
+    } else {
+        qCWarning(operationViewModel) << "[OperationViewModel] StateStore未注入，无法同步控制模式";
     }
+    
+    emit controlModeChanged();
 }
 
 void OperationViewModel::setStatusMessage(const QString& message)

@@ -38,23 +38,15 @@ Rectangle {
         color: "#60000000"
     }
     
-    // 从controlId中提取数字ID
-    function extractNumericId(id) {
-        if (!id) return 0
-        var match = id.match(/\d+/)
-        return match ? parseInt(match[0]) : 0
-    }
-    
     // 获取控制对象的显示名称
     function getControlDisplayName() {
-        var numericId = extractNumericId(controlId)
         switch (controlType) {
         case "motor":
-            return "电机 " + numericId
+            return "电机 " + controlId
         case "cylinder":
-            return "油缸 " + numericId
+            return "油缸 " + controlId
         case "camera":
-            return "相机 " + numericId
+            return "相机 " + controlId
         default:
             return "未选择"
         }
@@ -93,7 +85,7 @@ Rectangle {
         }
         
         if (controlType === "cylinder" && cylinderViewModel && controlId) {
-            var cylState = cylinderViewModel.getCylinderStateText(extractNumericId(controlId))
+            var cylState = cylinderViewModel.getCylinderStateText(parseInt(controlId))
             if (cylState === "未连接" || cylState === "无效ID") return "#95a5a6"  // 未连接：浅灰色
             if (cylState === "错误") return "#e74c3c"  // 错误：红色
             if (cylState === "正在伸出" || cylState === "正在缩回") return "#3498db"  // 运行中：蓝色
@@ -522,7 +514,7 @@ Rectangle {
                             }
                             Text {
                                 Layout.fillWidth: true
-                                text: (cylinderViewModel && controlId) ? cylinderViewModel.getCylinderStateText(extractNumericId(controlId)) : "--"
+                                text: (cylinderViewModel && controlId) ? cylinderViewModel.getCylinderStateText(parseInt(controlId)) : "--"
                                 font.pixelSize: 16
                                 color: "#3498db"
                                 font.bold: true
@@ -562,7 +554,7 @@ Rectangle {
                             Item { Layout.fillWidth: true }
                             
                             Text {
-                                text: (cylinderViewModel && controlId) ? cylinderViewModel.getCylinderPosition(extractNumericId(controlId)).toFixed(1) : "--"
+                                text: (cylinderViewModel && controlId) ? cylinderViewModel.getCylinderPosition(parseInt(controlId)).toFixed(1) : "--"
                                 font.pixelSize: 24
                                 color: "#2c3e50"
                                 font.bold: true
@@ -692,9 +684,7 @@ Rectangle {
     // 当选择变为电机时，同步 MotorTestViewModel 的选中项
     onControlIdChanged: {
         if (controlType === "motor" && motorViewModel && controlId) {
-            motorViewModel.selectedMotorId = extractNumericId(controlId)
-        } else if (controlType === "cylinder" && cylinderViewModel && controlId) {
-            cylinderViewModel.selectedCylinderId = extractNumericId(controlId)
+            motorViewModel.selectedMotorId = parseInt(controlId)
         }
     }
 }
