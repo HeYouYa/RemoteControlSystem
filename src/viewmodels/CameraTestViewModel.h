@@ -86,7 +86,7 @@ public:
     
     // 属性访问器
     int selectedCameraId() const { return m_selectedCameraId; }
-    void setSelectedCameraId(int id);
+    Q_INVOKABLE void setSelectedCameraId(int id);
     
     QStringList cameraList() const { return m_cameraList; }
     
