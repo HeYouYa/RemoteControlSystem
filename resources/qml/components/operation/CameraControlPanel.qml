@@ -37,7 +37,12 @@ Rectangle {
             
             onClicked: {
                 if (root.cameraViewModel) {
-                    root.cameraViewModel.setSelectedCameraId(root.cameraId)
+                    // 检查连接状态
+                    if (!root.cameraViewModel.isVideoConnected && !root.cameraViewModel.isControlConnected) {
+                        errorDialog.show("相机未连接", "请先连接相机" + root.cameraId + "后再进行操作")
+                        return
+                    }
+                    
                     if (!root.isPlaying) {
                         root.cameraViewModel.startVideoStream()
                         root.isPlaying = true
@@ -73,7 +78,18 @@ Rectangle {
             
             onClicked: {
                 if (root.cameraViewModel) {
-                    root.cameraViewModel.setSelectedCameraId(root.cameraId)
+                    // 检查连接状态
+                    if (!root.cameraViewModel.isVideoConnected) {
+                        errorDialog.show("相机未连接", "请先连接相机" + root.cameraId + "并启动视频流后再录制")
+                        return
+                    }
+                    
+                    // 检查是否正在播放
+                    if (!root.cameraViewModel.isStreaming) {
+                        errorDialog.show("视频流未启动", "请先启动视频流后再进行录制")
+                        return
+                    }
+                    
                     if (!root.isRecording) {
                         root.cameraViewModel.startRecording()
                         root.isRecording = true
@@ -184,8 +200,36 @@ Rectangle {
     
     Component.onCompleted: {
         if (root.cameraViewModel) {
+            // 设置相机ID（只设置一次）
+            root.cameraViewModel.setSelectedCameraId(root.cameraId)
+            // 同步状态
             root.isPlaying = root.cameraViewModel.isStreaming
             root.isRecording = root.cameraViewModel.isRecording
+        }
+    }
+    
+    // 错误提示Dialog
+    Dialog {
+        id: errorDialog
+        modal: true
+        standardButtons: Dialog.Ok
+        anchors.centerIn: parent
+        
+        property string errorTitle: ""
+        property string errorMessage: ""
+        
+        title: errorTitle
+        
+        Label {
+            text: errorDialog.errorMessage
+            wrapMode: Text.WordWrap
+            width: 300
+        }
+        
+        function show(title, message) {
+            errorTitle = title
+            errorMessage = message
+            open()
         }
     }
 }
