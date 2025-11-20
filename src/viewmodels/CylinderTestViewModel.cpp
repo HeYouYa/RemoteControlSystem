@@ -237,49 +237,27 @@ void CylinderTestViewModel::onCylinderStateChanged(quint8 cylinderId, quint8 sta
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId
                                   << "状态变化:" << stateToString(state);
     
-    // 更新连接统计
-    // 只有收到真实反馈数据才认为已连接
+    // ✅ 修复：移除错误的连接判断逻辑
+    // 不要因为本地状态变化就认为设备已连接
+    // 连接状态应该由真实反馈数据决定，通过超时检测机制（checkConnectionTimeout）管理
+    //
+    // 问题原因：
+    // - 发送控制命令后，本地状态立即变为EXTENDING/RETRACTING
+    // - 旧逻辑错误地认为"状态≠IDLE → 设备已连接"
+    // - 实际上设备可能根本没连接，只是本地状态变了
+    //
+    // 修复方案：
+    // - 只更新状态显示，不改变连接计数
+    // - 连接状态由超时检测机制管理（每秒检查一次）
+    // - 只有持续收到真实反馈数据，才保持连接状态
+    
+    // 如果收到状态变化，更新最后反馈时间（用于超时检测）
     bool wasConnected = m_connectedCylinders.contains(cylinderId);
-    
-    // ✅ 修复：更严格的连接判断
-    // 只有以下情况才认为已连接：
-    // 1. 状态不是IDLE（说明设备有响应）
-    // 2. 或者是IDLE但有位置数据（说明收到了真实反馈）
-    bool hasValidData = false;
-    
-    if (state != static_cast<quint8>(CylinderStateEnum::IDLE) &&
-        state != static_cast<quint8>(CylinderStateEnum::ERROR)) {
-        // 非IDLE且非ERROR状态，说明设备有响应
-        hasValidData = true;
-    } else if (state == static_cast<quint8>(CylinderStateEnum::IDLE) && m_cylinderService) {
-        // IDLE状态需要额外验证：检查位置数据
-        float position = m_cylinderService->getCylinderPosition(cylinderId);
-        // 只有位置不为0才认为是真实反馈（排除默认值）
-        hasValidData = (qAbs(position) > 0.01);
-    }
-    
-    bool isConnected = hasValidData;
-    
-    if (isConnected) {
-        // 更新最后反馈时间
+    if (wasConnected) {
         updateLastFeedbackTime(cylinderId);
-        
-        if (!wasConnected) {
-            m_connectedCylinders.insert(cylinderId);
-            m_connectedCylinderCount = m_connectedCylinders.size();
-            emit connectedCylinderCountChanged();
-            qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId
-                                          << "已连接, 总数:" << m_connectedCylinderCount;
-        }
-    } else if (!isConnected && wasConnected) {
-        m_connectedCylinders.remove(cylinderId);
-        m_lastFeedbackTime.remove(cylinderId);
-        m_connectedCylinderCount = m_connectedCylinders.size();
-        emit connectedCylinderCountChanged();
-        qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId
-                                      << "已断开, 总数:" << m_connectedCylinderCount;
     }
     
+    // 只更新状态显示，不改变连接计数
     updateCylinderState(cylinderId);
     
     setStatusMessage(QString("油缸%1: %2").arg(cylinderId).arg(stateToString(state)));
