@@ -32,10 +32,9 @@ class CameraTestViewModel : public QObject
     Q_PROPERTY(int selectedCameraId READ selectedCameraId WRITE setSelectedCameraId NOTIFY selectedCameraIdChanged)
     Q_PROPERTY(QStringList cameraList READ cameraList NOTIFY cameraListChanged)
     
-    // 连接状态
-    Q_PROPERTY(bool isVideoConnected READ isVideoConnected NOTIFY isVideoConnectedChanged)
-    Q_PROPERTY(bool isControlConnected READ isControlConnected NOTIFY isControlConnectedChanged)
-    Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
+    // 连接状态 (新的两层状态模型)
+    Q_PROPERTY(QString cameraConnectionState READ cameraConnectionState NOTIFY cameraConnectionStateChanged)
+    Q_PROPERTY(QString videoState READ videoState NOTIFY videoStateChanged)
     
     // 视频流状态
     Q_PROPERTY(QString streamState READ streamState NOTIFY streamStateChanged)
@@ -86,13 +85,13 @@ public:
     
     // 属性访问器
     int selectedCameraId() const { return m_selectedCameraId; }
-    Q_INVOKABLE void setSelectedCameraId(int id);
+    void setSelectedCameraId(int id);
     
     QStringList cameraList() const { return m_cameraList; }
     
-    bool isVideoConnected() const { return m_isVideoConnected; }
-    bool isControlConnected() const { return m_isControlConnected; }
-    QString connectionStatus() const { return m_connectionStatus; }
+    // 新的两层状态访问器
+    QString cameraConnectionState() const { return m_cameraConnectionState; }
+    QString videoState() const { return m_videoState; }
     
     QString streamState() const { return m_streamState; }
     bool isStreaming() const { return m_isStreaming; }
@@ -160,12 +159,12 @@ signals:
     void selectedCameraIdChanged();
     void cameraListChanged();
     
-    void isVideoConnectedChanged();
+    // 新的两层状态信号
+    void cameraConnectionStateChanged();
+    void videoStateChanged();
     
     // 视频帧更新信号 (用于通知QML刷新)
     void videoFrameUpdated();
-    void isControlConnectedChanged();
-    void connectionStatusChanged();
     
     void streamStateChanged();
     void isStreamingChanged();
@@ -206,6 +205,10 @@ private:
     void addLog(const QString& message);
     void setStatusMessage(const QString& message);
     void setErrorMessage(const QString& message);
+    
+    // 状态转换辅助方法
+    QString cameraConnectionStateToString(CameraConnectionState state) const;
+    QString videoStateToString(VideoState state) const;
     QString videoStreamStateToString(VideoStreamState state) const;
     QString recordingStateToString(RecordingState state) const;
     
@@ -219,10 +222,9 @@ private:
     int m_selectedCameraId;
     QStringList m_cameraList;
     
-    // 连接状态
-    bool m_isVideoConnected;
-    bool m_isControlConnected;
-    QString m_connectionStatus;
+    // 新的两层状态
+    QString m_cameraConnectionState;  // "Offline", "Probing", "Online"
+    QString m_videoState;              // "Stopped", "Playing", "Recording"
     
     // 视频流状态
     QString m_streamState;

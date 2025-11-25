@@ -1,12 +1,14 @@
 #include "CylinderService.h"
-#include "../../common/interfaces/ICommunicationService.h"
 #include "../../domain/devices/cylinder/codecs/CylinderCodec.h"
 #include "../../infrastructure/serialport/MessageProtocol.h"
 #include "../../events/DeviceEvents.h"
 #include "../../events/SerialEvents.h"
+#include "../../commands/SerialCommands.h"
 #include "../../services/log/LogService.h"
-#include "../../application/config/ConfigurationManager.h"
+#include "../../application/error/ErrorManager.h"
+#include "../../application/error/ErrorCode.h"
 #include <QDebug>
+#include <QUuid>
 #include <QLoggingCategory>
 #include <QJsonObject>
 
@@ -18,9 +20,9 @@ CylinderService::CylinderService(QObject* parent)
     : QObject(parent)
     , m_eventBus(nullptr)
     , m_stateStore(nullptr)
-    , m_commService(nullptr)
+    , m_commandBus(nullptr)
     , m_logService(nullptr)
-    , m_configManager(nullptr)
+    , m_errorManager(nullptr)
     , m_timeoutCheckTimer(nullptr)
 {
     qCDebug(cylinderService) << "[CylinderService] 创建油缸服务";
@@ -28,6 +30,11 @@ CylinderService::CylinderService(QObject* parent)
 
 CylinderService::~CylinderService()
 {
+    // 取消事件订阅
+    if (m_eventBus && !m_dataSentSubscriptionId.isEmpty()) {
+        m_eventBus->unsubscribe(m_dataSentSubscriptionId);
+    }
+    
     shutdown();
     qCDebug(cylinderService) << "[CylinderService] 销毁油缸服务";
 }
@@ -36,7 +43,7 @@ bool CylinderService::initialize()
 {
     qCDebug(cylinderService) << "[CylinderService] 初始化油缸服务";
     
-    if (!m_eventBus || !m_stateStore || !m_commService) {
+    if (!m_eventBus || !m_stateStore || !m_commandBus) {
         qCWarning(cylinderService) << "[CylinderService] 依赖注入未完成，无法初始化";
         return false;
     }
@@ -65,6 +72,14 @@ bool CylinderService::initialize()
             qCDebug(cylinderService) << "[CylinderService] 自动获取串口连接ID:" << m_serialConnectionId;
         }
     });
+    
+    // 订阅串口数据发送事件
+    m_dataSentSubscriptionId = m_eventBus->subscribe(
+        "SERIAL_DATA_SENT",
+        [this](std::shared_ptr<IEvent> event) {
+            onSerialDataSent(event);
+        }
+    );
     
     // 创建超时检测定时器
     m_timeoutCheckTimer = new QTimer(this);
@@ -120,9 +135,9 @@ void CylinderService::setStateStore(IStateStore* stateStore)
     m_stateStore = stateStore;
 }
 
-void CylinderService::setCommunicationService(ICommunicationService* commService)
+void CylinderService::setCommandBus(ICommandBus* commandBus)
 {
-    m_commService = commService;
+    m_commandBus = commandBus;
 }
 
 void CylinderService::setLogService(LogService* logService)
@@ -131,10 +146,10 @@ void CylinderService::setLogService(LogService* logService)
     qCDebug(cylinderService) << "[CylinderService] LogService已注入";
 }
 
-void CylinderService::setConfigurationManager(ConfigurationManager* configManager)
+void CylinderService::setErrorManager(ErrorManager* errorManager)
 {
-    m_configManager = configManager;
-    qCDebug(cylinderService) << "[CylinderService] ConfigurationManager已注入";
+    m_errorManager = errorManager;
+    qCDebug(cylinderService) << "[CylinderService] ErrorManager已注入";
 }
 
 void CylinderService::setSerialConnection(const QString& connectionId)
@@ -209,25 +224,26 @@ bool CylinderService::isCylinderRegistered(quint8 cylinderId) const
 
 bool CylinderService::extendCylinder(quint8 cylinderId)
 {
-    QMutexLocker locker(&m_mutex);
+    // 检查油缸是否注册并更新状态（使用局部作用域锁）
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        if (!m_cylinders.contains(cylinderId)) {
+            qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "未注册";
+            return false;
+        }
+        
+        auto& state = m_cylinders[cylinderId];
+        
+        qCDebug(cylinderService) << "[CylinderService] 伸出油缸" << cylinderId;
+        
+        // 更新状态
+        state.currentState = CylinderStateEnum::EXTENDING;
+        state.operationStartTime = QDateTime::currentDateTime();
+        state.isOperating = true;
+    }  // 锁在这里自动释放
     
-    if (!m_cylinders.contains(cylinderId)) {
-        qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "未注册";
-        return false;
-    }
-    
-    auto& state = m_cylinders[cylinderId];
-    
-    qCDebug(cylinderService) << "[CylinderService] 伸出油缸" << cylinderId;
-    
-    // 更新状态
-    state.currentState = CylinderStateEnum::EXTENDING;
-    state.operationStartTime = QDateTime::currentDateTime();
-    state.isOperating = true;
-    
-    locker.unlock();
-    
-    // 发送控制命令
+    // 发送控制命令（在锁外调用）
     bool success = sendCylinderCommand(cylinderId, CylinderControlType::EXTEND);
     
     if (success) {
@@ -238,10 +254,15 @@ bool CylinderService::extendCylinder(quint8 cylinderId)
                                    QString("油缸%1开始伸出").arg(cylinderId));
         }
     } else {
-        locker.relock();
-        state.currentState = CylinderStateEnum::ERROR;
-        state.isOperating = false;
-        locker.unlock();
+        // 发送失败，更新状态
+        {
+            QMutexLocker locker(&m_mutex);
+            if (m_cylinders.contains(cylinderId)) {
+                auto& state = m_cylinders[cylinderId];
+                state.currentState = CylinderStateEnum::ERROR;
+                state.isOperating = false;
+            }
+        }
         
         publishCylinderError(cylinderId, "伸出命令发送失败");
     }
@@ -251,25 +272,26 @@ bool CylinderService::extendCylinder(quint8 cylinderId)
 
 bool CylinderService::retractCylinder(quint8 cylinderId)
 {
-    QMutexLocker locker(&m_mutex);
+    // 检查油缸是否注册并更新状态（使用局部作用域锁）
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        if (!m_cylinders.contains(cylinderId)) {
+            qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "未注册";
+            return false;
+        }
+        
+        auto& state = m_cylinders[cylinderId];
+        
+        qCDebug(cylinderService) << "[CylinderService] 缩回油缸" << cylinderId;
+        
+        // 更新状态
+        state.currentState = CylinderStateEnum::RETRACTING;
+        state.operationStartTime = QDateTime::currentDateTime();
+        state.isOperating = true;
+    }  // 锁在这里自动释放
     
-    if (!m_cylinders.contains(cylinderId)) {
-        qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "未注册";
-        return false;
-    }
-    
-    auto& state = m_cylinders[cylinderId];
-    
-    qCDebug(cylinderService) << "[CylinderService] 缩回油缸" << cylinderId;
-    
-    // 更新状态
-    state.currentState = CylinderStateEnum::RETRACTING;
-    state.operationStartTime = QDateTime::currentDateTime();
-    state.isOperating = true;
-    
-    locker.unlock();
-    
-    // 发送控制命令
+    // 发送控制命令（在锁外调用）
     bool success = sendCylinderCommand(cylinderId, CylinderControlType::RETRACT);
     
     if (success) {
@@ -280,10 +302,15 @@ bool CylinderService::retractCylinder(quint8 cylinderId)
                                    QString("油缸%1开始缩回").arg(cylinderId));
         }
     } else {
-        locker.relock();
-        state.currentState = CylinderStateEnum::ERROR;
-        state.isOperating = false;
-        locker.unlock();
+        // 发送失败，更新状态
+        {
+            QMutexLocker locker(&m_mutex);
+            if (m_cylinders.contains(cylinderId)) {
+                auto& state = m_cylinders[cylinderId];
+                state.currentState = CylinderStateEnum::ERROR;
+                state.isOperating = false;
+            }
+        }
         
         publishCylinderError(cylinderId, "缩回命令发送失败");
     }
@@ -293,26 +320,26 @@ bool CylinderService::retractCylinder(quint8 cylinderId)
 
 bool CylinderService::stopCylinder(quint8 cylinderId)
 {
-    QMutexLocker locker(&m_mutex);
+    // 检查油缸是否注册并更新状态（使用局部作用域锁，避免死锁）
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        if (!m_cylinders.contains(cylinderId)) {
+            qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "未注册";
+            return false;
+        }
+        
+        auto& state = m_cylinders[cylinderId];
+        
+        qCDebug(cylinderService) << "[CylinderService] 停止油缸" << cylinderId;
+        
+        // 更新状态
+        state.currentState = CylinderStateEnum::IDLE;
+        state.isOperating = false;
+        state.operationStartTime = QDateTime();
+    }  // 锁在这里自动释放
     
-    if (!m_cylinders.contains(cylinderId)) {
-        qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "未注册";
-        return false;
-    }
-    
-    auto& state = m_cylinders[cylinderId];
-    
-    qCDebug(cylinderService) << "[CylinderService] 停止油缸" << cylinderId;
-    
-    // 更新状态
-    CylinderStateEnum previousState = state.currentState;
-    state.currentState = CylinderStateEnum::IDLE;
-    state.isOperating = false;
-    state.operationStartTime = QDateTime();
-    
-    locker.unlock();
-    
-    // 发送停止命令
+    // 发送停止命令（在锁外调用，避免死锁）
     bool success = sendCylinderCommand(cylinderId, CylinderControlType::STOP);
     
     if (success) {
@@ -377,11 +404,6 @@ bool CylinderService::hasSensor(quint8 cylinderId) const
 
 bool CylinderService::reloadCylinderConfigs()
 {
-    if (!m_configManager) {
-        qCWarning(cylinderService) << "[CylinderService] ConfigurationManager 未注入，无法重载配置";
-        return false;
-    }
-    
     qCDebug(cylinderService) << "[CylinderService] 重新加载油缸配置（从StateStore读取规范化快照）";
 
     if (!m_stateStore) {
@@ -472,8 +494,8 @@ bool CylinderService::sendCylinderCommand(quint8 cylinderId, CylinderControlType
         return false;
     }
     
-    if (!m_commService) {
-        qCWarning(cylinderService) << "[CylinderService] CommunicationService 未设置";
+    if (!m_commandBus) {
+        qCWarning(cylinderService) << "[CylinderService] CommandBus 未设置";
         return false;
     }
     
@@ -494,21 +516,70 @@ bool CylinderService::sendCylinderCommand(quint8 cylinderId, CylinderControlType
             return false;
     }
     
-    // 封装为通信消息（使用packDataUnits打包为payload，由底层编码为协议帧）
-    CommunicationMessage message;
-    message.type = MessageType::Command;
-    message.priority = MessagePriority::Normal;
-    message.timestamp = QDateTime::currentDateTime();
-    message.payload = MessageProtocol::packDataUnits({ dataUnit });
+    // 打包数据单元
+    QByteArray payload = MessageProtocol::packDataUnits({ dataUnit });
     
-    // 发送消息
-    bool success = m_commService->sendMessage(m_serialConnectionId, message);
+    // 生成消息ID用于追踪
+    QString messageId = QUuid::createUuid().toString();
     
-    if (!success) {
-        qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "命令发送失败";
+    // 记录待确认的发送请求
+    {
+        QMutexLocker locker(&m_mutex);
+        m_pendingSends[messageId] = cylinderId;
     }
     
-    return success;
+    // 通过 CommandBus 发送数据
+    auto cmd = std::make_shared<SendSerialDataCommand>(m_serialConnectionId, payload);
+    m_commandBus->execute(cmd);
+    
+    qCDebug(cylinderService) << "[CylinderService] 发送油缸" << cylinderId << "控制指令，等待确认:" << messageId;
+    
+    return true;
+}
+
+void CylinderService::onSerialDataSent(std::shared_ptr<IEvent> event)
+{
+    auto sentEvent = std::dynamic_pointer_cast<SerialDataSentEvent>(event);
+    if (!sentEvent || sentEvent->connectionId() != m_serialConnectionId) {
+        return;
+    }
+    
+    QString messageId = sentEvent->messageId();
+    quint8 cylinderId = 0;
+    
+    // 检查是否是我们发送的消息
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_pendingSends.contains(messageId)) {
+            return;
+        }
+        cylinderId = m_pendingSends.take(messageId);
+    }
+    
+    if (sentEvent->success()) {
+        // 发送成功
+        qCDebug(cylinderService) << "[CylinderService] 油缸" << cylinderId << "控制指令发送成功";
+        
+        // 记录设备日志：发送成功
+        if (m_logService) {
+            m_logService->logDevice(QString::number(cylinderId), "cylinder", "command_sent",
+                                   LogLevel::Info, "控制指令发送成功");
+        }
+        
+    } else {
+        // 发送失败
+        QString error = QString("控制指令发送失败");
+        qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << error;
+        
+        // 发布错误事件
+        publishCylinderError(cylinderId, error);
+        
+        // 记录设备日志：发送失败
+        if (m_logService) {
+            m_logService->logDevice(QString::number(cylinderId), "cylinder", "send_failed",
+                                   LogLevel::Warning, error);
+        }
+    }
 }
 
 void CylinderService::parseCylinderFeedback(quint8 cylinderId, const QByteArray& data)
@@ -550,7 +621,7 @@ void CylinderService::parseCylinderFeedback(quint8 cylinderId, const QByteArray&
     // 检查状态变化
     if (oldState != state.currentState) {
         // 如果到达目标状态，停止操作标志
-        if (state.currentState == CylinderStateEnum::EXTENDED || 
+        if (state.currentState == CylinderStateEnum::EXTENDED ||
             state.currentState == CylinderStateEnum::RETRACTED ||
             state.currentState == CylinderStateEnum::IDLE) {
             state.isOperating = false;
@@ -559,8 +630,11 @@ void CylinderService::parseCylinderFeedback(quint8 cylinderId, const QByteArray&
         m_pendingStates[cylinderId] = static_cast<quint8>(state.currentState);
     }
     
-    // 更新 StateStore
+    // 更新油缸连接状态（基于数据接收）
     locker.unlock();
+    updateCylinderStatus(cylinderId);
+    
+    // 更新 StateStore
     updateStateStore(cylinderId);
 }
 
@@ -745,9 +819,46 @@ void CylinderService::onTimeoutCheck()
         cylinderIds = m_cylinders.keys();
     }
     
-    // 检查每个油缸的超时
+    // 检查每个油缸的操作超时和连接超时
     for (quint8 cylinderId : cylinderIds) {
         checkOperationTimeout(cylinderId);
+        
+        // 检查连接状态
+        bool connected = isCylinderConnected(cylinderId);
+        CylinderStatus currentStatus = getCylinderStatus(cylinderId);
+        
+        // 如果检测到未连接，且当前状态不是 Disconnected，则报告错误
+        if (!connected && currentStatus != CylinderStatus::Disconnected) {
+            QMutexLocker locker(&m_mutex);
+            if (m_cylinders.contains(cylinderId)) {
+                auto& state = m_cylinders[cylinderId];
+                state.cylinderStatus = CylinderStatus::Disconnected;
+                
+                locker.unlock();
+                
+                // 报告未连接错误
+                if (m_errorManager) {
+                    m_errorManager->reportError(
+                        ErrorCodes::CYLINDER_NOT_CONNECTED,
+                        QString("油缸%1未连接（超过%2ms未收到数据）")
+                            .arg(cylinderId)
+                            .arg(CONNECTION_TIMEOUT_MS)
+                    );
+                }
+                
+                qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "连接超时";
+                
+                if (m_logService) {
+                    m_logService->logDevice(
+                        QString::number(cylinderId),
+                        "cylinder",
+                        "connection_timeout",
+                        LogLevel::Warning,
+                        QString("油缸未连接（超过%1ms未收到数据）").arg(CONNECTION_TIMEOUT_MS)
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -810,6 +921,99 @@ void CylinderService::flushPending()
             m_pendingPositions[id] = it.value();
         }
     }
+}
+
+// ========== 状态管理方法 ==========
+
+void CylinderService::updateCylinderStatus(quint8 cylinderId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cylinders.contains(cylinderId)) {
+        return;
+    }
+    
+    auto& state = m_cylinders[cylinderId];
+    CylinderStatus oldStatus = state.cylinderStatus;
+    CylinderStatus newStatus = CylinderStatus::Disconnected;
+    
+    // 根据协议层状态映射到业务层状态
+    switch (state.currentState) {
+        case CylinderStateEnum::IDLE:
+        case CylinderStateEnum::EXTENDED:
+        case CylinderStateEnum::RETRACTED:
+            newStatus = CylinderStatus::Idle;
+            break;
+        case CylinderStateEnum::EXTENDING:
+            newStatus = CylinderStatus::Extending;
+            break;
+        case CylinderStateEnum::RETRACTING:
+            newStatus = CylinderStatus::Retracting;
+            break;
+        case CylinderStateEnum::ERROR:
+            newStatus = CylinderStatus::Error;
+            break;
+    }
+    
+    // 更新状态
+    state.cylinderStatus = newStatus;
+    
+    // 如果状态从 Disconnected 变为其他状态，清除错误
+    if (oldStatus == CylinderStatus::Disconnected && newStatus != CylinderStatus::Disconnected) {
+        if (m_errorManager) {
+            // ErrorManager 没有 clearError 方法，连接恢复时不需要手动清除
+            // 错误会在下次状态更新时自动被新状态覆盖
+            qCDebug(cylinderService) << "[CylinderService] 油缸" << cylinderId << "已连接";
+        }
+    }
+    
+    // 如果状态变化，记录日志
+    if (oldStatus != newStatus) {
+        qCDebug(cylinderService) << "[CylinderService] 油缸" << cylinderId
+                                << "状态更新:" << static_cast<int>(oldStatus)
+                                << "->" << static_cast<int>(newStatus);
+    }
+}
+
+bool CylinderService::isCylinderConnected(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cylinders.contains(cylinderId)) {
+        return false;
+    }
+    
+    const auto& state = m_cylinders[cylinderId];
+    
+    // 检查最后更新时间是否超时
+    if (!state.lastUpdateTime.isValid()) {
+        return false;
+    }
+    
+    qint64 elapsed = state.lastUpdateTime.msecsTo(QDateTime::currentDateTime());
+    return elapsed < CONNECTION_TIMEOUT_MS;
+}
+
+CylinderStatus CylinderService::getCylinderStatus(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cylinders.contains(cylinderId)) {
+        return CylinderStatus::Disconnected;
+    }
+    
+    // 先检查连接状态
+    const auto& state = m_cylinders[cylinderId];
+    if (!state.lastUpdateTime.isValid()) {
+        return CylinderStatus::Disconnected;
+    }
+    
+    qint64 elapsed = state.lastUpdateTime.msecsTo(QDateTime::currentDateTime());
+    if (elapsed >= CONNECTION_TIMEOUT_MS) {
+        return CylinderStatus::Disconnected;
+    }
+    
+    return state.cylinderStatus;
 }
 
 } // namespace RCS

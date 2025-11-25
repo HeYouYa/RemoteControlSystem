@@ -1,11 +1,12 @@
 #include "MotorService.h"
-#include "../../common/interfaces/ICommunicationService.h"
 #include "../../domain/devices/motor/codecs/MotorCodec.h"
 #include "../../infrastructure/serialport/MessageProtocol.h"
 #include "../../events/DeviceEvents.h"
 #include "../../events/SerialEvents.h"
+#include "../../commands/SerialCommands.h"
 #include "../../services/log/LogService.h"
-#include "../../application/config/ConfigurationManager.h"
+#include "../../application/error/ErrorManager.h"
+#include "../../application/error/ErrorCode.h"
 #include <QDebug>
 #include <QUuid>
 #include <QLoggingCategory>
@@ -20,9 +21,9 @@ MotorService::MotorService(QObject* parent)
     : QObject(parent)
     , m_eventBus(nullptr)
     , m_stateStore(nullptr)
-    , m_commService(nullptr)
+    , m_commandBus(nullptr)
     , m_logService(nullptr)
-    , m_configManager(nullptr)
+    , m_errorManager(nullptr)
 {
     qDebug() << "[MotorService] 创建电机服务";
     
@@ -34,6 +35,11 @@ MotorService::MotorService(QObject* parent)
 
 MotorService::~MotorService()
 {
+    // 取消事件订阅
+    if (m_eventBus && !m_dataSentSubscriptionId.isEmpty()) {
+        m_eventBus->unsubscribe(m_dataSentSubscriptionId);
+    }
+    
     shutdown();
     qDebug() << "[MotorService] 销毁电机服务";
 }
@@ -42,7 +48,7 @@ bool MotorService::initialize()
 {
     qDebug() << "[MotorService] 初始化电机服务";
     
-    if (!m_eventBus || !m_stateStore || !m_commService) {
+    if (!m_eventBus || !m_stateStore || !m_commandBus) {
         qWarning() << "[MotorService] 依赖注入未完成，无法初始化";
         return false;
     }
@@ -68,13 +74,19 @@ bool MotorService::initialize()
             setSerialConnection(stateEvent->connectionId());
         }
     });
+    
+    // 订阅串口数据发送事件
+    m_dataSentSubscriptionId = m_eventBus->subscribe(
+        "SERIAL_DATA_SENT",
+        [this](std::shared_ptr<IEvent> event) {
+            onSerialDataSent(event);
+        }
+    );
 
     // 订阅配置重载事件（加载成功时也触发），主动重载电机参数
     m_eventBus->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
         Q_UNUSED(event);
-        if (m_configManager) {
-            reloadMotorConfigs();
-        }
+        reloadMotorConfigs();
     });
     
     qDebug() << "[MotorService] 电机服务初始化完成";
@@ -100,9 +112,9 @@ void MotorService::setStateStore(IStateStore* stateStore)
     m_stateStore = stateStore;
 }
 
-void MotorService::setCommunicationService(ICommunicationService* commService)
+void MotorService::setCommandBus(ICommandBus* commandBus)
 {
-    m_commService = commService;
+    m_commandBus = commandBus;
 }
 
 void MotorService::setLogService(LogService* logService)
@@ -111,10 +123,10 @@ void MotorService::setLogService(LogService* logService)
     qDebug() << "[MotorService] LogService已注入";
 }
 
-void MotorService::setConfigurationManager(ConfigurationManager* configManager)
+void MotorService::setErrorManager(ErrorManager* errorManager)
 {
-    m_configManager = configManager;
-    qDebug() << "[MotorService] ConfigurationManager已注入";
+    m_errorManager = errorManager;
+    qDebug() << "[MotorService] ErrorManager已注入";
 }
 
 void MotorService::setSerialConnection(const QString& connectionId)
@@ -152,7 +164,7 @@ bool MotorService::registerMotor(quint8 motorId, const MotorParams& params)
     
     // 更新StateStore（避免重复加锁导致死锁，先释放本地锁）
     locker.unlock();
-    updateStateStore(motorId);
+    // updateStateStore(motorId);
     
     return true;
 }
@@ -187,6 +199,21 @@ bool MotorService::controlMotor(quint8 motorId, MotorControlType controlType, qi
             publishMotorError(motorId, error);
             return false;
         }
+    }
+    
+    // 检查电机连接状态
+    if (!isMotorConnected(motorId)) {
+        QString error = QString("电机%1未连接，无法发送控制指令").arg(motorId);
+        qWarning() << "[MotorService]" << error;
+        
+        // 通过 ErrorManager 报告错误
+        if (m_errorManager) {
+            m_errorManager->reportError(ErrorCodes::MOTOR_NOT_CONNECTED,
+                                       QString("电机%1未连接").arg(motorId));
+        }
+        
+        publishMotorError(motorId, error);
+        return false;
     }
     
     qDebug() << "[MotorService] 控制电机:" << motorId 
@@ -258,11 +285,29 @@ bool MotorService::controlMotor(quint8 motorId, MotorControlType controlType, qi
 
 bool MotorService::stopMotor(quint8 motorId)
 {
-    QMutexLocker locker(&m_mutex);
+    // 检查电机是否注册（使用局部作用域锁，避免死锁）
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_motors.contains(motorId)) {
+            QString error = QString("电机未注册: %1").arg(motorId);
+            qWarning() << "[MotorService]" << error;
+            locker.unlock();  // 释放锁后再调用其他函数
+            publishMotorError(motorId, error);
+            return false;
+        }
+    }  // 锁在这里自动释放
     
-    if (!m_motors.contains(motorId)) {
-        QString error = QString("电机未注册: %1").arg(motorId);
+    // 检查电机连接状态
+    if (!isMotorConnected(motorId)) {
+        QString error = QString("电机%1未连接，无法发送停止指令").arg(motorId);
         qWarning() << "[MotorService]" << error;
+        
+        // 通过 ErrorManager 报告错误
+        if (m_errorManager) {
+            m_errorManager->reportError(ErrorCodes::MOTOR_NOT_CONNECTED,
+                                       QString("电机%1未连接").arg(motorId));
+        }
+        
         publishMotorError(motorId, error);
         return false;
     }
@@ -273,13 +318,13 @@ bool MotorService::stopMotor(quint8 motorId)
     QByteArray payload = MotorCodec::encodeStop(motorId);
     
     // 构建数据单元
-    ProtocolDataUnit unit = MotorCodec::buildDataUnit(motorId, 
+    ProtocolDataUnit unit = MotorCodec::buildDataUnit(motorId,
         MotorCodec::DATATYPE_STOP_MOTOR, payload);
     
     // 打包成完整帧
     QByteArray dataUnit = MessageProtocol::packDataUnits({unit});
     
-    // 发送
+    // 发送（在锁外调用，避免死锁）
     bool success = sendMotorDataUnit(motorId, dataUnit);
     
     if (!success) {
@@ -303,19 +348,22 @@ bool MotorService::stopMotor(quint8 motorId)
 
 bool MotorService::calibrateMotor(quint8 motorId)
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (!m_motors.contains(motorId)) {
-        QString error = QString("电机未注册: %1").arg(motorId);
-        qWarning() << "[MotorService]" << error;
-        publishMotorError(motorId, error);
-        return false;
-    }
-    
-    qDebug() << "[MotorService] 校准电机:" << motorId;
-    
-    // 标记为校准中
-    m_motors[motorId].isCalibrating = true;
+    // 检查电机是否注册并标记校准状态（使用局部作用域锁）
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_motors.contains(motorId)) {
+            QString error = QString("电机未注册: %1").arg(motorId);
+            qWarning() << "[MotorService]" << error;
+            locker.unlock();  // 释放锁后再调用其他函数
+            publishMotorError(motorId, error);
+            return false;
+        }
+        
+        qDebug() << "[MotorService] 校准电机:" << motorId;
+        
+        // 标记为校准中
+        m_motors[motorId].isCalibrating = true;
+    }  // 锁在这里自动释放
     
     // TODO: 实现具体的校准逻辑
     // 这里需要根据V1的校准协议来实现
@@ -333,6 +381,18 @@ MotorInfo MotorService::getMotorState(quint8 motorId) const
     }
     
     return m_motors[motorId].currentInfo;
+}
+
+RCS::MotorStatus MotorService::getMotorStatus(quint8 motorId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_motors.contains(motorId)) {
+        qWarning() << "[MotorService] 获取状态失败，电机未注册:" << motorId;
+        return RCS::MotorStatus::Disconnected;
+    }
+    
+    return m_motors[motorId].motorStatus;
 }
 
 MotorParams MotorService::getMotorParams(quint8 motorId) const
@@ -380,43 +440,86 @@ void MotorService::onSerialDataReceived(const QString& connectionId, const Commu
 
 bool MotorService::sendMotorDataUnit(quint8 motorId, const QByteArray& dataUnit)
 {
-    if (!m_commService) {
-        qWarning() << "[MotorService] CommunicationService未设置";
+    if (!m_commandBus) {
+        qWarning() << "[MotorService] CommandBus未设置";
         return false;
     }
     
     // 如果没有设置串口连接ID，尝试获取所有活动连接中的第一个串口连接
     if (m_serialConnectionId.isEmpty()) {
-        // 从CommunicationService获取所有连接
-        // 简化：假设第一个SerialPort类型的连接就是我们需要的
         qWarning() << "[MotorService] 串口连接ID未设置";
         qWarning() << "[MotorService] 请在串口测试界面连接串口后，MotorService会自动使用该连接";
-        qWarning() << "[MotorService] 或在电机测试界面手动触发连接";
         return false;
     }
     
-    CommunicationMessage msg;
-    msg.messageId = QUuid::createUuid().toString();
-    msg.payload = dataUnit;
-    msg.timestamp = QDateTime::currentDateTime();
+    // 生成消息ID用于追踪
+    QString messageId = QUuid::createUuid().toString();
     
-    bool ok = m_commService->sendMessage(m_serialConnectionId, msg);
-    if (ok) {
-        // 为避免同步事件发布引起的重入/潜在死锁，使用异步队列回调
-        QTimer::singleShot(0, this, [this, motorId]() {
-            MotorInfo infoSnapshot;
-            {
-                QMutexLocker locker(&m_mutex);
-                if (m_motors.contains(motorId)) {
-                    infoSnapshot = m_motors[motorId].currentInfo;
-                    m_motors[motorId].lastUpdateTime = QDateTime::currentDateTime();
-                }
-            }
-            publishMotorStateChanged(motorId, infoSnapshot);
-            updateStateStore(motorId);
-        });
+    // 记录待确认的发送请求
+    {
+        QMutexLocker locker(&m_mutex);
+        m_pendingSends[messageId] = motorId;
     }
-    return ok;
+    
+    // 通过 CommandBus 发送数据
+    auto cmd = std::make_shared<SendSerialDataCommand>(m_serialConnectionId, dataUnit);
+    m_commandBus->execute(cmd);
+    
+    qCDebug(motorService) << "[MotorService] 发送电机" << motorId << "控制指令，等待确认:" << messageId;
+    
+    return true;
+}
+
+void MotorService::onSerialDataSent(std::shared_ptr<IEvent> event)
+{
+    auto sentEvent = std::dynamic_pointer_cast<SerialDataSentEvent>(event);
+    if (!sentEvent || sentEvent->connectionId() != m_serialConnectionId) {
+        return;
+    }
+    
+    QString messageId = sentEvent->messageId();
+    quint8 motorId = 0;
+    
+    // 检查是否是我们发送的消息
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_pendingSends.contains(messageId)) {
+            return;
+        }
+        motorId = m_pendingSends.take(messageId);
+    }
+    
+    if (sentEvent->success()) {
+        // 发送成功
+        qCDebug(motorService) << "[MotorService] 电机" << motorId << "控制指令发送成功";
+        
+        // 更新状态
+        MotorInfo infoSnapshot;
+        {
+            QMutexLocker locker(&m_mutex);
+            if (m_motors.contains(motorId)) {
+                m_motors[motorId].lastUpdateTime = QDateTime::currentDateTime();
+                infoSnapshot = m_motors[motorId].currentInfo;
+            }
+        }
+        
+        // 发布状态变化事件
+        publishMotorStateChanged(motorId, infoSnapshot);
+        
+    } else {
+        // 发送失败
+        QString error = QString("控制指令发送失败");
+        qCWarning(motorService) << "[MotorService] 电机" << motorId << error;
+        
+        // 发布错误事件
+        publishMotorError(motorId, error);
+        
+        // 记录设备日志：发送失败
+        if (m_logService) {
+            m_logService->logDevice(QString::number(motorId), "motor", "send_failed",
+                                   LogLevel::Warning, error);
+        }
+    }
 }
 
 void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
@@ -424,6 +527,7 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
     MotorInfo info;
     QDateTime now = QDateTime::currentDateTime();
     qint8 temperature = 0;
+    RCS::MotorStatus newStatus = RCS::MotorStatus::Disconnected;
     
     {
         QMutexLocker locker(&m_mutex);
@@ -451,6 +555,9 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
         // 更新本地状态
         m_motors[motorId].currentInfo = info;
         m_motors[motorId].lastUpdateTime = now;
+        
+        // 更新电机状态枚举
+        newStatus = updateMotorStatus(motorId, info);
         
         // 合并到待发布缓存（last-write-wins）
         m_pendingInfos[motorId] = info;
@@ -489,6 +596,12 @@ void MotorService::publishMotorError(quint8 motorId, const QString& error)
 
 void MotorService::updateStateStore(quint8 motorId)
 {
+    // ✅ 临时禁用StateStore更新，避免崩溃
+    // 这是为了隔离问题：如果禁用后不再崩溃，说明问题确实在StateStore更新链路
+    Q_UNUSED(motorId);
+    return;
+    
+    /* 原有代码已注释
     if (!m_stateStore) {
         return;
     }
@@ -501,6 +614,21 @@ void MotorService::updateStateStore(quint8 motorId)
     const auto& state = m_motors[motorId];
     const auto& info = state.currentInfo;
     
+    // ✅ 去重优化：检查是否与上次更新到StateStore的状态相同
+    static QMap<quint8, MotorInfo> lastStateStoreInfo;
+    if (lastStateStoreInfo.contains(motorId)) {
+        const MotorInfo& lastInfo = lastStateStoreInfo[motorId];
+        // 如果状态完全相同，跳过StateStore更新
+        if (lastInfo.speed_rpm == info.speed_rpm &&
+            lastInfo.position == info.position &&
+            lastInfo.torque == info.torque &&
+            lastInfo.voltage == info.voltage &&
+            lastInfo.temperature == info.temperature &&
+            lastInfo.status_bits == info.status_bits) {
+            return;  // 状态未变化，跳过更新
+        }
+    }
+    
     QVariantMap stateData;
     stateData["motorId"] = motorId;
     stateData["speed_rpm"] = info.speed_rpm;
@@ -512,7 +640,18 @@ void MotorService::updateStateStore(quint8 motorId)
     stateData["lastUpdateTime"] = state.lastUpdateTime;
     
     QString stateKey = QString("motor_%1").arg(motorId);
-    m_stateStore->updateDeviceState(stateKey, stateData);
+    
+    // ✅ 关键修复：释放锁后再调用StateStore，避免死锁
+    locker.unlock();
+    
+    // ✅ 使用QMetaObject::invokeMethod确保在主线程中更新StateStore
+    QMetaObject::invokeMethod(m_stateStore, [this, stateKey, stateData]() {
+        m_stateStore->updateDeviceState(stateKey, stateData);
+    }, Qt::QueuedConnection);
+    
+    // ✅ 记录本次更新的状态，用于下次去重
+    lastStateStoreInfo[motorId] = info;
+    */
 }
 
 void MotorService::startFlushTimer()
@@ -541,28 +680,96 @@ void MotorService::flushPending()
     }
     
     const QDateTime now = QDateTime::currentDateTime();
+    int publishedCount = 0;
+    
     for (auto it = batch.begin(); it != batch.end(); ++it) {
         quint8 motorId = it.key();
         const MotorInfo& info = it.value();
         
+        // 优化检查是否达到最小发布间隔
         QDateTime last = m_lastPublishTime.value(motorId);
-        if (!last.isValid() || last.msecsTo(now) >= MIN_PUBLISH_INTERVAL_MS) {
-            // 发布事件与更新状态存储
-            publishMotorStateChanged(motorId, info);
-            updateStateStore(motorId);
-            m_lastPublishTime[motorId] = now;
-            
+        if (last.isValid() && last.msecsTo(now) < MIN_PUBLISH_INTERVAL_MS) {
+            // 未达到最小发布间隔，合并回等待队列
+            QMutexLocker locker(&m_mutex);
+            m_pendingInfos[motorId] = info;
+            continue;
+        }
+        
+        // 检查是否有显著变化
+        MotorInfo lastInfo = m_lastPublishedInfo.value(motorId);
+        if (!hasSignificantChange(lastInfo, info)) {
+            // 无显著变化，跳过发布（但更新时间戳，避免长时间不发布）
+            if (!last.isValid() || last.msecsTo(now) >= MIN_PUBLISH_INTERVAL_MS * 10) {
+                // 超过10倍间隔（1秒）强制发布一次
+                publishMotorStateChanged(motorId, info);
+                // updateStateStore(motorId);
+                m_lastPublishTime[motorId] = now;
+                m_lastPublishedInfo[motorId] = info;
+                publishedCount++;
+            }
+            continue;
+        }
+        
+        // 有显著变化，发布事件与更新状态存储
+        publishMotorStateChanged(motorId, info);
+        // updateStateStore(motorId);
+        m_lastPublishTime[motorId] = now;
+        m_lastPublishedInfo[motorId] = info;
+        publishedCount++;
+        
+        // 降低日志频率（每10次发布输出一次）
+        static int logCounter = 0;
+        if (++logCounter % 10 == 0) {
             qCDebug(motorService) << "电机" << motorId << "状态"
                      << " 速度=" << info.speed_rpm
                      << " 位置=" << info.position
                      << " 温度=" << info.temperature;
-        } else {
-            // 未达到最小发布间隔，合并回等待队列，稍后发布
-            QMutexLocker locker(&m_mutex);
-            // 仅保留最新
-            m_pendingInfos[motorId] = info;
         }
     }
+    
+    // 批量发布统计（降低日志频率）
+    if (publishedCount > 0) {
+        static QDateTime lastLogTime;
+        if (!lastLogTime.isValid() || lastLogTime.msecsTo(now) > 1000) {
+            qCDebug(motorService) << "批量发布" << publishedCount << "个电机状态更新";
+            lastLogTime = now;
+        }
+    }
+}
+
+bool MotorService::hasSignificantChange(const MotorInfo& oldInfo, const MotorInfo& newInfo) const
+{
+    // 速度变化超过2 RPM
+    if (qAbs(oldInfo.speed_rpm - newInfo.speed_rpm) > SIGNIFICANT_CHANGE_THRESHOLD) {
+        return true;
+    }
+    
+    // 位置变化超过2度
+    if (qAbs(oldInfo.position - newInfo.position) > SIGNIFICANT_CHANGE_THRESHOLD) {
+        return true;
+    }
+    
+    // 温度变化超过2度
+    if (qAbs(oldInfo.temperature - newInfo.temperature) > 2) {
+        return true;
+    }
+    
+    // 力矩变化超过2
+    if (qAbs(oldInfo.torque - newInfo.torque) > SIGNIFICANT_CHANGE_THRESHOLD) {
+        return true;
+    }
+    
+    // 电压变化超过0.5V
+    if (qAbs(oldInfo.voltage - newInfo.voltage) > 0.5) {
+        return true;
+    }
+    
+    // 状态位变化
+    if (oldInfo.status_bits != newInfo.status_bits) {
+        return true;
+    }
+    
+    return false;
 }
 
 // ==================== 安全限制检查（简化版）====================
@@ -667,11 +874,6 @@ void MotorService::checkTemperatureProtection(quint8 motorId, qint8 temperature)
 
 bool MotorService::reloadMotorConfigs()
 {
-    if (!m_configManager) {
-        qCWarning(motorService) << "[MotorService] ConfigurationManager 未注入，无法重载配置";
-        return false;
-    }
-    
     qCDebug(motorService) << "[MotorService] 重新加载电机配置（从StateStore读取规范化快照）";
 
     if (!m_stateStore) {
@@ -768,6 +970,82 @@ bool MotorService::reloadMotorConfigs()
     }
     
     return true;
+}
+
+MotorStatus MotorService::updateMotorStatus(quint8 motorId, const MotorInfo& info)
+{
+    // 注意：调用此函数时必须已持有 m_mutex 锁
+    
+    if (!m_motors.contains(motorId)) {
+        return MotorStatus::Disconnected;
+    }
+    
+    MotorStatus oldStatus = m_motors[motorId].motorStatus;
+    MotorStatus newStatus = MotorStatus::Disconnected;
+    
+    // 获取电机参数
+    const MotorParams& params = m_motors[motorId].params;
+    
+    // 1. 检查温度保护
+    if (info.temperature > params.max_temperature) {
+        newStatus = MotorStatus::Error;
+    }
+    // 2. 检查速度判断正反转
+    else if (info.speed_rpm > 0.5f) {  // 速度 > 0.5 RPM 视为正转
+        newStatus = MotorStatus::Forward;
+    }
+    else if (info.speed_rpm < -0.5f) {  // 速度 < -0.5 RPM 视为反转
+        newStatus = MotorStatus::Reverse;
+    }
+    else {
+        // 速度接近0，视为待机
+        newStatus = MotorStatus::Idle;
+    }
+    
+    // 更新状态
+    m_motors[motorId].motorStatus = newStatus;
+    
+    // 如果状态发生变化，记录日志
+    if (oldStatus != newStatus) {
+        QString oldStatusStr, newStatusStr;
+        switch (oldStatus) {
+            case MotorStatus::Disconnected: oldStatusStr = "未连接"; break;
+            case MotorStatus::Idle: oldStatusStr = "待机"; break;
+            case MotorStatus::Forward: oldStatusStr = "正转"; break;
+            case MotorStatus::Reverse: oldStatusStr = "反转"; break;
+            case MotorStatus::Error: oldStatusStr = "错误"; break;
+        }
+        switch (newStatus) {
+            case MotorStatus::Disconnected: newStatusStr = "未连接"; break;
+            case MotorStatus::Idle: newStatusStr = "待机"; break;
+            case MotorStatus::Forward: newStatusStr = "正转"; break;
+            case MotorStatus::Reverse: newStatusStr = "反转"; break;
+            case MotorStatus::Error: newStatusStr = "错误"; break;
+        }
+        
+        qCInfo(motorService) << QString("[MotorService] 电机%1状态变化: %2 -> %3 (速度=%4 RPM)")
+            .arg(motorId).arg(oldStatusStr).arg(newStatusStr).arg(info.speed_rpm);
+    }
+    
+    return newStatus;
+}
+
+bool MotorService::isMotorConnected(quint8 motorId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_motors.contains(motorId)) {
+        return false;
+    }
+    
+    const MotorState& state = m_motors[motorId];
+    
+    // 检查超时：如果超过3秒未收到数据，视为未连接
+    static const int CONNECTION_TIMEOUT_MS = 3000;
+    QDateTime now = QDateTime::currentDateTime();
+    qint64 elapsed = state.lastUpdateTime.msecsTo(now);
+    
+    return elapsed < CONNECTION_TIMEOUT_MS;
 }
 
 } // namespace RCS

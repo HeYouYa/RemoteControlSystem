@@ -18,6 +18,24 @@ SerialPortManager::~SerialPortManager()
     qCDebug(serialPortManager) << "销毁串口管理器";
 }
 
+void SerialPortManager::initialize()
+{
+    qCDebug(serialPortManager) << "初始化串口管理器（在工作线程中）";
+    
+    // 确保对象从创建到使用都在同一线程，避免跨线程信号槽问题
+    if (!m_serialPort) {
+        m_serialPort = new QSerialPort(this);
+        
+        // 在同一线程中连接信号，确保线程安全
+        connect(m_serialPort, &QSerialPort::readyRead,
+                this, &SerialPortManager::onReadyRead);
+        connect(m_serialPort, QOverload<QSerialPort::SerialPortError>::of(&QSerialPort::errorOccurred),
+                this, &SerialPortManager::onErrorOccurred);
+        
+        qCDebug(serialPortManager) << "QSerialPort对象已在工作线程中创建";
+    }
+}
+
 QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
 {
     // 简单防抖：1秒内多次调用直接复用上次结果，避免UI频繁刷新造成卡顿
@@ -55,9 +73,6 @@ QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
         
         if (isValid) {
             validPorts.append(port);
-            qCDebug(serialPortManager) << "✓ 有效串口:" << portName 
-                                       << "描述:" << (description.isEmpty() ? "无" : description)
-                                       << "制造商:" << (manufacturer.isEmpty() ? "无" : manufacturer);
         }
     }
     
@@ -70,32 +85,23 @@ QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
 
 bool SerialPortManager::openPort(const SerialPortConfig& config)
 {
-    qDebug() << "[SerialPortManager] openPort 开始";
     bool success = false;
     
     {
-        qDebug() << "[SerialPortManager] 尝试获取 mutex...";
         QMutexLocker locker(&m_mutex);
-        qDebug() << "[SerialPortManager] mutex 已获取";
         
-        if (m_serialPort && m_serialPort->isOpen()) {
+        // 确保已初始化
+        if (!m_serialPort) {
+            qCWarning(serialPortManager) << "串口管理器未初始化，请先调用initialize()";
+            return false;
+        }
+        
+        if (m_serialPort->isOpen()) {
             qCWarning(serialPortManager) << "串口已经打开:" << m_serialPort->portName();
             return false;
         }
         
-        // 创建串口对象
-        if (!m_serialPort) {
-            qDebug() << "[SerialPortManager] 创建 QSerialPort 对象...";
-            m_serialPort = new QSerialPort(this);
-            qDebug() << "[SerialPortManager] 连接信号...";
-            connect(m_serialPort, &QSerialPort::readyRead, this, &SerialPortManager::onReadyRead);
-            connect(m_serialPort, QOverload<QSerialPort::SerialPortError>::of(&QSerialPort::errorOccurred),
-                    this, &SerialPortManager::onErrorOccurred);
-            qDebug() << "[SerialPortManager] 信号连接完成";
-        }
-        
         // 设置串口参数
-        qDebug() << "[SerialPortManager] 设置串口参数...";
         m_serialPort->setPortName(config.portName);
         m_serialPort->setBaudRate(config.baudRate);
         m_serialPort->setDataBits(config.dataBits);
@@ -105,7 +111,6 @@ bool SerialPortManager::openPort(const SerialPortConfig& config)
         qDebug() << "[SerialPortManager] 参数设置完成";
         
         // 尝试打开串口
-        qDebug() << "[SerialPortManager] 调用 m_serialPort->open()...";
         if (!m_serialPort->open(QIODevice::ReadWrite)) {
             m_lastError = QString("无法打开串口 %1: %2")
                           .arg(config.portName)
@@ -119,14 +124,6 @@ bool SerialPortManager::openPort(const SerialPortConfig& config)
         // 保存配置
         m_config = config;
         
-        // 重置统计信息
-        m_statistics = SerialPortStatistics();
-        m_statistics.openTime = QDateTime::currentDateTime();
-        m_statistics.lastActivity = m_statistics.openTime;
-        
-        qCDebug(serialPortManager) << "串口打开成功:" << config.portName
-                                   << "波特率:" << config.baudRate;
-        
         success = true;
     } // mutex 锁在这里释放
 
@@ -135,8 +132,65 @@ bool SerialPortManager::openPort(const SerialPortConfig& config)
         emit portStatusChanged(true);
     }
     
-    qDebug() << "[SerialPortManager] openPort 完成，返回:" << success;
     return success;
+}
+
+void SerialPortManager::openPortAsync(const SerialPortConfig& config)
+{
+    bool success = false;
+    QString errorMessage;
+    
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        // 确保已初始化
+        if (!m_serialPort) {
+            errorMessage = "串口管理器未初始化，请先调用initialize()";
+            qCWarning(serialPortManager) << errorMessage;
+            emit portOpened(false, errorMessage);
+            return;
+        }
+        
+        if (m_serialPort->isOpen()) {
+            errorMessage = QString("串口已经打开: %1").arg(m_serialPort->portName());
+            qCWarning(serialPortManager) << errorMessage;
+            emit portOpened(false, errorMessage);
+            return;
+        }
+        
+        // 设置串口参数
+        m_serialPort->setPortName(config.portName);
+        m_serialPort->setBaudRate(config.baudRate);
+        m_serialPort->setDataBits(config.dataBits);
+        m_serialPort->setParity(config.parity);
+        m_serialPort->setStopBits(config.stopBits);
+        m_serialPort->setFlowControl(config.flowControl);
+        qCDebug(serialPortManager) << "串口参数设置完成";
+        
+        // 尝试打开串口
+        if (!m_serialPort->open(QIODevice::ReadWrite)) {
+            errorMessage = QString("无法打开串口 %1: %2")
+                          .arg(config.portName)
+                          .arg(m_serialPort->errorString());
+            m_lastError = errorMessage;
+            qCWarning(serialPortManager) << errorMessage;
+        } else {
+            qCDebug(serialPortManager) << "串口打开成功:" << config.portName;
+            
+            // 保存配置
+            m_config = config;
+            
+            success = true;
+        }
+    } // mutex 锁在这里释放
+    
+    // 在锁释放后发射信号，避免死锁
+    if (success) {
+        emit portStatusChanged(true);
+        emit portOpened(true, QString());
+    } else {
+        emit portOpened(false, errorMessage);
+    }
 }
 
 void SerialPortManager::closePort()
@@ -181,7 +235,6 @@ qint64 SerialPortManager::writeData(const QByteArray& data)
         m_lastError = QString("写入数据失败: %1").arg(m_serialPort->errorString());
         qCWarning(serialPortManager) << m_lastError;
     } else {
-        updateStatistics(false, bytesWritten);
         qCDebug(serialPortManager) << "写入数据:" << bytesWritten << "字节";
     }
     
@@ -198,10 +251,6 @@ QByteArray SerialPortManager::readData(qint64 maxSize)
     }
     
     QByteArray data = m_serialPort->read(maxSize);
-    if (!data.isEmpty()) {
-        updateStatistics(true, data.size());
-    }
-    
     return data;
 }
 
@@ -215,10 +264,6 @@ QByteArray SerialPortManager::readAll()
     }
     
     QByteArray data = m_serialPort->readAll();
-    if (!data.isEmpty()) {
-        updateStatistics(true, data.size());
-    }
-    
     return data;
 }
 
@@ -277,29 +322,17 @@ void SerialPortManager::clearOutputBuffer()
     }
 }
 
-SerialPortStatistics SerialPortManager::getStatistics() const
-{
-    QMutexLocker locker(&m_mutex);
-    return m_statistics;
-}
-
-void SerialPortManager::resetStatistics()
-{
-    QMutexLocker locker(&m_mutex);
-    
-    m_statistics = SerialPortStatistics();
-    m_statistics.openTime = QDateTime::currentDateTime();
-    m_statistics.lastActivity = m_statistics.openTime;
-    
-    qCDebug(serialPortManager) << "重置统计信息";
-}
-
 void SerialPortManager::onReadyRead()
 {
-    qint64 available = bytesAvailable();
+    // 读取所有可用数据
+    QByteArray data = readAll();
     
-    // 在没有持有锁的情况下发射信号
-    emit dataReceived();
+    if (data.isEmpty()) {
+        return;
+    }
+    
+    // 直接传递数据，Qt 会自动复制到接收线程
+    emit dataReceived(data);
 }
 
 void SerialPortManager::onErrorOccurred(QSerialPort::SerialPortError error)
@@ -311,7 +344,6 @@ void SerialPortManager::onErrorOccurred(QSerialPort::SerialPortError error)
     QString errorMsg;
     {
         QMutexLocker locker(&m_mutex);
-        m_statistics.errorCount++;
         m_lastError = errorToString(error);
         errorMsg = m_lastError;
     } // mutex 锁在这里释放
@@ -320,19 +352,6 @@ void SerialPortManager::onErrorOccurred(QSerialPort::SerialPortError error)
     
     // 在锁释放后发射信号，避免死锁
     emit errorOccurred(error);
-}
-
-void SerialPortManager::updateStatistics(bool isRead, qint64 bytes)
-{
-    m_statistics.lastActivity = QDateTime::currentDateTime();
-    
-    if (isRead) {
-        m_statistics.bytesRead += bytes;
-        m_statistics.readOperations++;
-    } else {
-        m_statistics.bytesWritten += bytes;
-        m_statistics.writeOperations++;
-    }
 }
 
 QString SerialPortManager::errorToString(QSerialPort::SerialPortError error) const

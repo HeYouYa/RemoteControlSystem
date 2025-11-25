@@ -4,6 +4,7 @@ import QtQuick.Layouts 1.12
 import QtQuick.Window 2.12
 import "qrc:/qml/views"
 import "qrc:/qml/views/developer"
+import "components/main"
 
 ApplicationWindow {
     id: mainWindow
@@ -302,23 +303,6 @@ ApplicationWindow {
         }
     }
     
-    // 全局快捷键
-    Shortcut {
-        sequence: "Ctrl+Q"
-        onActivated: Qt.quit()
-    }
-    
-    Shortcut {
-        sequence: "F11"
-        onActivated: {
-            if (mainWindow.visibility === Window.FullScreen) {
-                mainWindow.showNormal()
-            } else {
-                mainWindow.showFullScreen()
-            }
-        }
-    }
-    
     // 窗口关闭确认
     onClosing: {
         if (isLoggedIn) {
@@ -342,6 +326,38 @@ ApplicationWindow {
         
         onAccepted: {
             Qt.quit()
+        }
+    }
+    
+    // ==================== 全局通知Dialog ====================
+    NotificationDialog {
+        id: globalNotificationDialog
+    }
+    
+    // 监听ErrorManager的errorOccurred信号（QML友好）
+    Connections {
+        target: errorManager
+        enabled: typeof errorManager !== 'undefined'
+        
+        function onErrorOccurred(errorData) {
+            console.log("[GlobalNotification] 收到错误报告:", errorData.message)
+            
+            // 从QVariantMap中提取错误信息
+            var code = errorData.errorCode || ""
+            var level = errorData.errorLevel || ""
+            var message = errorData.message || "未知错误"
+            var context = errorData.context || ""
+            
+            // 根据错误级别显示不同类型的通知
+            if (level === "Fatal") {
+                globalNotificationDialog.showFatalError(code, level, message, context)
+            } else if (level === "Critical") {
+                globalNotificationDialog.showCriticalError(code, level, message, context)
+            } else if (level === "Warning") {
+                globalNotificationDialog.showWarning(message, message, context)
+            } else {
+                globalNotificationDialog.showError(code, level, message, context)
+            }
         }
     }
 }

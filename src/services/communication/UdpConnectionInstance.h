@@ -1,13 +1,14 @@
 #pragma once
 
 #include <QObject>
-#include <QUdpSocket>
 #include <QThread>
+#include <QTimer>
 #include <QLoggingCategory>
 #include <QDateTime>
 #include <QHostAddress>
 #include <QMutex>
 #include "../../common/types/CoreTypes.h"
+#include "../../infrastructure/udp/UdpManager.h"
 
 Q_DECLARE_LOGGING_CATEGORY(udpConnection)
 
@@ -26,7 +27,6 @@ public:
     ConnectionState getState() const { return m_state; }
     ConnectionConfig getConfig() const { return m_config; }
     QString getConnectionId() const { return m_config.connectionId; }
-    QVariantMap getStatistics() const;
     void setMessageFilter(std::function<bool(const CommunicationMessage&)> filter);
 
 signals:
@@ -34,38 +34,36 @@ signals:
     void messageReceived(const CommunicationMessage& message);
     void messageSent(const QString& messageId, const QByteArray& payload, bool success);
     void errorOccurred(const QString& error);
+    
+    // 内部信号：用于跨线程通信
+    void bindRequested(const UdpConfig& config);
+    void sendDatagramRequested(const QByteArray& data, const QHostAddress& address, quint16 port, const QString& messageId);
 
 private slots:
-    void onReadyRead();
+    void onSocketBound(bool success, const QString& errorMessage);
+    void onDatagramReceived(const QByteArray& data, const QHostAddress& senderAddress, quint16 senderPort);
+    void onDatagramSent(const QString& messageId, const QByteArray& data, bool success);
     void onSocketError(QAbstractSocket::SocketError error);
+    void onSocketStatusChanged(bool isBound);
 
 private:
     ConnectionConfig m_config;
     ConnectionState m_state = ConnectionState::Disconnected;
 
-    // Worker
+    // Worker 线程和 UDP 管理器
     QThread* m_workerThread = nullptr;
-    QUdpSocket* m_socket = nullptr;
+    UdpManager* m_udpManager = nullptr;
+    
+    // 远程地址配置
     QHostAddress m_remoteAddress;
     quint16 m_remotePort = 0;
 
     std::function<bool(const CommunicationMessage&)> m_messageFilter;
-
-    struct Statistics {
-        int messagesSent = 0;
-        int messagesReceived = 0;
-        qint64 bytesSent = 0;
-        qint64 bytesReceived = 0;
-        int errorCount = 0;
-        QDateTime connectedTime;
-        QDateTime lastActivity;
-    } m_stats;
-
     mutable QMutex m_mutex;
 
     void setState(ConnectionState s);
+    UdpConfig createUdpConfig() const;
+    QString stateToString(ConnectionState state) const;
 };
 
 } // namespace RCS
-
-

@@ -21,7 +21,7 @@ MotorTestViewModel::MotorTestViewModel(QObject* parent)
     , m_currentTorque(0)
     , m_currentVoltage(0.0)
     , m_currentTemperature(0)
-    , m_motorStatus("未知")
+    , m_motorStatus("未连接") 
     , m_isRunning(false)
     , m_hasError(false)
     , m_isCalibrating(false)
@@ -35,6 +35,22 @@ MotorTestViewModel::MotorTestViewModel(QObject* parent)
     // 初始化电机列表 (1-6号电机)
     for (int i = 1; i <= 6; ++i) {
         m_motorList.append(QString("电机 %1").arg(i));
+    }
+    
+    // 初始化电机状态列表
+    for (int i = 1; i <= 6; ++i) {
+        QVariantMap motorData;
+        motorData["motorId"] = i;
+        motorData["isConnected"] = false;
+        motorData["speed"] = 0;
+        motorData["position"] = 0;
+        motorData["torque"] = 0.0;
+        motorData["voltage"] = 0.0;
+        motorData["temperature"] = 0;
+        motorData["status"] = "未连接";
+        motorData["isRunning"] = false;
+        motorData["hasError"] = false;
+        m_motorStates.append(motorData);
     }
     
     // 初始化超时检测定时器
@@ -86,6 +102,19 @@ void MotorTestViewModel::initialize()
     // 设置事件订阅
     setupEventSubscriptions();
     
+    // 初始化检查 - 确保当前选中电机的状态正确
+    // 从 m_motorStates 同步状态到 m_motorStatus
+    int index = m_selectedMotorId - 1;
+    if (index >= 0 && index < m_motorStates.size()) {
+        QString status = m_motorStates[index].toMap().value("status").toString();
+        if (m_motorStatus != status) {
+            m_motorStatus = status;
+            emit motorStatusChanged();
+            qDebug() << "[MotorTestViewModel] 初始化：同步电机" << m_selectedMotorId
+                     << "状态为" << status;
+        }
+    }
+    
     setStatusMessage("初始化完成，就绪");
     appendLog("电机测试模块已初始化");
 }
@@ -98,18 +127,61 @@ void MotorTestViewModel::setSelectedMotorId(int id)
         
         appendLog(QString("选择电机: %1").arg(id));
         
-        // TODO: 刷新当前电机状态（从StateStore）
-        // 目前StateStore使用Redux模式，需要使用StateSelector
-        // 这里暂时注释，通过事件订阅来更新状态
-        
-        // if (m_stateStore) {
-        //     // 需要使用StateSelector lambda来选择状态
-        //     auto selector = [id](const QVariantMap& state) -> QVariant {
-        //         return state.value(QString("motor_%1").arg(id));
-        //     };
-        //     QVariant motorState = m_stateStore->getState(selector);
-        //     // ...
-        // }
+        // 切换电机时，从 m_motorStates 同步状态
+        int index = id - 1;
+        if (index >= 0 && index < m_motorStates.size()) {
+            QVariantMap motorData = m_motorStates[index].toMap();
+            
+            // 同步状态
+            QString status = motorData.value("status").toString();
+            if (m_motorStatus != status) {
+                m_motorStatus = status;
+                emit motorStatusChanged();
+            }
+            
+            // 同步其他属性
+            bool isConnected = motorData.value("isConnected").toBool();
+            if (isConnected) {
+                double speed = motorData.value("speed").toDouble();
+                double position = motorData.value("position").toDouble();
+                double torque = motorData.value("torque").toDouble();
+                double voltage = motorData.value("voltage").toDouble();
+                int temperature = motorData.value("temperature").toInt();
+                
+                if (qAbs(speed - m_currentSpeed) > VALUE_DEBOUNCE_THRESHOLD) {
+                    m_currentSpeed = speed;
+                    emit currentSpeedChanged();
+                }
+                if (qAbs(position - m_currentPosition) > VALUE_DEBOUNCE_THRESHOLD) {
+                    m_currentPosition = position;
+                    emit currentPositionChanged();
+                }
+                if (qAbs(torque - m_currentTorque) > VALUE_DEBOUNCE_THRESHOLD) {
+                    m_currentTorque = torque;
+                    emit currentTorqueChanged();
+                }
+                if (qAbs(voltage - m_currentVoltage) > VALUE_DEBOUNCE_THRESHOLD) {
+                    m_currentVoltage = voltage;
+                    emit currentVoltageChanged();
+                }
+                if (qAbs(temperature - m_currentTemperature) > VALUE_DEBOUNCE_THRESHOLD) {
+                    m_currentTemperature = temperature;
+                    emit currentTemperatureChanged();
+                }
+                
+                bool isRunning = motorData.value("isRunning").toBool();
+                if (m_isRunning != isRunning) {
+                    m_isRunning = isRunning;
+                    emit isRunningChanged();
+                }
+                
+                bool hasError = motorData.value("hasError").toBool();
+                if (m_hasError != hasError) {
+                    m_hasError = hasError;
+                    emit hasErrorChanged();
+                }
+            }
+        }
     }
 }
 
@@ -292,8 +364,6 @@ void MotorTestViewModel::setupEventSubscriptions()
         [this](std::shared_ptr<IEvent> event) {
             auto motorEvent = std::dynamic_pointer_cast<MotorStateChangedEvent>(event);
             if (motorEvent) {
-//                qDebug() << "[MotorTestViewModel] 收到电机状态变化事件:"
-//                         << "电机" << motorEvent->motorId();
                 onMotorStateChanged(motorEvent->motorId(), motorEvent->info());
             }
         });
@@ -327,7 +397,6 @@ void MotorTestViewModel::setupEventSubscriptions()
 
 void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& info)
 {
-    // 更新连接统计
     // 判断连接状态：只有收到真实反馈数据才认为已连接
     // status_bits为0xFF表示无效数据，其他情况需要综合判断是否有有效数据
     bool hasValidData = (info.status_bits != 0xFF) &&
@@ -338,25 +407,95 @@ void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& in
                          qAbs(info.position) > 0.01 ||
                          info.torque != 0);
     
-    bool wasConnected = m_connectedMotors.contains(motorId);
+    bool wasConnected = false;
     bool isConnected = hasValidData;
+    int newCount = 0;
     
-    if (isConnected) {
-        // 更新最后反馈时间
-        updateLastFeedbackTime(motorId);
+    {
+        QMutexLocker locker(&m_connectionMutex);  // 🔒 加锁保护共享数据
         
-        if (!wasConnected) {
-            m_connectedMotors.insert(motorId);
+        wasConnected = m_connectedMotors.contains(motorId);
+        
+        if (isConnected) {
+            // 更新最后反馈时间（在锁内，updateLastFeedbackTime不需要再加锁）
+            m_lastFeedbackTime[motorId] = QDateTime::currentMSecsSinceEpoch();
+            
+            if (!wasConnected) {
+                m_connectedMotors.insert(motorId);
+                m_connectedMotorCount = m_connectedMotors.size();
+                newCount = m_connectedMotorCount;
+            }
+        } else if (!isConnected && wasConnected) {
+            m_connectedMotors.remove(motorId);
+            m_lastFeedbackTime.remove(motorId);
             m_connectedMotorCount = m_connectedMotors.size();
-            emit connectedMotorCountChanged();
-            qDebug() << "[MotorTestViewModel] 电机" << motorId << "已连接, 总数:" << m_connectedMotorCount;
+            newCount = m_connectedMotorCount;
         }
-    } else if (!isConnected && wasConnected) {
-        m_connectedMotors.remove(motorId);
-        m_lastFeedbackTime.remove(motorId);
-        m_connectedMotorCount = m_connectedMotors.size();
+        
+    }  // 🔓 锁自动释放
+    
+    // 更新 m_motorStates 列表中对应电机的状态
+    int index = motorId - 1;
+    if (index >= 0 && index < m_motorStates.size()) {
+        QVariantMap motorData = m_motorStates[index].toMap();
+        motorData["isConnected"] = isConnected;
+        
+        if (isConnected) {
+            // 力矩单位转换：原始单位是0.1N·m，转换为N·m
+            double torqueNm = info.torque / 10.0;
+            
+            motorData["speed"] = info.speed_rpm;
+            motorData["position"] = info.position;
+            motorData["torque"] = torqueNm;
+            motorData["voltage"] = static_cast<double>(info.voltage);
+            motorData["temperature"] = info.temperature;
+            
+            // 判断错误状态：status_bits != 1 表示有报错
+            bool hasError = (info.status_bits != 0x0001);
+            
+            // 判断运行状态：基于速度（> 0.3 RPM）
+            bool isRunning = (qAbs(info.speed_rpm) > SPEED_RUNNING_THRESHOLD);
+            
+            motorData["isRunning"] = isRunning;
+            motorData["hasError"] = hasError;
+            
+            // 更新状态文本（区分正转/反转）
+            QString status;
+            if (hasError) {
+                status = QString("错误 (0x%1)").arg(info.status_bits, 4, 16, QChar('0'));
+            } else if (isRunning) {
+                // 根据速度正负判断正转/反转
+                if (info.speed_rpm > 0) {
+                    status = "正转";
+                } else {
+                    status = "反转";
+                }
+            } else {
+                status = "待机";
+            }
+            motorData["status"] = status;
+        } else {
+            // 未连接状态
+            motorData["speed"] = 0;
+            motorData["position"] = 0;
+            motorData["torque"] = 0.0;
+            motorData["voltage"] = 0.0;
+            motorData["temperature"] = 0;
+            motorData["status"] = "未连接";
+            motorData["isRunning"] = false;
+            motorData["hasError"] = false;
+        }
+        
+        m_motorStates[index] = motorData;
+    }
+    
+    // 在锁外发射信号（避免死锁）
+    if (isConnected && !wasConnected) {
         emit connectedMotorCountChanged();
-        qDebug() << "[MotorTestViewModel] 电机" << motorId << "已断开, 总数:" << m_connectedMotorCount;
+        qDebug() << "[MotorTestViewModel] 电机" << motorId << "已连接, 总数:" << newCount;
+    } else if (!isConnected && wasConnected) {
+        emit connectedMotorCountChanged();
+        qDebug() << "[MotorTestViewModel] 电机" << motorId << "已断开, 总数:" << newCount;
     }
     
     // 只处理当前选中的电机
@@ -373,32 +512,33 @@ void MotorTestViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& in
         return;
     }
     
-//    qDebug() << "[MotorTestViewModel] 处理电机" << motorId << "状态变化";
-    
-    // 更新当前状态
-    if (m_currentSpeed != info.speed_rpm) {
-        m_currentSpeed = info.speed_rpm;
+    // 更新当前状态（带防抖：变化超过0.1才更新）
+    double normalizedSpeed = normalizeValue(info.speed_rpm);
+    if (qAbs(normalizedSpeed - m_currentSpeed) > VALUE_DEBOUNCE_THRESHOLD) {
+        m_currentSpeed = normalizedSpeed;
         emit currentSpeedChanged();
     }
     
-    if (m_currentPosition != info.position) {
-        m_currentPosition = info.position;
+    double normalizedPosition = normalizeValue(info.position);
+    if (qAbs(normalizedPosition - m_currentPosition) > VALUE_DEBOUNCE_THRESHOLD) {
+        m_currentPosition = normalizedPosition;
         emit currentPositionChanged();
     }
     
     // 力矩单位转换：原始单位是0.1N·m，转换为N·m
-    double torqueNm = info.torque / 10.0;
-    if (m_currentTorque != torqueNm) {
+    double torqueNm = normalizeValue(info.torque / 10.0);
+    if (qAbs(torqueNm - m_currentTorque) > VALUE_DEBOUNCE_THRESHOLD) {
         m_currentTorque = torqueNm;
         emit currentTorqueChanged();
     }
     
-    if (m_currentVoltage != info.voltage) {
-        m_currentVoltage = info.voltage;
+    double normalizedVoltage = normalizeValue(info.voltage);
+    if (qAbs(normalizedVoltage - m_currentVoltage) > VALUE_DEBOUNCE_THRESHOLD) {
+        m_currentVoltage = normalizedVoltage;
         emit currentVoltageChanged();
     }
     
-    if (m_currentTemperature != info.temperature) {
+    if (qAbs(info.temperature - m_currentTemperature) > VALUE_DEBOUNCE_THRESHOLD) {
         m_currentTemperature = info.temperature;
         emit currentTemperatureChanged();
     }
@@ -477,8 +617,14 @@ void MotorTestViewModel::appendLog(const QString& message)
 
 void MotorTestViewModel::updateMotorStatus(const MotorInfo& info)
 {
-    // 首先检查是否已连接
-    if (!m_connectedMotors.contains(m_selectedMotorId)) {
+    // 首先检查是否已连接（需要加锁保护）
+    bool isConnected = false;
+    {
+        QMutexLocker locker(&m_connectionMutex);  // 🔒 加锁保护
+        isConnected = m_connectedMotors.contains(m_selectedMotorId);
+    }  // 🔓 锁自动释放
+    
+    if (!isConnected) {
         QString status = "未连接";
         if (m_motorStatus != status) {
             m_motorStatus = status;
@@ -487,31 +633,35 @@ void MotorTestViewModel::updateMotorStatus(const MotorInfo& info)
         return;
     }
     
-    // 解析状态位
-    bool running = (info.status_bits & 0x01) != 0;
-    bool error = (info.status_bits & 0x02) != 0;
-    bool calibrated = (info.status_bits & 0x04) != 0;
+    // 判断错误状态：status_bits != 1 表示有报错
+    bool hasError = (info.status_bits != 0x0001);
     
-    if (m_isRunning != running) {
-        m_isRunning = running;
-        emit isRunningChanged();
-    }
-    
-    if (m_hasError != error) {
-        m_hasError = error;
+    if (m_hasError != hasError) {
+        m_hasError = hasError;
         emit hasErrorChanged();
     }
     
-    // 更新状态文本
+    // 判断运行状态：基于速度（> 0.3 RPM）
+    bool isRunning = (qAbs(info.speed_rpm) > SPEED_RUNNING_THRESHOLD);
+    
+    if (m_isRunning != isRunning) {
+        m_isRunning = isRunning;
+        emit isRunningChanged();
+    }
+    
+    // 更新状态文本（区分正转/反转）
     QString status;
-    if (error) {
-        status = "错误";
-    } else if (running) {
-        status = "运行中";
-    } else if (calibrated) {
-        status = "已校准";
+    if (hasError) {
+        status = QString("错误 (0x%1)").arg(info.status_bits, 4, 16, QChar('0'));
+    } else if (isRunning) {
+        // 根据速度正负判断正转/反转
+        if (info.speed_rpm > 0) {
+            status = "正转";
+        } else {
+            status = "反转";
+        }
     } else {
-        status = "停止";
+        status = "待机";
     }
     
     if (m_motorStatus != status) {
@@ -531,48 +681,95 @@ void MotorTestViewModel::setStatusMessage(const QString& message)
 
 void MotorTestViewModel::checkConnectionTimeout()
 {
-    qint64 currentTime = QDateTime::currentMSecsSinceEpoch();
     QList<quint8> timedOutMotors;
+    int connectedCount = 0;
+    bool selectedMotorTimedOut = false;
     
-    // 检查所有已连接电机的超时情况
-    for (quint8 motorId : m_connectedMotors) {
-        if (m_lastFeedbackTime.contains(motorId)) {
-            qint64 lastTime = m_lastFeedbackTime[motorId];
-            qint64 elapsed = currentTime - lastTime;
-            
-            if (elapsed > CONNECTION_TIMEOUT_MS) {
-                timedOutMotors.append(motorId);
-                qDebug() << "[MotorTestViewModel] 电机" << motorId << "超时，已" << elapsed << "ms无反馈";
-            }
-        }
-    }
-    
-    // 移除超时的电机
-    for (quint8 motorId : timedOutMotors) {
-        m_connectedMotors.remove(motorId);
-        m_lastFeedbackTime.remove(motorId);
+    {
+        QMutexLocker locker(&m_connectionMutex);  // 🔒 加锁保护共享数据
         
-        // 如果是当前选中的电机，更新状态
-        if (motorId == m_selectedMotorId) {
-            if (m_motorStatus != "未连接") {
-                m_motorStatus = "未连接";
-                emit motorStatusChanged();
+        qint64 currentTime = QDateTime::currentMSecsSinceEpoch();
+        
+        // 检查所有已连接电机的超时情况（在锁内）
+        for (quint8 motorId : m_connectedMotors) {
+            if (m_lastFeedbackTime.contains(motorId)) {
+                qint64 lastTime = m_lastFeedbackTime[motorId];
+                qint64 elapsed = currentTime - lastTime;
+                
+                if (elapsed > CONNECTION_TIMEOUT_MS) {
+                    timedOutMotors.append(motorId);
+                    qDebug() << "[MotorTestViewModel] 电机" << motorId << "超时，已" << elapsed << "ms无反馈";
+                }
             }
         }
-    }
-    
-    // 更新连接计数
-    if (!timedOutMotors.isEmpty()) {
+        
+        // 超时不移除电机，只标记为未连接（保留在集合中）
+        // 这样当数据恢复时，电机会自动重新连接
+        // 只需要从m_connectedMotors中移除，但保留m_lastFeedbackTime用于下次检测
+        for (quint8 motorId : timedOutMotors) {
+            m_connectedMotors.remove(motorId);
+            // 不删除 m_lastFeedbackTime，保留用于下次数据到达时判断
+        }
+        
+        // 更新连接计数（在锁内）
         m_connectedMotorCount = m_connectedMotors.size();
-        emit connectedMotorCountChanged();
-        qDebug() << "[MotorTestViewModel] 超时检测：移除" << timedOutMotors.size()
-                 << "个电机，剩余" << m_connectedMotorCount << "个";
+        connectedCount = m_connectedMotorCount;
+        
+        // 检查当前选中的电机是否超时
+        selectedMotorTimedOut = timedOutMotors.contains(m_selectedMotorId);
+        
+    }  // 🔓 锁自动释放
+    
+    // 使用QMetaObject::invokeMethod确保信号在主线程中发射
+    if (!timedOutMotors.isEmpty()) {
+        // 如果当前选中的电机超时，更新状态为"未连接"
+        if (selectedMotorTimedOut) {
+            QMetaObject::invokeMethod(this, [this]() {
+                if (m_motorStatus != "未连接") {
+                    m_motorStatus = "未连接";
+                    emit motorStatusChanged();
+                }
+            }, Qt::QueuedConnection);
+        }
+        
+        // 更新连接计数信号（使用QMetaObject::invokeMethod确保线程安全）
+        QMetaObject::invokeMethod(this, [this]() {
+            emit connectedMotorCountChanged();
+        }, Qt::QueuedConnection);
+        
+        qDebug() << "[MotorTestViewModel] 超时检测：" << timedOutMotors.size()
+                 << "个电机标记为未连接，当前连接数:" << connectedCount;
     }
 }
 
 void MotorTestViewModel::updateLastFeedbackTime(quint8 motorId)
 {
     m_lastFeedbackTime[motorId] = QDateTime::currentMSecsSinceEpoch();
+}
+
+QVariantList MotorTestViewModel::getMotorViewModels() const
+{
+    // 直接返回 m_motorStates，它已经包含了所有6个电机的状态信息
+    return m_motorStates;
+}
+
+double MotorTestViewModel::normalizeValue(double value) const
+{
+    // 处理-0显示问题：将接近0的值统一为0
+    if (qAbs(value) < 0.001) {
+        return 0.0;
+    }
+    return value;
+}
+
+QString MotorTestViewModel::motorStatus() const
+{
+    // 统一状态管理：从 m_motorStates 读取状态
+    int index = m_selectedMotorId - 1;
+    if (index >= 0 && index < m_motorStates.size()) {
+        return m_motorStates[index].toMap().value("status").toString();
+    }
+    return "未连接";  // 默认返回"未连接"
 }
 
 } // namespace RCS

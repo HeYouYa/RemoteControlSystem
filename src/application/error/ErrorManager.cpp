@@ -1,4 +1,4 @@
-#include "ErrorManager.h"
+    #include "ErrorManager.h"
 #include "../log/LogManager.h"
 #include "../../events/ErrorEvents.h"
 #include "../../commands/ErrorCommands.h"
@@ -203,8 +203,21 @@ void ErrorManager::reportError(const ErrorInfo& errorInfo)
     // 添加到历史记录
     addToHistory(errorInfo);
     
-    // 发送信号
+    // 发送信号（C++）
     emit errorReported(errorInfo);
+    
+    // 发送信号（QML友好）- 转换为QVariantMap
+    QVariantMap errorData;
+    errorData["errorCode"] = QString::number(errorInfo.errorCode.code());
+    errorData["errorLevel"] = ErrorCode::levelToString(errorInfo.errorCode.level());
+    errorData["errorCategory"] = ErrorCode::categoryToString(errorInfo.errorCode.category());
+    errorData["message"] = errorInfo.message;
+    errorData["context"] = errorInfo.context;
+    errorData["timestamp"] = errorInfo.timestamp.toString(Qt::ISODate);
+    errorData["file"] = errorInfo.file;
+    errorData["line"] = errorInfo.line;
+    errorData["function"] = errorInfo.function;
+    emit errorOccurred(errorData);
     
     // 如果队列不为空且处理定时器未运行，立即启动处理
     if (!m_errorQueue.isEmpty() && !m_processingTimer->isActive()) {

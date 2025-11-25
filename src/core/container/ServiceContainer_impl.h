@@ -20,6 +20,7 @@ class CommunicationService;
 class ICommunicationService;
 class PermissionManager;
 class ConfigurationManager;
+class ErrorManager;
 class UserRepository;
 class LogRepository;
 class LoginViewModel;
@@ -49,6 +50,7 @@ HAS_SETTER(QueryBus);
 HAS_SETTER(LogService);
 HAS_SETTER(PermissionManager);
 HAS_SETTER(ConfigurationManager);
+HAS_SETTER(ErrorManager);
 
 // 领域服务
 HAS_SETTER(CommunicationService);
@@ -97,6 +99,7 @@ void ServiceContainer::injectCommonDependencies(T* service) {
     AUTO_INJECT(LogService, LogService);
     AUTO_INJECT(PermissionManager, PermissionManager);
     AUTO_INJECT(ConfigurationManager, ConfigurationManager);
+    AUTO_INJECT(ErrorManager, ErrorManager);
     
     // ==================== 领域服务 ====================
     AUTO_INJECT(CommunicationService, ICommunicationService);

@@ -53,7 +53,8 @@ void StateStore::dispatch(std::shared_ptr<IAction> action)
         return;
     }
     
-    qDebug() << "分发动作:" << action->getType();
+    // ✅ 注释掉日志输出，减少日志噪音
+    // qDebug() << "分发动作:" << action->getType();
     
     // 应用动作
     applyAction(action);
@@ -394,33 +395,47 @@ void StateStore::initializeDefaultState()
 
 void StateStore::applyAction(std::shared_ptr<IAction> action)
 {
-    QMutexLocker stateLock(&m_stateMutex);
-    QMutexLocker reducerLock(&m_reducerMutex);
+    // ✅ 优化：分离锁的作用域，减少锁持有时间
+    QVariantMap oldState;
+    QVariantMap newState;
+    QList<std::shared_ptr<IReducer>> reducersCopy;
     
-    QVariantMap oldState = m_currentState;
-    QVariantMap newState = oldState;
+    // 第一步：快速复制当前状态和reducers（锁内）
+    {
+        QMutexLocker stateLock(&m_stateMutex);
+        oldState = m_currentState;
+        newState = oldState;
+    }
     
-    // 应用所有匹配的缩减器
+    {
+        QMutexLocker reducerLock(&m_reducerMutex);
+        reducersCopy = m_reducers;
+    }
+    
+    // 第二步：在锁外执行reduce操作（耗时操作）
     bool hasReducer = false;
-    for (auto reducer : m_reducers) {
+    for (auto reducer : reducersCopy) {
         if (reducer && reducer->canHandle(action->getType())) {
             newState = reducer->reduce(newState, action);
             hasReducer = true;
         }
     }
     
-    // 如果没有缩减器处理，使用内置处理逻辑
+    // 如果没有缩减器处理，使用内置处理逻辑（锁外）
     if (!hasReducer) {
         newState = handleBuiltinAction(newState, action);
     }
     
-    // 更新状态
-    m_currentState = newState;
-    
-    // 添加到历史记录
-    m_stateHistory.append(oldState);
-    if (m_stateHistory.size() > MAX_HISTORY_SIZE) {
-        m_stateHistory.removeFirst();
+    // 第三步：快速更新状态（锁内）
+    {
+        QMutexLocker stateLock(&m_stateMutex);
+        m_currentState = newState;
+        
+        // 添加到历史记录
+        m_stateHistory.append(oldState);
+        if (m_stateHistory.size() > MAX_HISTORY_SIZE) {
+            m_stateHistory.removeFirst();
+        }
     }
 }
 
@@ -501,33 +516,54 @@ QVariantMap StateStore::handleBuiltinAction(const QVariantMap& currentState, std
 
 void StateStore::notifySubscribers(const QVariantMap& oldState, const QVariantMap& newState)
 {
-    QMutexLocker locker(&m_subscriptionMutex);
+    // ✅ 简化：直接在当前线程中同步调用回调，避免QMetaObject::invokeMethod的复杂性
+    // 注意：这要求所有订阅回调都是线程安全的
+    QList<std::function<void()>> callbacks;
     
-    for (auto it = m_subscriptions.begin(); it != m_subscriptions.end(); ++it) {
-        const Subscription& subscription = it.value();
+    // 第一步：在锁内收集回调（快速）
+    {
+        QMutexLocker locker(&m_subscriptionMutex);
         
-        if (!subscription.isActive) {
-            continue;
-        }
-        
-        try {
+        for (auto it = m_subscriptions.begin(); it != m_subscriptions.end(); ++it) {
+            const Subscription& subscription = it.value();
+            
+            if (!subscription.isActive) {
+                continue;
+            }
+            
             if (subscription.path.isEmpty()) {
                 // 全局订阅
-                subscription.callback(newState);
+                QVariantMap stateCopy = newState;
+                callbacks.append([callback = subscription.callback, stateCopy]() {
+                    try {
+                        callback(stateCopy);
+                    } catch (const std::exception& e) {
+                        qWarning() << "订阅回调异常:" << e.what();
+                    }
+                });
             } else {
                 // 路径订阅
                 QVariant oldValue = getValueByPath(oldState, subscription.path);
                 QVariant newValue = getValueByPath(newState, subscription.path);
                 
                 if (oldValue != newValue) {
-                    QVariantMap pathState;
-                    pathState[subscription.path] = newValue;
-                    subscription.callback(pathState);
+                    QVariantMap stateMap;
+                    stateMap[subscription.path] = newValue;
+                    callbacks.append([callback = subscription.callback, stateMap]() {
+                        try {
+                            callback(stateMap);
+                        } catch (const std::exception& e) {
+                            qWarning() << "订阅回调异常:" << e.what();
+                        }
+                    });
                 }
             }
-        } catch (const std::exception& e) {
-            qWarning() << "订阅回调异常:" << e.what() << "订阅ID:" << subscription.id;
         }
+    }  // ✅ 锁在这里释放
+    
+    // 第二步：在锁外执行所有回调（避免死锁）
+    for (const auto& callback : callbacks) {
+        callback();
     }
 }
 

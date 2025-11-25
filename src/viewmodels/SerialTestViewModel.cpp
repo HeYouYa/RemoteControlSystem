@@ -517,14 +517,6 @@ void SerialTestViewModel::onConnectionStateChanged(const QString& connectionId, 
         updateConnectionStatus("已连接");
         emit operationResult("连接", true, "连接成功");
         break;
-    case ConnectionState::Connecting:
-        m_isConnected = false;
-        updateConnectionStatus("连接中...");
-        break;
-    case ConnectionState::Reconnecting:
-        m_isConnected = false;
-        updateConnectionStatus("重连中...");
-        break;
     case ConnectionState::Disconnected:
         m_isConnected = false;
         updateConnectionStatus("已断开");
@@ -532,10 +524,9 @@ void SerialTestViewModel::onConnectionStateChanged(const QString& connectionId, 
             emit operationResult("连接", false, "连接断开");
         }
         break;
-    case ConnectionState::Error:
+    default:
         m_isConnected = false;
-        updateConnectionStatus("连接错误");
-        emit operationResult("连接", false, "连接错误");
+        updateConnectionStatus("未知状态");
         break;
     }
     

@@ -5,6 +5,7 @@
 #include "../../common/types/CoreTypes.h"
 #include "../../core/event/EventBus.h"
 #include "../../core/state/StateStore.h"
+#include "../../core/command/CommandBus.h"
 #include <QObject>
 #include <QMap>
 #include <QMutex>
@@ -49,9 +50,10 @@ public:
      */
     void setEventBus(IEventBus* eventBus);
     void setStateStore(IStateStore* stateStore);
-    void setCommunicationService(ICommunicationService* commService);
+    void setCommandBus(ICommandBus* commandBus);
     void setLogService(class LogService* logService);
     void setConfigurationManager(class ConfigurationManager* configManager);
+    void setErrorManager(class ErrorManager* errorManager);
     
     /**
      * @brief 注册相机
@@ -248,10 +250,22 @@ private:
         // 跟踪
         TrackingTarget currentTarget;           // 当前跟踪目标
         
-        CameraContext() 
+        // 状态判断相关
+        CameraConnectionState connectionState;  // 连接状态（Layer 1）
+        VideoState videoState;                  // 视频状态（Layer 2）
+        QTimer* probeTimer;                     // UDP探测定时器
+        QDateTime lastUdpResponseTime;          // 最后UDP响应时间
+        QDateTime lastVideoFrameTime;           // 最后视频帧时间
+        int probeFailureCount;                  // 探测失败计数
+        
+        CameraContext()
             : decoderWorker(nullptr)
             , decoderThread(nullptr)
             , recordingContext(nullptr)
+            , connectionState(CameraConnectionState::Offline)
+            , videoState(VideoState::Stopped)
+            , probeTimer(nullptr)
+            , probeFailureCount(0)
         {}
     };
     
@@ -270,6 +284,14 @@ private:
     
     QString generateRecordingFilename(quint8 cameraId);
     
+    // 新增：状态判断相关方法
+    void startUdpProbing(quint8 cameraId);
+    void stopUdpProbing(quint8 cameraId);
+    void sendUdpProbe(quint8 cameraId);
+    void updateConnectionState(quint8 cameraId);
+    void updateVideoState(quint8 cameraId);
+    void checkVideoFrameTimeout(quint8 cameraId);
+    
     // 成员变量
     QMap<quint8, CameraContext> m_cameras;      // 相机上下文映射
     mutable QMutex m_mutex;                     // 线程安全
@@ -278,9 +300,10 @@ private:
     // 依赖
     IEventBus* m_eventBus;
     IStateStore* m_stateStore;
-    ICommunicationService* m_commService;
+    ICommandBus* m_commandBus;
     class LogService* m_logService;
     class ConfigurationManager* m_configManager;
+    class ErrorManager* m_errorManager;
     
     bool m_initialized;
 };

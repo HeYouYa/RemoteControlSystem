@@ -16,52 +16,50 @@ Button {
     // 按下时执行PTZ命令
     onPressed: {
         if (cameraViewModel) {
-            cameraViewModel.setSelectedCameraId(cameraId)
-            switch(commandType) {
-            case "tiltUp":
-                cameraViewModel.movePanTilt(0, 5)
-                break
-            case "tiltDown":
-                cameraViewModel.movePanTilt(0, -5)
-                break
-            case "panLeft":
-                cameraViewModel.movePanTilt(-5, 0)
-                break
-            case "panRight":
-                cameraViewModel.movePanTilt(5, 0)
-                break
-            case "zoomIn":
-                cameraViewModel.controlZoom(5)
-                break
-            case "zoomOut":
-                cameraViewModel.controlZoom(-5)
-                break
+            // 设置选中的相机ID（使用属性赋值而不是函数调用）
+            cameraViewModel.selectedCameraId = cameraId
+            
+            // 使用ViewModel中配置的速度值
+            var panSpd = cameraViewModel.panSpeed || 50
+            var tiltSpd = cameraViewModel.tiltSpeed || 50
+            var zoomSpd = cameraViewModel.zoomSpeed || 50
+            
+            // 使用if-else代替switch
+            if (commandType === "tiltUp") {
+                cameraViewModel.movePanTilt(0, tiltSpd)
+            } else if (commandType === "tiltDown") {
+                cameraViewModel.movePanTilt(0, -tiltSpd)
+            } else if (commandType === "panLeft") {
+                cameraViewModel.movePanTilt(-panSpd, 0)
+            } else if (commandType === "panRight") {
+                cameraViewModel.movePanTilt(panSpd, 0)
+            } else if (commandType === "zoomIn") {
+                cameraViewModel.controlZoom(zoomSpd)
+            } else if (commandType === "zoomOut") {
+                cameraViewModel.controlZoom(-zoomSpd)
             }
-            background.color = "#e74c3c"
         }
     }
     
     // 释放时停止
     onReleased: {
-        if (cameraViewModel) {
-            switch(commandType) {
-            case "tiltUp":
-            case "tiltDown":
-            case "panLeft":
-            case "panRight":
+        // 只在相机在线且控制模式为Manual时才发送停止命令
+        if (cameraViewModel &&
+            cameraViewModel.cameraConnectionState === "Online" &&
+            cameraViewModel.controlMode === "Manual") {
+            
+            if (commandType === "tiltUp" || commandType === "tiltDown" ||
+                commandType === "panLeft" || commandType === "panRight") {
                 cameraViewModel.stopGimbal()
-                break
-            case "zoomIn":
-            case "zoomOut":
+            } else if (commandType === "zoomIn" || commandType === "zoomOut") {
                 cameraViewModel.controlZoom(0)
-                break
             }
-            background.color = "#3498db"
         }
     }
     
     background: Rectangle {
-        color: "#3498db"
+        id: btnBackground
+        color: root.pressed ? "#e74c3c" : "#3498db"
         radius: 4
     }
     

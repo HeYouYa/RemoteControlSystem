@@ -9,8 +9,12 @@ EventBus::EventBus(QObject* parent)
 {
     qDebug() << "创建事件总线";
     
-    // 设置处理定时器
-    m_processTimer->setInterval(5); // 200Hz处理频率
+    // 使用异步模式，避免跨线程同步调用
+    m_asyncMode = true;
+    qDebug() << "EventBus强制使用异步模式，确保线程安全";
+    
+    // 设置处理定时器 - 优化：批量处理，提高吞吐量
+    m_processTimer->setInterval(1); // 1000Hz处理频率，每次批量处理多个事件
     m_processTimer->setSingleShot(false);
     connect(m_processTimer, &QTimer::timeout, this, &EventBus::processEventQueue);
     m_processTimer->start();
@@ -29,8 +33,6 @@ void EventBus::publish(std::shared_ptr<IEvent> event)
         return;
     }
     
-//    qDebug() << "发布事件:" << event->getType() << "来源:" << event->getSource();
-    
     m_publishedCount++;
     
     // 发送发布信号
@@ -45,8 +47,6 @@ void EventBus::publish(std::shared_ptr<IEvent> event)
         queuedEvent.queueTime = QDateTime::currentDateTime();
         
         m_eventQueue.enqueue(queuedEvent);
-        
-//        qDebug() << "事件已加入队列，当前队列长度:" << m_eventQueue.size();
     } else {
         // 同步模式：立即处理
         processImmediate(event);
@@ -217,7 +217,6 @@ void EventBus::processImmediate(std::shared_ptr<IEvent> event)
         return;
     }
     
-//    qDebug() << "立即处理事件:" << event->getType();
     processEvent(event);
     recordStatistics();
 }
@@ -228,36 +227,41 @@ void EventBus::processEventQueue()
         return;
     }
     
-    QueuedEvent queuedEvent;
-    bool hasEvent = false;
+    // ✅ 优化：增大批量处理到100个，提高吞吐量避免队列积压
+    // 虽然会增加单次处理延迟(~100ms)，但可以防止队列无限增长
+    const int MAX_BATCH_SIZE = 100;
+    QList<QueuedEvent> batch;
     
     {
         QMutexLocker locker(&m_queueMutex);
-        if (!m_eventQueue.isEmpty()) {
-            queuedEvent = m_eventQueue.dequeue();
-            hasEvent = true;
+        int batchSize = qMin(MAX_BATCH_SIZE, m_eventQueue.size());
+        for (int i = 0; i < batchSize; ++i) {
+            if (!m_eventQueue.isEmpty()) {
+                batch.append(m_eventQueue.dequeue());
+            }
         }
     }
     
-    if (!hasEvent) {
+    if (batch.isEmpty()) {
         return;
     }
     
     m_isProcessing = true;
-    
-    // 检查事件是否超时
     QDateTime now = QDateTime::currentDateTime();
-    qint64 waitTime = queuedEvent.queueTime.msecsTo(now);
     
-    if (waitTime > 1000) { // 1秒超时警告
-        qWarning() << "事件等待时间过长:" << queuedEvent.event->getType() << "等待时间:" << waitTime << "ms";
+    // 批量处理所有事件
+    for (const auto& queuedEvent : batch) {
+        qint64 waitTime = queuedEvent.queueTime.msecsTo(now);
+        
+        // 只在等待时间超过5秒时才警告（降低日志频率）
+        if (waitTime > 5000) {
+            qWarning() << "事件等待时间过长:" << queuedEvent.event->getType() << "等待时间:" << waitTime << "ms";
+        }
+        
+        // 处理事件
+        processEvent(queuedEvent.event);
+        recordStatistics();
     }
-    
-    // 处理事件
-    processEvent(queuedEvent.event);
-    recordStatistics();
-    
-//    qDebug() << "事件处理完成:" << queuedEvent.event->getType() << "等待时间:" << waitTime << "ms";
     
     m_isProcessing = false;
 }
@@ -280,79 +284,77 @@ void EventBus::processEvent(std::shared_ptr<IEvent> event)
 
 void EventBus::notifySubscribers(std::shared_ptr<IEvent> event)
 {
-    QMutexLocker locker(&m_subscriptionMutex);
-    
+    // 先复制订阅者列表，然后释放锁，最后调用回调
+    // 这样可以大幅减少锁持有时间，避免阻塞其他线程
+    QList<EventSubscriber> callbacks;
     QString eventType = event->getType();
     
-    // 获取该事件类型的所有订阅
-    QStringList subscriptionIds = m_eventSubscriptions.value(eventType);
-    
-    // 添加通配符订阅（如果存在）
-    subscriptionIds.append(m_eventSubscriptions.value("*"));
-    
-    for (const QString& subscriptionId : subscriptionIds) {
-        auto it = m_subscriptions.find(subscriptionId);
-        if (it != m_subscriptions.end() && it.value().isActive) {
-            try {
-                it.value().callback(event);
-            } catch (const std::exception& e) {
-                qWarning() << "事件订阅回调异常:" << eventType << "订阅ID:" << subscriptionId << "异常:" << e.what();
-            } catch (...) {
-                qWarning() << "事件订阅回调未知异常:" << eventType << "订阅ID:" << subscriptionId;
+    {
+        QMutexLocker locker(&m_subscriptionMutex);
+        
+        // 获取该事件类型的所有订阅
+        QStringList subscriptionIds = m_eventSubscriptions.value(eventType);
+        
+        // 添加通配符订阅（如果存在）
+        subscriptionIds.append(m_eventSubscriptions.value("*"));
+        
+        // 复制回调函数到临时列表
+        for (const QString& subscriptionId : subscriptionIds) {
+            auto it = m_subscriptions.find(subscriptionId);
+            if (it != m_subscriptions.end() && it.value().isActive) {
+                callbacks.append(it.value().callback);
             }
+        }
+    }  // 锁在这里释放，持锁时间<1ms
+    
+    // 在锁外调用回调函数，不阻塞其他线程
+    for (const auto& callback : callbacks) {
+        try {
+            callback(event);
+        } catch (const std::exception& e) {
+            qWarning() << "事件订阅回调异常:" << eventType << "异常:" << e.what();
+        } catch (...) {
+            qWarning() << "事件订阅回调未知异常:" << eventType;
         }
     }
 }
 
 int EventBus::invokeHandlers(std::shared_ptr<IEvent> event)
 {
-    QMutexLocker locker(&m_handlerMutex);
-    
+    // 先复制处理器列表，然后释放锁，最后调用处理器
+    QList<std::shared_ptr<IEventHandler>> handlers;
     QString eventType = event->getType();
-    int handlerCount = 0;
     
-    // 获取该事件类型的处理器
-    if (m_handlers.contains(eventType)) {
-        auto& handlerList = m_handlers[eventType];
+    {
+        QMutexLocker locker(&m_handlerMutex);
         
-        for (auto handler : handlerList) {
-            if (handler && handler->canHandle(eventType)) {
-                try {
-                    handler->handle(event);
-                    handlerCount++;
-                } catch (const std::exception& e) {
-                    qWarning() << "事件处理器异常:" << eventType << "处理器:" << handler->getName() << "异常:" << e.what();
-                } catch (...) {
-                    qWarning() << "事件处理器未知异常:" << eventType << "处理器:" << handler->getName();
-                }
-                
-                // 如果事件不能传播，停止处理
-                if (!event->canPropagate()) {
-                    break;
-                }
-            }
+        // 获取该事件类型的处理器
+        if (m_handlers.contains(eventType)) {
+            handlers.append(m_handlers[eventType]);
         }
-    }
-    
-    // 检查通配符处理器
-    if (m_handlers.contains("*")) {
-        auto& handlerList = m_handlers["*"];
         
-        for (auto handler : handlerList) {
-            if (handler && handler->canHandle(eventType)) {
-                try {
-                    handler->handle(event);
-                    handlerCount++;
-                } catch (const std::exception& e) {
-                    qWarning() << "通配符事件处理器异常:" << eventType << "处理器:" << handler->getName() << "异常:" << e.what();
-                } catch (...) {
-                    qWarning() << "通配符事件处理器未知异常:" << eventType << "处理器:" << handler->getName();
-                }
-                
-                // 如果事件不能传播，停止处理
-                if (!event->canPropagate()) {
-                    break;
-                }
+        // 添加通配符处理器
+        if (m_handlers.contains("*")) {
+            handlers.append(m_handlers["*"]);
+        }
+    }  // 锁在这里释放
+    
+    // 在锁外调用处理器
+    int handlerCount = 0;
+    for (auto handler : handlers) {
+        if (handler && handler->canHandle(eventType)) {
+            try {
+                handler->handle(event);
+                handlerCount++;
+            } catch (const std::exception& e) {
+                qWarning() << "事件处理器异常:" << eventType << "处理器:" << handler->getName() << "异常:" << e.what();
+            } catch (...) {
+                qWarning() << "事件处理器未知异常:" << eventType << "处理器:" << handler->getName();
+            }
+            
+            // 如果事件不能传播，停止处理
+            if (!event->canPropagate()) {
+                break;
             }
         }
     }
@@ -369,10 +371,19 @@ void EventBus::recordStatistics()
 {
     m_processedCount++;
     
-    // 每1000次处理输出一次统计
-    if (m_processedCount % 1000 == 0) {
-        qDebug() << "事件处理统计 - 发布:" << m_publishedCount << "处理:" << m_processedCount 
-                 << "队列长度:" << getPendingEventCount();
+    // 每100次处理输出一次统计，并监控队列积压
+    if (m_processedCount % 100 == 0) {
+        int queueLength = getPendingEventCount();
+        
+        qDebug() << "事件处理统计 - 发布:" << m_publishedCount
+                 << "处理:" << m_processedCount
+                 << "队列长度:" << queueLength;
+        
+        // ⚠️ 队列积压警告
+        if (queueLength > 50) {
+            qWarning() << "[性能警告] EventBus 队列积压:" << queueLength
+                       << "建议检查订阅者处理速度";
+        }
     }
 }
 

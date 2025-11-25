@@ -5,7 +5,7 @@ import QtQuick.Layouts 1.12
 import QtGraphicalEffects 1.12
 
 /**
- * @brief 自动控制操作面板（从V1移植并适配V2架构）
+ * @brief 自动控制操作面板
  * 
  * 在自动模式下替换手动模式的参数显示面板
  * 布局：左操作栏 | 中间状态显示 | 右操作栏
@@ -523,9 +523,9 @@ Rectangle {
                                 
                                 // 连接和状态
                                 isConnected: motorVM ? motorVM.isConnected : false
-                                isRunning: motorVM ? (motorVM.state === 2) : false  // 2 = Running state
+                                isRunning: motorVM ? (motorVM.state === 2 || motorVM.state === 3) : false  // 2 = Forward, 3 = Reverse
                                 hasError: motorVM ? (motorVM.state === 4) : false   // 4 = Error state
-                                isIdle: motorVM ? (motorVM.state === 3) : true      // 3 = Stopped state
+                                isIdle: motorVM ? (motorVM.state === 1) : true      // 1 = Idle state
                                 
                                 // 电机数据（从ViewModel获取真实数据）
                                 position: motorVM ? motorVM.position : 0.0
@@ -568,9 +568,13 @@ Rectangle {
                                 
                                 // 连接和状态
                                 isConnected: cylinderVM ? cylinderVM.isConnected : false
-                                // 修复：基于独立的油缸运行状态
+                                
+                                // 运行状态判断：基于stateText
                                 isRunning: {
-                                    if (cylinderVM && cylinderVM.state === 2) return true  // 2 = Running state
+                                    if (cylinderVM) {
+                                        var state = cylinderVM.stateText || ""
+                                        return state === "正在伸出" || state === "正在缩回"
+                                    }
                                     // 如果没有ViewModel，使用本地运行状态
                                     switch (index) {
                                     case 0: return cylinder1Running
@@ -582,14 +586,17 @@ Rectangle {
                                     default: return false
                                     }
                                 }
-                                hasError: cylinderVM ? (cylinderVM.state === 4) : false   // 4 = Error state
-                                isIdle: !isRunning
                                 
-                                // 油缸数据（从ViewModel获取或使用模拟数据）
-                                position: cylinderVM ? cylinderVM.position : (index < 3 ? (75.0 + Math.random() * 20) : 0.0)
-                                pressure: cylinderVM ? cylinderVM.pressure : (isRunning ? (6.5 + Math.random() * 1.5) : (index < 3 ? (2.0 + Math.random() * 0.5) : 0.0))
-                                flow: cylinderVM ? cylinderVM.flow : (isRunning ? (15.0 + Math.random() * 5) : 0)
-                                temperature: cylinderVM ? cylinderVM.temperature : (index < 3 ? (45 + Math.random() * 10) : 25.0)
+                                hasError: cylinderVM ? (cylinderVM.stateText === "错误") : false
+                                isIdle: !isRunning && !hasError
+                                
+                                // 油缸数据（只有位置数据，前3个有传感器）
+                                position: {
+                                    if (cylinderVM && cylinderVM.hasSensor) {
+                                        return cylinderVM.position || 0.0
+                                    }
+                                    return 0.0  // 没有传感器的油缸位置为0
+                                }
                             }
                         }
                     }

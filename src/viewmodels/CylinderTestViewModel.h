@@ -15,12 +15,12 @@ namespace RCS {
 // 前向声明
 class ICommandBus;
 class IEventBus;
-class CylinderService;
 
 /**
  * @brief 油缸测试ViewModel
- * 
+ *
  * 为QML提供油缸控制和状态显示接口
+ * 使用CommandBus/EventBus架构，与电机模块保持一致
  */
 class CylinderTestViewModel : public QObject
 {
@@ -49,7 +49,6 @@ public:
     // ========== 依赖注入 ==========
     void setCommandBus(ICommandBus* commandBus);
     void setEventBus(IEventBus* eventBus);
-    void setCylinderService(CylinderService* cylinderService);
     
 public slots:
     // ========== 油缸控制 ==========
@@ -103,6 +102,12 @@ public slots:
      */
     Q_INVOKABLE void refreshAllStates();
     
+    /**
+     * @brief 获取所有油缸的ViewModel列表
+     * @return 包含6个油缸状态对象的QVariantList
+     */
+    Q_INVOKABLE QVariantList getCylinderViewModels() const;
+    
 signals:
     void cylinderStatesChanged();
     void statusMessageChanged();
@@ -110,18 +115,17 @@ signals:
     void connectedCylinderCountChanged();
     void operationResult(bool success, const QString& message);
     
-private slots:
-    // 事件监听
-    void onCylinderStateChanged(quint8 cylinderId, quint8 state);
-    void onCylinderPositionChanged(quint8 cylinderId, float position);
-    void onCylinderError(quint8 cylinderId, const QString& error);
-    
 private:
+    // 事件处理
+    void handleCylinderStateChanged(const QVariantMap& data);
+    void handleCylinderError(const QVariantMap& data);
+    
     // 辅助方法
-    void updateCylinderState(int cylinderId);
+    void updateCylinderState(int cylinderId, quint8 state);
     void setStatusMessage(const QString& message);
     QString stateToString(quint8 state) const;
     void initializeCylinderStates();
+    void subscribeToEvents();
     
     // 超时检测
     void checkConnectionTimeout();
@@ -130,7 +134,6 @@ private:
     // 依赖
     ICommandBus* m_commandBus;
     IEventBus* m_eventBus;
-    CylinderService* m_cylinderService;
     
     // 数据
     QVariantList m_cylinderStates;  // 6个油缸的状态
@@ -138,6 +141,10 @@ private:
     bool m_isConnected;
     int m_connectedCylinderCount;
     QSet<quint8> m_connectedCylinders;  // 跟踪已连接的油缸
+    
+    // 状态缓存（从事件中获取）
+    QMap<quint8, quint8> m_cylinderStateCache;  // cylinderId -> state
+    QMap<quint8, float> m_cylinderPositionCache;  // cylinderId -> position
     
     // 超时检测
     QTimer* m_connectionCheckTimer;  // 连接检测定时器

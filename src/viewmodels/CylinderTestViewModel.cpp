@@ -1,8 +1,8 @@
 #include "CylinderTestViewModel.h"
-#include "../common/interfaces/ICommand.h"
-#include "../common/interfaces/IEvent.h"
-#include "../services/device/CylinderService.h"
+#include "../core/command/CommandBus.h"
+#include "../core/event/EventBus.h"
 #include "../commands/DeviceCommands.h"
+#include "../events/DeviceEvents.h"
 #include "../common/types/CoreTypes.h"
 #include <QDebug>
 #include <QLoggingCategory>
@@ -15,7 +15,6 @@ CylinderTestViewModel::CylinderTestViewModel(QObject* parent)
     : QObject(parent)
     , m_commandBus(nullptr)
     , m_eventBus(nullptr)
-    , m_cylinderService(nullptr)
     , m_isConnected(false)
     , m_connectedCylinderCount(0)
     , m_connectionCheckTimer(nullptr)
@@ -57,30 +56,34 @@ void CylinderTestViewModel::setEventBus(IEventBus* eventBus)
 {
     m_eventBus = eventBus;
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] EventBus已注入";
-}
-
-void CylinderTestViewModel::setCylinderService(CylinderService* cylinderService)
-{
-    m_cylinderService = cylinderService;
     
-    if (m_cylinderService) {
-        // 连接信号
-        connect(m_cylinderService, &CylinderService::cylinderStateChanged,
-                this, &CylinderTestViewModel::onCylinderStateChanged);
-        connect(m_cylinderService, &CylinderService::cylinderPositionChanged,
-                this, &CylinderTestViewModel::onCylinderPositionChanged);
-        connect(m_cylinderService, &CylinderService::cylinderError,
-                this, &CylinderTestViewModel::onCylinderError);
-        
-        qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] CylinderService已注入并连接信号";
-        
-        // 刷新所有油缸状态
-        refreshAllStates();
-        
-        m_isConnected = true;
-        emit isConnectedChanged();
+    if (m_eventBus) {
+        subscribeToEvents();
         setStatusMessage("已连接");
     }
+}
+
+void CylinderTestViewModel::subscribeToEvents()
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    // 订阅油缸状态变化事件
+    m_eventBus->subscribe("CYLINDER_STATE_CHANGED",
+        [this](std::shared_ptr<IEvent> event) {
+            auto data = event->getData();
+            handleCylinderStateChanged(data);
+        });
+    
+    // 订阅油缸错误事件
+    m_eventBus->subscribe("CYLINDER_ERROR",
+        [this](std::shared_ptr<IEvent> event) {
+            auto data = event->getData();
+            handleCylinderError(data);
+        });
+    
+    qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 已订阅油缸事件";
 }
 
 // ========== 油缸控制 ==========
@@ -174,10 +177,6 @@ void CylinderTestViewModel::stopAllCylinders()
 
 QString CylinderTestViewModel::getCylinderStateText(int cylinderId) const
 {
-    if (!m_cylinderService) {
-        return "未连接";
-    }
-    
     if (cylinderId < 1 || cylinderId > 6) {
         return "无效ID";
     }
@@ -187,96 +186,83 @@ QString CylinderTestViewModel::getCylinderStateText(int cylinderId) const
         return "未连接";
     }
     
-    auto state = m_cylinderService->getCylinderState(static_cast<quint8>(cylinderId));
-    return stateToString(static_cast<quint8>(state));
+    // 从缓存中获取状态
+    quint8 state = m_cylinderStateCache.value(static_cast<quint8>(cylinderId), 0);
+    return stateToString(state);
 }
 
 float CylinderTestViewModel::getCylinderPosition(int cylinderId) const
 {
-    if (!m_cylinderService) {
-        return 0.0f;
-    }
-    
     if (cylinderId < 1 || cylinderId > 6) {
         return 0.0f;
     }
     
-    return m_cylinderService->getCylinderPosition(static_cast<quint8>(cylinderId));
+    // 从缓存中获取位置
+    return m_cylinderPositionCache.value(static_cast<quint8>(cylinderId), 0.0f);
 }
 
 bool CylinderTestViewModel::hasSensor(int cylinderId) const
 {
-    if (!m_cylinderService) {
-        return false;
-    }
-    
     if (cylinderId < 1 || cylinderId > 6) {
         return false;
     }
     
-    return m_cylinderService->hasSensor(static_cast<quint8>(cylinderId));
+    // 根据位置数据判断是否有传感器
+    float position = getCylinderPosition(cylinderId);
+    return qAbs(position) > 0.01;
 }
 
 void CylinderTestViewModel::refreshAllStates()
 {
-    if (!m_cylinderService) {
-        return;
-    }
-    
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 刷新所有油缸状态";
     
     for (int i = 1; i <= 6; ++i) {
-        updateCylinderState(i);
+        if (m_connectedCylinders.contains(static_cast<quint8>(i))) {
+            quint8 state = m_cylinderStateCache.value(static_cast<quint8>(i), 0);
+            updateCylinderState(i, state);
+        }
     }
 }
 
-// ========== 事件监听 ==========
+// ========== 事件处理 ==========
 
-void CylinderTestViewModel::onCylinderStateChanged(quint8 cylinderId, quint8 state)
+void CylinderTestViewModel::handleCylinderStateChanged(const QVariantMap& data)
 {
+    quint8 cylinderId = data.value("cylinderId").toUInt();
+    quint8 state = data.value("state").toUInt();
+    
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId
                                   << "状态变化:" << stateToString(state);
     
-    // ✅ 修复：移除错误的连接判断逻辑
-    // 不要因为本地状态变化就认为设备已连接
-    // 连接状态应该由真实反馈数据决定，通过超时检测机制（checkConnectionTimeout）管理
-    //
-    // 问题原因：
-    // - 发送控制命令后，本地状态立即变为EXTENDING/RETRACTING
-    // - 旧逻辑错误地认为"状态≠IDLE → 设备已连接"
-    // - 实际上设备可能根本没连接，只是本地状态变了
-    //
-    // 修复方案：
-    // - 只更新状态显示，不改变连接计数
-    // - 连接状态由超时检测机制管理（每秒检查一次）
-    // - 只有持续收到真实反馈数据，才保持连接状态
+    // 更新状态缓存
+    m_cylinderStateCache[cylinderId] = state;
     
-    // 如果收到状态变化，更新最后反馈时间（用于超时检测）
-    bool wasConnected = m_connectedCylinders.contains(cylinderId);
-    if (wasConnected) {
-        updateLastFeedbackTime(cylinderId);
+    // 标记为已连接
+    if (!m_connectedCylinders.contains(cylinderId)) {
+        m_connectedCylinders.insert(cylinderId);
+        m_connectedCylinderCount = m_connectedCylinders.size();
+        emit connectedCylinderCountChanged();
+        
+        m_isConnected = true;
+        emit isConnectedChanged();
     }
     
-    // 只更新状态显示，不改变连接计数
-    updateCylinderState(cylinderId);
+    // 更新最后反馈时间
+    updateLastFeedbackTime(cylinderId);
+    
+    // 更新UI显示
+    updateCylinderState(cylinderId, state);
     
     setStatusMessage(QString("油缸%1: %2").arg(cylinderId).arg(stateToString(state)));
 }
 
-void CylinderTestViewModel::onCylinderPositionChanged(quint8 cylinderId, float position)
+void CylinderTestViewModel::handleCylinderError(const QVariantMap& data)
 {
-    qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId 
-                                  << "位置变化:" << position << "mm";
+    quint8 cylinderId = data.value("cylinderId").toUInt();
+    QString error = data.value("error").toString();
     
-    updateCylinderState(cylinderId);
-}
-
-void CylinderTestViewModel::onCylinderError(quint8 cylinderId, const QString& error)
-{
-    qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId 
+    qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] 油缸" << cylinderId
                                     << "错误:" << error;
-    
-    updateCylinderState(cylinderId);
     
     setStatusMessage(QString("油缸%1错误: %2").arg(cylinderId).arg(error));
     emit operationResult(false, QString("油缸%1: %2").arg(cylinderId).arg(error));
@@ -284,12 +270,8 @@ void CylinderTestViewModel::onCylinderError(quint8 cylinderId, const QString& er
 
 // ========== 私有方法 ==========
 
-void CylinderTestViewModel::updateCylinderState(int cylinderId)
+void CylinderTestViewModel::updateCylinderState(int cylinderId, quint8 state)
 {
-    if (!m_cylinderService) {
-        return;
-    }
-    
     if (cylinderId < 1 || cylinderId > 6) {
         return;
     }
@@ -305,29 +287,28 @@ void CylinderTestViewModel::updateCylinderState(int cylinderId)
     // 检查是否已连接
     bool isConnected = m_connectedCylinders.contains(static_cast<quint8>(cylinderId));
     
+    stateMap["isConnected"] = isConnected;
+    
     if (!isConnected) {
         // 未连接状态
-        stateMap["state"] = "DISCONNECTED";
         stateMap["stateText"] = "未连接";
         stateMap["position"] = 0.0;
         stateMap["hasSensor"] = false;
         stateMap["isOperating"] = false;
         stateMap["error"] = "";
     } else {
-        // 已连接，获取当前状态
-        auto state = m_cylinderService->getCylinderState(static_cast<quint8>(cylinderId));
-        float position = m_cylinderService->getCylinderPosition(static_cast<quint8>(cylinderId));
-        bool hasSensor = m_cylinderService->hasSensor(static_cast<quint8>(cylinderId));
+        // 已连接，从缓存获取状态
+        float position = m_cylinderPositionCache.value(static_cast<quint8>(cylinderId), 0.0f);
+        bool hasPositionData = (qAbs(position) > 0.01);
         
         // 更新状态数据
-        stateMap["state"] = stateToString(static_cast<quint8>(state));
-        stateMap["stateText"] = stateToString(static_cast<quint8>(state));
+        stateMap["stateText"] = stateToString(state);
         stateMap["position"] = position;
-        stateMap["hasSensor"] = hasSensor;
+        stateMap["hasSensor"] = hasPositionData;
         
         // 判断是否正在运行
-        bool isOperating = (state == CylinderStateEnum::EXTENDING ||
-                           state == CylinderStateEnum::RETRACTING);
+        bool isOperating = (state == static_cast<quint8>(CylinderStateEnum::EXTENDING) ||
+                           state == static_cast<quint8>(CylinderStateEnum::RETRACTING));
         stateMap["isOperating"] = isOperating;
     }
     
@@ -353,15 +334,14 @@ QString CylinderTestViewModel::stateToString(quint8 state) const
     
     switch (static_cast<CylinderStateEnum>(state)) {
         case CylinderStateEnum::IDLE:
+        case CylinderStateEnum::EXTENDED:
+        case CylinderStateEnum::RETRACTED:
+            // 简化状态：待机、已伸出、已缩回都显示为"待机"
             return "待机";
         case CylinderStateEnum::EXTENDING:
             return "正在伸出";
         case CylinderStateEnum::RETRACTING:
             return "正在缩回";
-        case CylinderStateEnum::EXTENDED:
-            return "已伸出到位";
-        case CylinderStateEnum::RETRACTED:
-            return "已缩回到位";
         case CylinderStateEnum::ERROR:
             return "错误";
         default:
@@ -376,10 +356,10 @@ void CylinderTestViewModel::initializeCylinderStates()
     for (int i = 1; i <= 6; ++i) {
         QVariantMap stateMap;
         stateMap["cylinderId"] = i;
-        stateMap["state"] = "IDLE";
         stateMap["stateText"] = "待机";
+        stateMap["isConnected"] = false;
         stateMap["position"] = 0.0;
-        stateMap["hasSensor"] = (i <= 3);  // 前3个有传感器
+        stateMap["hasSensor"] = false;  // 初始化为false，根据实际反馈数据动态判断
         stateMap["isOperating"] = false;
         stateMap["error"] = "";
         
@@ -412,15 +392,23 @@ void CylinderTestViewModel::checkConnectionTimeout()
     for (quint8 cylinderId : timedOutCylinders) {
         m_connectedCylinders.remove(cylinderId);
         m_lastFeedbackTime.remove(cylinderId);
+        m_cylinderStateCache.remove(cylinderId);
+        m_cylinderPositionCache.remove(cylinderId);
         
         // 更新状态显示
-        updateCylinderState(cylinderId);
+        updateCylinderState(cylinderId, 0);
     }
     
     // 更新连接计数
     if (!timedOutCylinders.isEmpty()) {
         m_connectedCylinderCount = m_connectedCylinders.size();
         emit connectedCylinderCountChanged();
+        
+        if (m_connectedCylinderCount == 0) {
+            m_isConnected = false;
+            emit isConnectedChanged();
+        }
+        
         qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 超时检测：移除"
                                       << timedOutCylinders.size() << "个油缸，剩余"
                                       << m_connectedCylinderCount << "个";
@@ -430,6 +418,11 @@ void CylinderTestViewModel::checkConnectionTimeout()
 void CylinderTestViewModel::updateLastFeedbackTime(quint8 cylinderId)
 {
     m_lastFeedbackTime[cylinderId] = QDateTime::currentMSecsSinceEpoch();
+}
+
+QVariantList CylinderTestViewModel::getCylinderViewModels() const
+{
+    return m_cylinderStates;
 }
 
 } // namespace RCS

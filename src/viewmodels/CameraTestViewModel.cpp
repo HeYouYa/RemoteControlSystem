@@ -14,9 +14,8 @@ CameraTestViewModel::CameraTestViewModel(QObject* parent)
     , m_cameraService(nullptr)
     , m_videoImageProvider(new VideoImageProvider())
     , m_selectedCameraId(1)
-    , m_isVideoConnected(false)
-    , m_isControlConnected(false)
-    , m_connectionStatus("未连接")
+    , m_cameraConnectionState("Offline")
+    , m_videoState("Stopped")
     , m_streamState("Idle")
     , m_isStreaming(false)
     , m_isPaused(false)
@@ -50,6 +49,16 @@ void CameraTestViewModel::setEventBus(IEventBus* eventBus)
     if (m_eventBus) {
         // 订阅相机事件
         m_eventBus->subscribe("CAMERA_STATE_CHANGED", [this](std::shared_ptr<IEvent> event) {
+            onCameraEvent(event);
+        });
+        
+        // 订阅连接状态变化事件
+        m_eventBus->subscribe("CONNECTION_STATE_CHANGED", [this](std::shared_ptr<IEvent> event) {
+            onCameraEvent(event);
+        });
+        
+        // 订阅视频状态变化事件
+        m_eventBus->subscribe("VIDEO_STATE_CHANGED", [this](std::shared_ptr<IEvent> event) {
             onCameraEvent(event);
         });
         
@@ -445,6 +454,36 @@ void CameraTestViewModel::onCameraEvent(std::shared_ptr<IEvent> event)
             addLog("相机状态已更新");
         }
     }
+    else if (eventType == "CONNECTION_STATE_CHANGED") {
+        // ✅ 处理连接状态变化事件（CameraEvent基类）
+        auto cameraEvent = std::dynamic_pointer_cast<CameraEvent>(event);
+        if (cameraEvent && cameraEvent->cameraId() == m_selectedCameraId) {
+            QVariantMap data = cameraEvent->eventData();
+            int connectionState = data.value("connectionState").toInt();
+            
+            qCDebug(cameraTestViewModel) << "[CameraTestViewModel] 收到CONNECTION_STATE_CHANGED事件"
+                                         << "相机ID:" << cameraEvent->cameraId()
+                                         << "连接状态:" << connectionState;
+            
+            updateCameraState();
+            addLog(QString("连接状态变化: %1").arg(cameraConnectionStateToString(static_cast<CameraConnectionState>(connectionState))));
+        }
+    }
+    else if (eventType == "VIDEO_STATE_CHANGED") {
+        // ✅ 处理视频状态变化事件（CameraEvent基类）
+        auto cameraEvent = std::dynamic_pointer_cast<CameraEvent>(event);
+        if (cameraEvent && cameraEvent->cameraId() == m_selectedCameraId) {
+            QVariantMap data = cameraEvent->eventData();
+            int videoState = data.value("videoState").toInt();
+            
+            qCDebug(cameraTestViewModel) << "[CameraTestViewModel] 收到VIDEO_STATE_CHANGED事件"
+                                         << "相机ID:" << cameraEvent->cameraId()
+                                         << "视频状态:" << videoState;
+            
+            updateCameraState();
+            addLog(QString("视频状态变化: %1").arg(videoStateToString(static_cast<VideoState>(videoState))));
+        }
+    }
     else if (eventType == "CAMERA_CONNECTED_STATE_CHANGED") {
         auto cameraEvent = std::dynamic_pointer_cast<CameraConnectedEvent>(event);
         if (cameraEvent && cameraEvent->cameraId() == m_selectedCameraId) {
@@ -483,20 +522,21 @@ void CameraTestViewModel::updateCameraState()
     }
     
     CameraInfo state = m_cameraService->getCameraState(m_selectedCameraId);
-    qDebug() << "[CameraTestViewModel] updateCameraState: 相机" << m_selectedCameraId 
+    qDebug() << "[CameraTestViewModel] updateCameraState: 相机" << m_selectedCameraId
              << "streamState =" << static_cast<int>(state.streamState);
     
-    // 更新连接状态
-    bool videoConnectedChanged = (m_isVideoConnected != state.video_connected);
-    bool controlConnectedChanged = (m_isControlConnected != state.control_connected);
+    // 更新新的两层状态
+    QString newConnectionState = cameraConnectionStateToString(state.connectionState);
+    if (m_cameraConnectionState != newConnectionState) {
+        m_cameraConnectionState = newConnectionState;
+        emit cameraConnectionStateChanged();
+    }
     
-    m_isVideoConnected = state.video_connected;
-    m_isControlConnected = state.control_connected;
-    m_connectionStatus = state.connectionStatus;
-    
-    if (videoConnectedChanged) emit isVideoConnectedChanged();
-    if (controlConnectedChanged) emit isControlConnectedChanged();
-    emit connectionStatusChanged();
+    QString newVideoState = videoStateToString(state.videoState);
+    if (m_videoState != newVideoState) {
+        m_videoState = newVideoState;
+        emit videoStateChanged();
+    }
     
     // 更新视频流状态
     QString newStreamState = videoStreamStateToString(state.streamState);
@@ -608,6 +648,26 @@ void CameraTestViewModel::setErrorMessage(const QString& message)
     m_errorMessage = message;
     emit errorMessageChanged();
     addLog(QString("错误: %1").arg(message));
+}
+
+QString CameraTestViewModel::cameraConnectionStateToString(CameraConnectionState state) const
+{
+    switch (state) {
+        case CameraConnectionState::Offline: return "Offline";
+        case CameraConnectionState::Probing: return "Probing";
+        case CameraConnectionState::Online:  return "Online";
+        default:                             return "Unknown";
+    }
+}
+
+QString CameraTestViewModel::videoStateToString(VideoState state) const
+{
+    switch (state) {
+        case VideoState::Stopped:   return "Stopped";
+        case VideoState::Playing:   return "Playing";
+        case VideoState::Recording: return "Recording";
+        default:                    return "Unknown";
+    }
 }
 
 QString CameraTestViewModel::videoStreamStateToString(VideoStreamState state) const

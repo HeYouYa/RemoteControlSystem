@@ -382,6 +382,39 @@ namespace ErrorCodes {
     
     const ErrorCode FS_PATH_TOO_LONG(12005, ErrorLevel::Error, ErrorCategory::FileSystem,
         "FS_PATH_TOO_LONG", "文件路径过长", RecoveryStrategy::UserAction);
+    
+    // ========== 相机错误 (4100-4199) ==========
+    const ErrorCode CAMERA_NOT_CONNECTED(4100, ErrorLevel::Warning, ErrorCategory::Device,
+        "CAMERA_NOT_CONNECTED", "相机未连接", RecoveryStrategy::UserAction);
+    
+    const ErrorCode CAMERA_STREAM_NOT_STARTED(4101, ErrorLevel::Warning, ErrorCategory::Device,
+        "CAMERA_STREAM_NOT_STARTED", "视频流未启动", RecoveryStrategy::UserAction);
+    
+    const ErrorCode CAMERA_RECORDING_FAILED(4102, ErrorLevel::Error, ErrorCategory::Device,
+        "CAMERA_RECORDING_FAILED", "录制失败", RecoveryStrategy::Retry);
+    
+    const ErrorCode CAMERA_PTZ_CONTROL_FAILED(4103, ErrorLevel::Error, ErrorCategory::Device,
+        "CAMERA_PTZ_CONTROL_FAILED", "云台控制失败", RecoveryStrategy::Retry);
+    
+    // ========== 电机错误 (4200-4299) ==========
+    const ErrorCode MOTOR_NOT_CONNECTED(4200, ErrorLevel::Warning, ErrorCategory::Device,
+        "MOTOR_NOT_CONNECTED", "电机未连接", RecoveryStrategy::UserAction);
+    
+    const ErrorCode MOTOR_CONTROL_FAILED(4201, ErrorLevel::Error, ErrorCategory::Device,
+        "MOTOR_CONTROL_FAILED", "电机控制失败", RecoveryStrategy::Retry);
+    
+    const ErrorCode MOTOR_OVER_TEMPERATURE(4202, ErrorLevel::Critical, ErrorCategory::Device,
+        "MOTOR_OVER_TEMPERATURE", "电机温度过高", RecoveryStrategy::SystemRestart);
+    
+    const ErrorCode MOTOR_STATUS_ERROR(4203, ErrorLevel::Error, ErrorCategory::Device,
+        "MOTOR_STATUS_ERROR", "电机状态异常", RecoveryStrategy::Retry);
+    
+    // ========== 油缸错误 (4300-4399) ==========
+    const ErrorCode CYLINDER_NOT_CONNECTED(4300, ErrorLevel::Warning, ErrorCategory::Device,
+        "CYLINDER_NOT_CONNECTED", "油缸未连接", RecoveryStrategy::UserAction);
+    
+    const ErrorCode CYLINDER_CONTROL_FAILED(4301, ErrorLevel::Error, ErrorCategory::Device,
+        "CYLINDER_CONTROL_FAILED", "油缸控制失败", RecoveryStrategy::Retry);
 }
 
 } // namespace RCS

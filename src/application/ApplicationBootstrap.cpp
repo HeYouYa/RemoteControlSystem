@@ -10,7 +10,10 @@
 #include "../services/device/CylinderService.h"
 #include "../services/device/CameraService.h"
 #include "../handlers/SerialCommandHandler.h"
+#include "../handlers/UdpCommandHandler.h"
 #include "../handlers/DeviceCommandHandler.h"
+#include "../infrastructure/serialport/SerialPortManager.h"
+#include "../infrastructure/udp/UdpManager.h"
 #include "../viewmodels/SerialTestViewModel.h"
 #include "../viewmodels/MotorTestViewModel.h"
 #include "../viewmodels/CylinderTestViewModel.h"
@@ -254,6 +257,18 @@ void ApplicationBootstrap::registerMetaTypes()
     qRegisterMetaType<RCS::ConnectionState>("ConnectionState");
     qRegisterMetaType<RCS::ConnectionState>("RCS::ConnectionState");
     
+    // 注册串口配置类型
+    qRegisterMetaType<RCS::SerialPortConfig>("SerialPortConfig");
+    qRegisterMetaType<RCS::SerialPortConfig>("RCS::SerialPortConfig");
+    
+    // 注册UDP配置类型（用于跨线程信号槽）
+    qRegisterMetaType<RCS::UdpConfig>("UdpConfig");
+    qRegisterMetaType<RCS::UdpConfig>("RCS::UdpConfig");
+    
+    // 注册Qt网络类型（用于跨线程信号槽）
+    qRegisterMetaType<QHostAddress>("QHostAddress");
+    qRegisterMetaType<QAbstractSocket::SocketError>("QAbstractSocket::SocketError");
+    
     // 注册用户相关类型
     qRegisterMetaType<RCS::UserRole>("UserRole");
     qRegisterMetaType<RCS::UserRole>("RCS::UserRole");
@@ -454,7 +469,7 @@ bool ApplicationBootstrap::configureBaseServices()
         m_container->registerService(motorService);
         qCDebug(bootstrap) << "MotorService 已注册到容器";
         
-        // 自动注入依赖
+        // 自动注入依赖（包括 ErrorManager）
         m_container->injectDependencies(motorService);
         qCDebug(bootstrap) << "MotorService 自动依赖注入完成";
         
@@ -509,7 +524,57 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "CameraService 初始化完成";
         
-        // 7.1 从配置文件加载相机配置
+        // 6. 注册命令处理器（必须在CameraService加载配置之前）
+        qCDebug(bootstrap) << "注册命令处理器...";
+        auto commandBus = m_coreArchitecture->getCommandBus();
+        auto eventBus = m_coreArchitecture->getEventBus();
+        
+        if (commandBus && eventBus) {
+            // 创建串口命令处理器（使用 shared_ptr）
+            auto serialCmdHandler = std::make_shared<SerialCommandHandler>(
+                commService.get(),
+                eventBus.get()
+            );
+            
+            // 注册到 CommandBus
+            commandBus->registerHandler("CONNECT_SERIAL", serialCmdHandler);
+            commandBus->registerHandler("DISCONNECT_SERIAL", serialCmdHandler);
+            commandBus->registerHandler("SEND_SERIAL_DATA", serialCmdHandler);
+            
+            qCDebug(bootstrap) << "串口命令处理器注册完成";
+            
+            // 创建UDP命令处理器（使用 shared_ptr）
+            auto udpCmdHandler = std::make_shared<UdpCommandHandler>(
+                commService.get(),
+                eventBus.get()
+            );
+            
+            // 注册到 CommandBus
+            commandBus->registerHandler("CONNECT_UDP", udpCmdHandler);
+            commandBus->registerHandler("DISCONNECT_UDP", udpCmdHandler);
+            commandBus->registerHandler("SEND_UDP_DATA", udpCmdHandler);
+            
+            qCDebug(bootstrap) << "UDP命令处理器注册完成";
+            
+            // 创建设备命令处理器
+            auto deviceCmdHandler = std::make_shared<DeviceCommandHandler>();
+            deviceCmdHandler->setMotorService(motorService.get());
+            deviceCmdHandler->setCylinderService(cylinderService.get());
+            
+            // 注册到 CommandBus
+            commandBus->registerHandler("MOTOR_CONTROL", deviceCmdHandler);
+            commandBus->registerHandler("MOTOR_STOP", deviceCmdHandler);
+            commandBus->registerHandler("MOTOR_CALIBRATE", deviceCmdHandler);
+            commandBus->registerHandler("EXTEND_CYLINDER", deviceCmdHandler);
+            commandBus->registerHandler("RETRACT_CYLINDER", deviceCmdHandler);
+            commandBus->registerHandler("CYLINDER_STOP", deviceCmdHandler);
+            
+            qCDebug(bootstrap) << "设备命令处理器注册完成（电机+油缸）";
+        } else {
+            qCWarning(bootstrap) << "CommandBus 获取失败，命令处理器注册失败";
+        }
+        
+        // 7.1 从配置文件加载相机配置（命令处理器已注册）
         cameraService->reloadCameraConfigs();
         qCDebug(bootstrap) << "CameraService 配置加载完成";
         
@@ -530,43 +595,6 @@ bool ApplicationBootstrap::configureBaseServices()
             qCWarning(bootstrap) << "JoystickService 初始化失败（非致命）";
         } else {
             qCDebug(bootstrap) << "JoystickService 初始化完成";
-        }
-        
-        // 6. 注册命令处理器
-        qCDebug(bootstrap) << "注册命令处理器...";
-        auto commandBus = m_coreArchitecture->getCommandBus();
-        auto eventBus = m_coreArchitecture->getEventBus();
-        
-        if (commandBus && eventBus) {
-            // 创建串口命令处理器（使用 shared_ptr）
-            auto serialCmdHandler = std::make_shared<SerialCommandHandler>(
-                commService.get(),
-                eventBus.get()
-            );
-            
-            // 注册到 CommandBus
-            commandBus->registerHandler("CONNECT_SERIAL", serialCmdHandler);
-            commandBus->registerHandler("DISCONNECT_SERIAL", serialCmdHandler);
-            commandBus->registerHandler("SEND_SERIAL_DATA", serialCmdHandler);
-            
-            qCDebug(bootstrap) << "串口命令处理器注册完成";
-            
-            // 创建设备命令处理器
-            auto deviceCmdHandler = std::make_shared<DeviceCommandHandler>();
-            deviceCmdHandler->setMotorService(motorService.get());
-            deviceCmdHandler->setCylinderService(cylinderService.get());
-            
-            // 注册到 CommandBus
-            commandBus->registerHandler("MOTOR_CONTROL", deviceCmdHandler);
-            commandBus->registerHandler("MOTOR_STOP", deviceCmdHandler);
-            commandBus->registerHandler("MOTOR_CALIBRATE", deviceCmdHandler);
-            commandBus->registerHandler("EXTEND_CYLINDER", deviceCmdHandler);
-            commandBus->registerHandler("RETRACT_CYLINDER", deviceCmdHandler);
-            commandBus->registerHandler("CYLINDER_STOP", deviceCmdHandler);
-            
-            qCDebug(bootstrap) << "设备命令处理器注册完成（电机+油缸）";
-        } else {
-            qCWarning(bootstrap) << "CommandBus 获取失败，命令处理器注册失败";
         }
         
         // 5. 创建并注册 UserService

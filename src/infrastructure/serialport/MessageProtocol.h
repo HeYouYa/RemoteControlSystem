@@ -2,8 +2,6 @@
 
 #include <QObject>
 #include <QByteArray>
-#include <QTimer>
-#include <QQueue>
 #include <QMutex>
 #include <QLoggingCategory>
 #include "../../common/types/CoreTypes.h"
@@ -33,20 +31,20 @@ struct ProtocolDataUnit {
 
 /**
  * @brief 协议帧结构（V1标准）
- * 
+ *
  * 帧格式：55 AA | LEN(2, LE) | PAYLOAD | CRC16(2, LE)
  * - 55 AA: 帧头（固定，0x55在前，0xAA在后）
  * - LEN: 载荷长度（2字节，小端序 Little Endian）
  * - PAYLOAD: 载荷数据（可包含多个数据单元）
  * - CRC16: 校验码（2字节，小端序，Modbus多项式0xA001）
- * 
+ *
  * CRC16计算范围：55 AA + LEN + PAYLOAD
- * 
+ *
  * 注意：V1协议实际使用小端序（LE），与常见的大端序（BE）不同！
  */
 struct ProtocolFrame {
-    static const quint8 FRAME_HEADER_FIRST = 0xAA;   // 帧头第一字节
-    static const quint8 FRAME_HEADER_SECOND = 0x55;  // 帧头第二字节
+    static const quint8 FRAME_HEADER_FIRST = 0x55;   // 帧头第一字节（0x55）
+    static const quint8 FRAME_HEADER_SECOND = 0xAA;  // 帧头第二字节（0xAA）
     static const int MIN_FRAME_SIZE = 6;             // 最小帧长度（2帧头+2长度+2CRC）
     static const int MAX_FRAME_SIZE = 2048;          // 最大帧长度
     
@@ -91,40 +89,9 @@ public:
     QByteArray encodeMessage(const CommunicationMessage& message);
 
     /**
-     * @brief 解码协议帧为消息
-     * @param frameData 协议帧数据
-     * @param message 输出的消息
-     * @return 是否解码成功
-     */
-    bool decodeMessage(const QByteArray& frameData, CommunicationMessage& message);
-
-    /**
-     * @brief 处理接收到的原始数据
-     * @param rawData 原始数据
-     */
-    void processRawData(const QByteArray& rawData);
-
-    /**
-     * @brief 获取待发送的帧队列
-     * @return 帧队列
-     */
-    QQueue<QByteArray> getPendingFrames();
-
-    /**
      * @brief 清空接收缓冲区
      */
     void clearReceiveBuffer();
-
-    /**
-     * @brief 获取统计信息
-     * @return 统计信息
-     */
-    QVariantMap getStatistics() const;
-
-    /**
-     * @brief 重置统计信息
-     */
-    void resetStatistics();
     
     /**
      * @brief 解析载荷中的数据单元列表
@@ -159,33 +126,57 @@ signals:
      * @param error 错误信息
      */
     void protocolError(const QString& error);
+    
+    /**
+     * @brief 请求发送数据信号
+     * @param data 编码后的协议帧数据
+     *
+     * 此信号由 onSendMessage 槽函数发出，
+     * 连接到 SerialPortManager::writeData 进行实际发送
+     */
+    void sendDataRequested(const QByteArray& data);
+
+public slots:
+    /**
+     * @brief 处理接收到的原始数据（槽函数）
+     * @param data 原始数据
+     *
+     * 此槽函数由 SerialPortManager::dataReceived 信号触发，
+     * 在工作线程中执行协议解析
+     */
+    void onRawDataReceived(const QByteArray& data);
+    
+    /**
+     * @brief 处理发送消息请求（槽函数）
+     * @param message 待发送的消息
+     *
+     * 此槽函数由 SerialConnectionInstance::sendMessageRequested 信号触发，
+     * 在工作线程中执行协议编码
+     */
+    void onSendMessage(const CommunicationMessage& message);
 
 private:
     // 接收缓冲区
     QByteArray m_receiveBuffer;
     
-    // 发送队列
-    QQueue<QByteArray> m_sendQueue;
-    
     // 线程安全
     mutable QMutex m_mutex;
     
-    // 统计信息
-    struct Statistics {
-        int framesEncoded = 0;      // 编码帧数
-        int framesDecoded = 0;      // 解码帧数
-        int bytesProcessed = 0;     // 处理字节数
-        int protocolErrors = 0;     // 协议错误数
-        int checksumErrors = 0;     // 校验错误数
-        QDateTime lastActivity;     // 最后活动时间
-    } m_stats;
+    // 日志限频（防止日志风暴）
+    QDateTime m_lastNoHeaderLog;        // 上次"未找到帧头"日志时间
+    QDateTime m_lastBufferOverflowLog;  // 上次"缓冲区溢出"日志时间
+    QDateTime m_lastBufferWarningLog;   // 上次"缓冲区警告"日志时间
+    
+    // 连续错误检测（成员变量，跨调用累积）
+    int m_consecutiveErrors = 0;        // 连续错误计数
+    static const int MAX_CONSECUTIVE_ERRORS = 5;  // 最大连续错误次数
     
     // 辅助方法
     void extractFramesFromBuffer();
+    QList<CommunicationMessage> extractFramesFromBufferInternal();  // 新增：返回消息列表的内部方法
     bool findFrameInBuffer(int& startPos, int& frameSize);
     QByteArray messageToJson(const CommunicationMessage& message);
     CommunicationMessage jsonToMessage(const QByteArray& jsonData);
-    void updateStatistics(const QString& operation);
 };
 
 /**

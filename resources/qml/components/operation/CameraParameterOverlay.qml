@@ -28,7 +28,7 @@ Rectangle {
         }
         
         Text {
-            text: cameraViewModel ? "连接: " + ((cameraViewModel.isVideoConnected || cameraViewModel.isControlConnected) ? "已连接" : "未连接") : ""
+            text: cameraViewModel ? "连接: " + (cameraViewModel.cameraConnectionState === "Online" ? "已连接" : "未连接") : ""
             color: "#FFFFFF"
             font.pixelSize: 10
             visible: cameraViewModel !== null

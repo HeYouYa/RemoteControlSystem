@@ -185,6 +185,22 @@ namespace ErrorCodes {
     extern const ErrorCode FS_DISK_FULL;
     extern const ErrorCode FS_IO_ERROR;
     extern const ErrorCode FS_PATH_TOO_LONG;
+    
+    // 相机错误 (4100-4199)
+    extern const ErrorCode CAMERA_NOT_CONNECTED;
+    extern const ErrorCode CAMERA_STREAM_NOT_STARTED;
+    extern const ErrorCode CAMERA_RECORDING_FAILED;
+    extern const ErrorCode CAMERA_PTZ_CONTROL_FAILED;
+    
+    // 电机错误 (4200-4299)
+    extern const ErrorCode MOTOR_NOT_CONNECTED;
+    extern const ErrorCode MOTOR_CONTROL_FAILED;
+    extern const ErrorCode MOTOR_OVER_TEMPERATURE;
+    extern const ErrorCode MOTOR_STATUS_ERROR;
+    
+    // 油缸错误 (4300-4399)
+    extern const ErrorCode CYLINDER_NOT_CONNECTED;
+    extern const ErrorCode CYLINDER_CONTROL_FAILED;
 }
 
 } // namespace RCS

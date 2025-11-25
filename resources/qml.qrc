@@ -28,12 +28,12 @@
         <file>qml/views/developer/JoystickTestView.qml</file>
         <file>qml/views/developer/UdpTestView.qml</file>
         <file>qml/views/developer/SystemStateView.qml</file>
-        <file>qml/components/DeviceStatusIndicator.qml</file>
-        <file>qml/components/ControlButton.qml</file>
-        <file>qml/components/ParameterPanel.qml</file>
+        <!-- 开发测试组件 -->
         <file>qml/components/JoystickConfigPanel.qml</file>
         <file>qml/components/CylinderControlCard.qml</file>
-        <file>qml/components/MotorControlCard.qml</file>
+        <!-- 通用组件 -->
+        <file>qml/components/main/NotificationDialog.qml</file>
+        <file>qml/components/main/qmldir</file>
         <file>qml/styles/AppStyle.qml</file>
         <!-- 3D 模型资源 -->
         <file>models/MainAssembly_fixed.fbx</file>

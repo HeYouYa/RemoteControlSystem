@@ -57,10 +57,10 @@ Item {
                 }
                 
                 Label {
-                    text: cameraTestViewModel.connectionStatus
+                    text: cameraTestViewModel.cameraConnectionState
                     font.bold: true
-                    color: cameraTestViewModel.isVideoConnected && cameraTestViewModel.isControlConnected ? "#4caf50" : 
-                           cameraTestViewModel.isVideoConnected || cameraTestViewModel.isControlConnected ? "#ff9800" : "#f44336"
+                    color: cameraTestViewModel.cameraConnectionState === "Online" ? "#4caf50" :
+                           cameraTestViewModel.cameraConnectionState === "Probing" ? "#ff9800" : "#f44336"
                 }
                 
                 Label {
@@ -120,13 +120,14 @@ Item {
                                 }
                                 
                                 Label {
-                                    text: "视频: " + (cameraTestViewModel.isVideoConnected ? "已连接" : "未连接")
-                                    color: cameraTestViewModel.isVideoConnected ? "#4caf50" : "#f44336"
+                                    text: "连接状态: " + cameraTestViewModel.cameraConnectionState
+                                    color: cameraTestViewModel.cameraConnectionState === "Online" ? "#4caf50" :
+                                           cameraTestViewModel.cameraConnectionState === "Probing" ? "#ff9800" : "#f44336"
                                 }
                                 
                                 Label {
-                                    text: "控制: " + (cameraTestViewModel.isControlConnected ? "已连接" : "未连接")
-                                    color: cameraTestViewModel.isControlConnected ? "#4caf50" : "#f44336"
+                                    text: "视频状态: " + cameraTestViewModel.videoState
+                                    color: cameraTestViewModel.videoState === "Playing" || cameraTestViewModel.videoState === "Recording" ? "#4caf50" : "#757575"
                                 }
                             }
                         }

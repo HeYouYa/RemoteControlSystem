@@ -63,17 +63,6 @@ public:
     QString getConnectionId() const { return m_config.connectionId; }
 
     /**
-     * @brief 获取统计信息
-     * @return 统计信息
-     */
-    QVariantMap getStatistics() const;
-
-    /**
-     * @brief 重置统计信息
-     */
-    void resetStatistics();
-
-    /**
      * @brief 设置消息过滤器
      * @param filter 过滤器函数
      */
@@ -105,13 +94,30 @@ signals:
      */
     void errorOccurred(const QString& error);
 
+    /**
+     * @brief 原始数据接收信号
+     * @param data 原始字节数据
+     */
+    void rawDataReceived(const QByteArray& data);
+    
+    /**
+     * @brief 请求发送消息信号（内部使用）
+     * @param message 待发送的消息
+     */
+    void sendMessageRequested(const CommunicationMessage& message);
+
+    /**
+     * @brief 请求连接信号（内部使用）
+     * @param config 串口配置
+     */
+    void connectRequested(const SerialPortConfig& config);
+
 private slots:
-    void onSerialDataReceived();
+    void onPortOpened(bool success, const QString& errorMessage);
     void onSerialErrorOccurred(QSerialPort::SerialPortError error);
     void onSerialPortStatusChanged(bool isOpen);
     void onMessageDecoded(const CommunicationMessage& message);
     void onProtocolError(const QString& error);
-    void onHeartbeatTimer();
     void onReconnectTimer();
 
 private:
@@ -125,24 +131,10 @@ private:
     QThread* m_workerThread = nullptr; // 专用工作线程
     
     // 定时器
-    QTimer* m_heartbeatTimer = nullptr;
     QTimer* m_reconnectTimer = nullptr;
     
     // 消息过滤器
     std::function<bool(const CommunicationMessage&)> m_messageFilter;
-    
-    // 统计信息
-    struct Statistics {
-        int messagesSent = 0;
-        int messagesReceived = 0;
-        int bytesSent = 0;
-        int bytesReceived = 0;
-        int errorCount = 0;
-        int reconnectCount = 0;
-        QDateTime connectedTime;
-        QDateTime lastActivity;
-        QDateTime lastHeartbeat;
-    } m_stats;
     
     // 重连相关
     int m_reconnectAttempts = 0;
@@ -153,25 +145,10 @@ private:
     
     // 辅助方法
     void setState(ConnectionState newState);
-    void updateStatistics(bool sent, int bytes);
-    void startHeartbeat();
-    void stopHeartbeat();
     void startReconnect();
     void stopReconnect();
-    void sendHeartbeatMessage();
     SerialPortConfig createSerialConfig() const;
     QString stateToString(ConnectionState state) const;
-
-    // 工具：在工作线程中调用成员对象方法
-    template <typename Func, typename... Args>
-    auto invokeInWorker(Func func, Args&&... args) const -> decltype((m_serialManager->*func)(std::forward<Args>(args)...)) {
-        using ReturnT = decltype((m_serialManager->*func)(std::forward<Args>(args)...));
-        ReturnT result{};
-        QMetaObject::invokeMethod(m_serialManager, [this, &result, func, &args...](){
-            result = (m_serialManager->*func)(std::forward<Args>(args)...);
-        }, Qt::BlockingQueuedConnection);
-        return result;
-    }
 };
 
 } // namespace RCS

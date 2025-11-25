@@ -21,21 +21,21 @@ QByteArray ProtocolFrame::serialize() const
     QByteArray result;
     result.reserve(MIN_FRAME_SIZE + payload.size());
     
-    // 帧头 55 AA（0xAA在前，0x55在后）
-    result.append(static_cast<char>(FRAME_HEADER_FIRST));
-    result.append(static_cast<char>(FRAME_HEADER_SECOND));
+    // 帧头 55 AA（0x55在前，0xAA在后）
+    result.append(static_cast<char>(FRAME_HEADER_FIRST));   // 0x55
+    result.append(static_cast<char>(FRAME_HEADER_SECOND));  // 0xAA
     
     // 数据长度（小端序：低字节在前，高字节在后）
-    result.append(static_cast<char>((dataLength >> 8) & 0xFF));
-    result.append(static_cast<char>(dataLength & 0xFF));
+    result.append(static_cast<char>(dataLength & 0xFF));         // 低字节
+    result.append(static_cast<char>((dataLength >> 8) & 0xFF));  // 高字节
     
     // 载荷数据
     result.append(payload);
     
     // CRC16（小端序：低字节在前，高字节在后）
     quint16 crcValue = calculateCrc16();
-    result.append(static_cast<char>((crcValue >> 8) & 0xFF));
-    result.append(static_cast<char>(crcValue & 0xFF));
+    result.append(static_cast<char>(crcValue & 0xFF));         // 低字节
+    result.append(static_cast<char>((crcValue >> 8) & 0xFF));  // 高字节
   
     return result;
 }
@@ -91,11 +91,11 @@ quint16 ProtocolFrame::calculateCrc16() const
     QByteArray crcData;
     crcData.reserve(4 + payload.size());
     
-    crcData.append(static_cast<char>(FRAME_HEADER_FIRST));
-    crcData.append(static_cast<char>(FRAME_HEADER_SECOND));
+    crcData.append(static_cast<char>(FRAME_HEADER_FIRST));   // 0x55
+    crcData.append(static_cast<char>(FRAME_HEADER_SECOND));  // 0xAA
 
-    crcData.append(static_cast<char>((dataLength >> 8) & 0xFF));  // 小端序：高字节在后
     crcData.append(static_cast<char>(dataLength & 0xFF));         // 小端序：低字节在前
+    crcData.append(static_cast<char>((dataLength >> 8) & 0xFF));  // 小端序：高字节在后
     crcData.append(payload);
     
     return MessageProtocol::calculateCrc16(crcData);
@@ -118,7 +118,6 @@ MessageProtocol::MessageProtocol(QObject* parent)
     : QObject(parent)
 {
     qCDebug(messageProtocol) << "创建消息协议处理器";
-    m_stats.lastActivity = QDateTime::currentDateTime();
 }
 
 MessageProtocol::~MessageProtocol()
@@ -134,40 +133,119 @@ QByteArray MessageProtocol::encodeMessage(const CommunicationMessage& message)
     // 序列化
     QByteArray encoded = frame.serialize();
     
-    // 更新统计
-    QMutexLocker locker(&m_mutex);
-    m_stats.framesEncoded++;
-    m_stats.bytesProcessed += encoded.size();
-    m_stats.lastActivity = QDateTime::currentDateTime();
-    
-    qCDebug(messageProtocol) << "消息已编码:" 
-                            << "载荷长度=" << message.payload.size()
-                            << "帧长度=" << encoded.size()
-                            << "CRC16=" << QString::number(frame.crc16, 16).toUpper();
-    
     return encoded;
 }
 
-void MessageProtocol::processRawData(const QByteArray& data)
+void MessageProtocol::onSendMessage(const CommunicationMessage& message)
+{
+    // 在工作线程中执行编码
+    QByteArray frameData = encodeMessage(message);
+    
+    if (frameData.isEmpty()) {
+        qCWarning(messageProtocol) << "消息编码失败:" << message.messageId;
+        emit protocolError(QString("消息编码失败: %1").arg(message.messageId));
+        return;
+    }
+    
+    // 发射信号，请求串口管理器发送数据
+    emit sendDataRequested(frameData);
+}
+
+void MessageProtocol::onRawDataReceived(const QByteArray& data)
 {
     if (data.isEmpty()) {
         return;
     }
     
-    QMutexLocker locker(&m_mutex);
+    QList<CommunicationMessage> messages;  // 收集解析出的消息
     
-    // 将数据添加到接收缓冲区
-    m_receiveBuffer.append(data);
-    m_stats.bytesProcessed += data.size();
-    m_stats.lastActivity = QDateTime::currentDateTime();
+    {
+        QMutexLocker locker(&m_mutex);  // 锁的作用域
+        
+        // 先检查缓冲区大小，如果已经过大，直接丢弃新数据
+        const int MAX_BUFFER_SIZE = 8192;   // 8KB最大缓冲区（进一步降低）
+        const int SAFE_BUFFER_SIZE = 4096;  // 4KB安全阈值
+        
+        if (m_receiveBuffer.size() > MAX_BUFFER_SIZE) {
+            // 限频日志：每5秒最多输出一次
+            QDateTime now = QDateTime::currentDateTime();
+            if (!m_lastBufferOverflowLog.isValid() ||
+                m_lastBufferOverflowLog.msecsTo(now) > 5000) {
+                qCWarning(messageProtocol) << "⚠️ 缓冲区已满(" << m_receiveBuffer.size()
+                                          << "字节)，丢弃新数据" << data.size() << "字节";
+                m_lastBufferOverflowLog = now;
+            }
+            
+            // 丢弃新数据，不追加到缓冲区
+            return;  // 直接返回，不处理
+        }
+        
+        // 将数据添加到接收缓冲区
+        m_receiveBuffer.append(data);
+        
+        // 如果追加后超过最大限制，清空缓冲区
+        if (m_receiveBuffer.size() > MAX_BUFFER_SIZE) {
+            qCWarning(messageProtocol) << "⚠️ 追加后超限，清空缓冲区";
+            m_receiveBuffer.clear();
+            return;
+            
+        } else if (m_receiveBuffer.size() > SAFE_BUFFER_SIZE) {
+            // ✅ 超过安全阈值，尝试智能清理
+            QDateTime now = QDateTime::currentDateTime();
+            if (!m_lastBufferWarningLog.isValid() ||
+                m_lastBufferWarningLog.msecsTo(now) > 10000) {
+                qCWarning(messageProtocol) << "⚠️ 缓冲区较大(" << m_receiveBuffer.size()
+                                          << "字节)，尝试清理无效数据";
+                m_lastBufferWarningLog = now;
+            }
+            
+            // 查找最后一个有效帧头
+            int lastHeaderPos = -1;
+            for (int i = m_receiveBuffer.size() - 2; i >= 0; --i) {
+                if (static_cast<quint8>(m_receiveBuffer[i]) == ProtocolFrame::FRAME_HEADER_FIRST &&
+                    static_cast<quint8>(m_receiveBuffer[i + 1]) == ProtocolFrame::FRAME_HEADER_SECOND) {
+                    lastHeaderPos = i;
+                    break;
+                }
+            }
+            
+            if (lastHeaderPos > 1024) {  // 如果帧头位置太靠后（>1KB），清理前面的数据
+                m_receiveBuffer.remove(0, lastHeaderPos);
+                qCDebug(messageProtocol) << "智能清理：保留最后" << m_receiveBuffer.size() << "字节";
+            } else if (lastHeaderPos < 0) {
+                // 没找到帧头，清空缓冲区
+                m_receiveBuffer.clear();
+                qCWarning(messageProtocol) << "未找到有效帧头，清空缓冲区";
+            }
+        }
 
-    // 尝试从缓冲区解析完整的帧
-    extractFramesFromBuffer();
+        // 解析帧并收集消息（在锁内）
+        messages = extractFramesFromBufferInternal();
+        
+    } // ✅ 锁在这里释放
+    
+    // ✅ 在锁外发射所有信号，避免死锁
+    for (const auto& message : messages) {
+        emit messageDecoded(message);
+    }
 }
 
 void MessageProtocol::extractFramesFromBuffer()
 {
+    // 保留此方法以兼容旧代码，但不再使用
+    // 实际解析工作由 extractFramesFromBufferInternal() 完成
+    QList<CommunicationMessage> messages = extractFramesFromBufferInternal();
+    for (const auto& message : messages) {
+        emit messageDecoded(message);
+    }
+}
+
+QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
+{
+    QList<CommunicationMessage> messages;  // 收集解析出的消息
+    
     while (m_receiveBuffer.size() >= ProtocolFrame::MIN_FRAME_SIZE) {
+        
         // 查找帧头 55 AA（0x55 在前，0xAA 在后）
         int headerIndex = -1;
         for (int i = 0; i <= m_receiveBuffer.size() - 2; ++i) {
@@ -179,14 +257,18 @@ void MessageProtocol::extractFramesFromBuffer()
         }
         
         if (headerIndex < 0) {
-            // 没有找到帧头，清空缓冲区（但保留最后一个字节，可能是55）
-            if (m_receiveBuffer.size() > 1) {
-                qCDebug(messageProtocol) << "未找到帧头，缓冲区数据:" 
-                    << m_receiveBuffer.toHex(' ').toUpper();
-                m_receiveBuffer.remove(0, m_receiveBuffer.size() - 1);
-            } else {
-                m_receiveBuffer.clear();
+            // 没有找到帧头，清空缓冲区（但保留最后一个字节，可能是0x55）
+            int discardSize = m_receiveBuffer.size() > 1 ? m_receiveBuffer.size() - 1 : m_receiveBuffer.size();
+            
+            // ⚠️ 限频日志：每2秒最多输出一次（关键修复）
+            QDateTime now = QDateTime::currentDateTime();
+            if (!m_lastNoHeaderLog.isValid() || m_lastNoHeaderLog.msecsTo(now) > 2000) {
+                qCDebug(messageProtocol) << "未找到帧头，丢弃" << discardSize << "字节，缓冲区剩余:"
+                                        << (m_receiveBuffer.size() - discardSize) << "字节";
+                m_lastNoHeaderLog = now;
             }
+            
+            m_receiveBuffer.remove(0, discardSize);
             break;
         }
         
@@ -202,8 +284,24 @@ void MessageProtocol::extractFramesFromBuffer()
         }
         
         // 读取载荷长度（小端序：低字节在前）
-        quint16 payloadLength = static_cast<quint8>(m_receiveBuffer[2]) | 
+        quint16 payloadLength = static_cast<quint8>(m_receiveBuffer[2]) |
                                 (static_cast<quint8>(m_receiveBuffer[3]) << 8);
+        
+        // ✅ 检查载荷长度是否为0（异常情况）
+        if (payloadLength == 0) {
+            qCWarning(messageProtocol) << "载荷长度为0，丢弃此帧头";
+            m_receiveBuffer.remove(0, 2);
+            m_consecutiveErrors++;
+            
+            // ✅ 连续错误过多，清空缓冲区
+            if (m_consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+                qCWarning(messageProtocol) << "连续" << MAX_CONSECUTIVE_ERRORS << "次错误，清空缓冲区";
+                m_receiveBuffer.clear();
+                m_consecutiveErrors = 0;  // 重置计数
+                break;
+            }
+            continue;
+        }
         
         // 完整帧大小 = 2(帧头) + 2(长度) + 载荷长度 + 2(CRC)
         int frameSize = ProtocolFrame::MIN_FRAME_SIZE + payloadLength;
@@ -212,7 +310,15 @@ void MessageProtocol::extractFramesFromBuffer()
         if (frameSize > ProtocolFrame::MAX_FRAME_SIZE) {
             qCWarning(messageProtocol) << "帧长度异常:" << frameSize << "字节，丢弃帧头，继续搜索";
             m_receiveBuffer.remove(0, 2);  // 丢弃这个假的帧头
-            m_stats.protocolErrors++;
+            m_consecutiveErrors++;
+            
+            // 连续错误过多，清空缓冲区
+            if (m_consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+                qCWarning(messageProtocol) << "连续" << MAX_CONSECUTIVE_ERRORS << "次错误，清空缓冲区";
+                m_receiveBuffer.clear();
+                m_consecutiveErrors = 0;  // 重置计数
+                break;
+            }
             continue;
         }
         
@@ -226,26 +332,35 @@ void MessageProtocol::extractFramesFromBuffer()
         m_receiveBuffer.remove(0, frameSize);
         
         // 反序列化帧
+        QDateTime now = QDateTime::currentDateTime();
         bool ok = false;
         ProtocolFrame frame = ProtocolFrame::deserialize(frameData, &ok);
         
         if (!ok) {
-            qCWarning(messageProtocol) << "帧解析失败（CRC校验失败），丢弃" << frameSize << "字节";
-            qCWarning(messageProtocol) << "原始帧数据(HEX):" << frameData.toHex(' ').toUpper();
-            m_stats.checksumErrors++;
-            m_stats.protocolErrors++;
-            emit protocolError("帧CRC校验失败");
+            // 限频日志：每5秒最多输出一次
+            static QDateTime lastCrcErrorLog;
+            if (!lastCrcErrorLog.isValid() || lastCrcErrorLog.msecsTo(now) > 5000) {
+                qCWarning(messageProtocol) << "帧解析失败（CRC校验失败），丢弃" << frameSize << "字节";
+                qCWarning(messageProtocol) << "原始帧数据(HEX):" << frameData.left(60).toHex(' ').toUpper()
+                                          << (frameData.size() > 60 ? "..." : "");
+                lastCrcErrorLog = now;
+            }
             
-            // 仍然发布原始数据供串口测试界面显示
-            CommunicationMessage errorMsg;
-            errorMsg.messageId = "ERROR_" + QUuid::createUuid().toString();
-            errorMsg.type = MessageType::Command;
-            errorMsg.payload = frameData;  // 包含完整的帧（含帧头、CRC等）
-            errorMsg.timestamp = QDateTime::currentDateTime();
-            emit messageDecoded(errorMsg);
+            m_consecutiveErrors++;
             
-            continue;
+            // ✅ 连续错误过多，清空缓冲区
+            if (m_consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+                qCWarning(messageProtocol) << "连续" << MAX_CONSECUTIVE_ERRORS << "次CRC错误，清空缓冲区";
+                m_receiveBuffer.clear();
+                m_consecutiveErrors = 0;  // 重置计数
+                break;
+            }
+            
+            continue;  // 跳过此帧
         }
+        
+        // ✅ 成功解析一帧，重置连续错误计数
+        m_consecutiveErrors = 0;
         
         // 创建通信消息
         CommunicationMessage message;
@@ -253,26 +368,12 @@ void MessageProtocol::extractFramesFromBuffer()
         message.type = MessageType::Command;  // V1协议不区分类型，统一为Command
         message.payload = frame.payload;
         message.timestamp = QDateTime::currentDateTime();
-        
-        m_stats.framesDecoded++;  
 
-        // 发射信号
-        emit messageDecoded(message);
+        // ✅ 收集消息而不是立即发射信号
+        messages.append(message);
     }
-}
-
-void MessageProtocol::resetStatistics()
-{
-    QMutexLocker locker(&m_mutex);
     
-    m_stats.framesEncoded = 0;
-    m_stats.framesDecoded = 0;
-    m_stats.bytesProcessed = 0;
-    m_stats.protocolErrors = 0;
-    m_stats.checksumErrors = 0;
-    m_stats.lastActivity = QDateTime::currentDateTime();
-    
-    qCDebug(messageProtocol) << "统计信息已重置";
+    return messages;  // ✅ 返回收集的消息列表
 }
 
 void MessageProtocol::clearReceiveBuffer()
@@ -285,22 +386,6 @@ void MessageProtocol::clearReceiveBuffer()
     if (discarded > 0) {
         qCDebug(messageProtocol) << "接收缓冲区已清理，丢弃" << discarded << "字节";
     }
-}
-
-QVariantMap MessageProtocol::getStatistics() const
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QVariantMap stats;
-    stats["framesEncoded"] = m_stats.framesEncoded;
-    stats["framesDecoded"] = m_stats.framesDecoded;
-    stats["bytesProcessed"] = m_stats.bytesProcessed;
-    stats["protocolErrors"] = m_stats.protocolErrors;
-    stats["checksumErrors"] = m_stats.checksumErrors;
-    stats["bufferSize"] = m_receiveBuffer.size();
-    stats["lastActivity"] = m_stats.lastActivity;
-    
-    return stats;
 }
 
 // ============ CRC16 和数据单元处理 ============

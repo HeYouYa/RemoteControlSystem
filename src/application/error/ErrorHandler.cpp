@@ -30,6 +30,7 @@ QVariantMap ErrorInfo::toVariantMap() const
     map["code"] = errorCode.code();
     map["name"] = errorCode.name();
     map["level"] = static_cast<int>(errorCode.level());
+    map["levelString"] = ErrorCode::levelToString(errorCode.level());
     map["category"] = static_cast<int>(errorCode.category());
     map["description"] = errorCode.description();
     map["strategy"] = static_cast<int>(errorCode.recoveryStrategy());

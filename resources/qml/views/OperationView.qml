@@ -6,8 +6,7 @@ import "../components"
 import "../components/operation"
 
 /**
- * @brief 操作界面主视图（基于V1界面设计，优化适配V2架构）
- * 保留V1的界面布局和外观，优化代码结构
+ * @brief 操作界面主视图
  */
 Rectangle {
     id: root
@@ -17,7 +16,7 @@ Rectangle {
     signal backRequested()
     
     // ==================== 属性定义 ====================
-    // 相机引用（V2架构）
+    // 相机引用
     property var cam1: cameraTestViewModel
     property var cam2: cameraTestViewModel2  
     property int cam1Id: 1
@@ -109,7 +108,7 @@ Rectangle {
             root.refreshMappings()
         }
         
-        // V1风格：使用函数调用方式绑定joystickViewModel
+        // 使用函数调用方式绑定joystickViewModel
         if (typeof joystickViewModel !== 'undefined' && joystickViewModel) {
             console.log("[OperationView] 绑定joystickViewModel到GamepadButton")
             if (leftGamepad) {
@@ -502,9 +501,9 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: cam1Card.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#d5f4e6" : "#fadbd8"
+                color: cam1 && cam1.cameraConnectionState === "Online" ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#27ae60" : "#e74c3c"
+                border.color: cam1 && cam1.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -527,8 +526,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "在线" : "离线"
-                        color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#27ae60" : "#e74c3c"
+                        text: cam1 && cam1.cameraConnectionState === "Online" ? "在线" : "离线"
+                        color: cam1 && cam1.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -540,9 +539,9 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: cam2Card.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#d5f4e6" : "#fadbd8"
+                color: cam2 && cam2.cameraConnectionState === "Online" ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#27ae60" : "#e74c3c"
+                border.color: cam2 && cam2.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -565,8 +564,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "在线" : "离线"
-                        color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#27ae60" : "#e74c3c"
+                        text: cam2 && cam2.cameraConnectionState === "Online" ? "在线" : "离线"
+                        color: cam2 && cam2.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -678,7 +677,7 @@ Rectangle {
                                 width: 12
                                 height: 12
                                 radius: 6
-                                color: cam1 && (cam1.isVideoConnected || cam1.isControlConnected) ? "#27ae60" : "#e74c3c"
+                                color: cam1 && cam1.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
                                 border.width: 1
                                 border.color: "#999"
                             }
@@ -774,7 +773,7 @@ Rectangle {
                                 width: 12
                                 height: 12
                                 radius: 6
-                                color: cam2 && (cam2.isVideoConnected || cam2.isControlConnected) ? "#27ae60" : "#e74c3c"
+                                color: cam2 && cam2.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
                                 border.width: 1
                                 border.color: "#999"
                             }
@@ -957,12 +956,10 @@ Rectangle {
                 anchors.margins: 10
                 
                 // 传递AutoModeViewModel
-                autoModeViewModel: typeof autoModeViewModel !== 'undefined' ? autoModeViewModel : null
+                property var autoModeVM: typeof autoModeViewModel !== 'undefined' ? autoModeViewModel : null
                 
-                // 传递电机ViewModels
+                // 从 ViewModel 获取设备状态列表
                 motorViewModels: motorTestViewModel ? motorTestViewModel.getMotorViewModels() : []
-                
-                // 传递油缸ViewModels
                 cylinderViewModels: cylinderTestViewModel ? cylinderTestViewModel.getCylinderViewModels() : []
             }
         }

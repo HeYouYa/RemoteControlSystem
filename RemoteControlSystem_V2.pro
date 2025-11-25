@@ -85,6 +85,8 @@ SOURCES += \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
+    # 基础设施层 - UDP
+    $$PWD/src/infrastructure/udp/UdpManager.cpp \
     # 基础设施层 - 数据库
     $$PWD/src/infrastructure/database/UserRepository.cpp \
     $$PWD/src/infrastructure/database/LogRepository.cpp \
@@ -95,6 +97,7 @@ SOURCES += \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
     # 处理器
     $$PWD/src/handlers/SerialCommandHandler.cpp \
+    $$PWD/src/handlers/UdpCommandHandler.cpp \
     $$PWD/src/handlers/DeviceCommandHandler.cpp \
     # 视图模型层
     $$PWD/src/viewmodels/SerialTestViewModel.cpp \
@@ -173,6 +176,8 @@ HEADERS += \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \
+    # 基础设施层 - UDP
+    $$PWD/src/infrastructure/udp/UdpManager.h \
     # 基础设施层 - 数据库
     $$PWD/src/infrastructure/database/UserRepository.h \
     $$PWD/src/infrastructure/database/LogRepository.h \
@@ -183,6 +188,7 @@ HEADERS += \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.h \
     # 命令、事件、查询
     $$PWD/src/commands/SerialCommands.h \
+    $$PWD/src/commands/UdpCommands.h \
     $$PWD/src/commands/ConfigCommands.h \
     $$PWD/src/commands/ErrorCommands.h \
     $$PWD/src/commands/SecurityCommands.h \
@@ -200,6 +206,7 @@ HEADERS += \
     $$PWD/src/queries/DeviceQueries.h \
     # 处理器
     $$PWD/src/handlers/SerialCommandHandler.h \
+    $$PWD/src/handlers/UdpCommandHandler.h \
     $$PWD/src/handlers/DeviceCommandHandler.h \
     # 视图模型层
     $$PWD/src/viewmodels/SerialTestViewModel.h \

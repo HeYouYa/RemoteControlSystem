@@ -31,21 +31,6 @@ struct SerialPortConfig {
 };
 
 /**
- * @brief 串口统计信息
- */
-struct SerialPortStatistics {
-    int bytesRead = 0;                          // 读取字节数
-    int bytesWritten = 0;                       // 写入字节数
-    int readOperations = 0;                     // 读操作次数
-    int writeOperations = 0;                    // 写操作次数
-    int errorCount = 0;                         // 错误次数
-    QDateTime lastActivity;                     // 最后活动时间
-    QDateTime openTime;                         // 打开时间
-    
-    SerialPortStatistics() = default;
-};
-
-/**
  * @brief 串口管理器
  * 
  * 提供串口的底层操作和管理功能
@@ -59,17 +44,30 @@ public:
     ~SerialPortManager() override;
 
     /**
+     * @brief 初始化串口管理器（必须在moveToThread后调用）
+     * @details 在工作线程中创建QSerialPort对象，确保线程安全
+     */
+    Q_INVOKABLE void initialize();
+
+    /**
      * @brief 获取可用串口列表
      * @return 串口信息列表
      */
     static QList<QSerialPortInfo> getAvailablePorts();
 
     /**
-     * @brief 打开串口
+     * @brief 打开串口（同步方式，保留用于兼容）
      * @param config 串口配置
      * @return 是否成功
      */
-    bool openPort(const SerialPortConfig& config);
+    Q_INVOKABLE bool openPort(const SerialPortConfig& config);
+
+    /**
+     * @brief 打开串口（异步方式）
+     * @param config 串口配置
+     * @details 打开结果通过 portOpened 信号返回
+     */
+    Q_INVOKABLE void openPortAsync(const SerialPortConfig& config);
 
     /**
      * @brief 关闭串口
@@ -139,17 +137,6 @@ public:
     SerialPortConfig getCurrentConfig() const { return m_config; }
 
     /**
-     * @brief 获取统计信息
-     * @return 统计信息
-     */
-    SerialPortStatistics getStatistics() const;
-
-    /**
-     * @brief 重置统计信息
-     */
-    void resetStatistics();
-
-    /**
      * @brief 获取最后的错误信息
      * @return 错误信息
      */
@@ -157,9 +144,10 @@ public:
 
 signals:
     /**
-     * @brief 数据接收信号
+     * @brief 数据接收信号（直接传递数据，避免跨线程调用）
+     * @param data 接收到的数据
      */
-    void dataReceived();
+    void dataReceived(const QByteArray& data);
 
     /**
      * @brief 错误发生信号
@@ -173,6 +161,13 @@ signals:
      */
     void portStatusChanged(bool isOpen);
 
+    /**
+     * @brief 异步打开串口结果信号
+     * @param success 是否成功
+     * @param errorMessage 错误信息（成功时为空）
+     */
+    void portOpened(bool success, const QString& errorMessage);
+
 private slots:
     void onReadyRead();
     void onErrorOccurred(QSerialPort::SerialPortError error);
@@ -180,11 +175,9 @@ private slots:
 private:
     QSerialPort* m_serialPort = nullptr;
     SerialPortConfig m_config;
-    SerialPortStatistics m_statistics;
     QString m_lastError;
     mutable QMutex m_mutex;
 
-    void updateStatistics(bool isRead, qint64 bytes);
     QString errorToString(QSerialPort::SerialPortError error) const;
 };
 

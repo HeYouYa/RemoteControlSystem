@@ -8,6 +8,7 @@
 #include <QSet>
 #include <QTimer>
 #include <QMap>
+#include <QMutex>
 #include "../core/command/CommandBus.h"
 #include "../core/event/EventBus.h"
 #include "../core/state/StateStore.h"
@@ -90,7 +91,7 @@ public:
     double currentTorque() const { return m_currentTorque; }
     double currentVoltage() const { return m_currentVoltage; }
     int currentTemperature() const { return m_currentTemperature; }
-    QString motorStatus() const { return m_motorStatus; }
+    QString motorStatus() const;
     
     bool isRunning() const { return m_isRunning; }
     bool hasError() const { return m_hasError; }
@@ -102,6 +103,12 @@ public:
     void setAutoScroll(bool autoScroll);
     
     int connectedMotorCount() const { return m_connectedMotorCount; }
+    
+    /**
+     * @brief 获取所有电机的ViewModel列表
+     * @return 包含6个电机状态对象的QVariantList
+     */
+    Q_INVOKABLE QVariantList getMotorViewModels() const;
     
 public slots:
     // 电机控制命令
@@ -154,6 +161,9 @@ private:
     void updateMotorStatus(const MotorInfo& info);
     void setStatusMessage(const QString& message);
     
+    // 数值处理辅助方法
+    double normalizeValue(double value) const;  // 处理-0显示问题
+    
     // 核心架构依赖
     ICommandBus* m_commandBus;
     IEventBus* m_eventBus;
@@ -191,13 +201,25 @@ private:
     int m_connectedMotorCount;
     QSet<quint8> m_connectedMotors;  // 跟踪已连接的电机
     
+    // 所有电机状态列表
+    QVariantList m_motorStates;  // 存储6个电机的状态信息
+    
     // 超时检测
     QTimer* m_connectionCheckTimer;  // 连接检测定时器
     QMap<quint8, qint64> m_lastFeedbackTime;  // 每个电机的最后反馈时间（毫秒）
     static const int CONNECTION_TIMEOUT_MS = 3000;  // 3秒超时
     
+    // 线程安全保护
+    QMutex m_connectionMutex;  // 保护 m_connectedMotors 和 m_lastFeedbackTime 的互斥锁
+    
     // 日志限制
     static const int MAX_LOG_LINES = 1000;
+    
+    // 数值防抖阈值（统一为0.1）
+    static constexpr double VALUE_DEBOUNCE_THRESHOLD = 0.1;
+    
+    // 运行状态判断阈值
+    static constexpr double SPEED_RUNNING_THRESHOLD = 0.3;
 };
 
 } // namespace RCS

@@ -1,5 +1,7 @@
 #include "CommunicationService.h"
+#include <QDebug>
 #include "../../events/SerialEvents.h"
+#include "../../events/UdpEvents.h"
 #include "../log/LogService.h"
 #include <QDebug>
 #include <QUuid>
@@ -17,10 +19,6 @@ CommunicationService::CommunicationService(QObject* parent)
     m_heartbeatTimer = new QTimer(this);
     m_heartbeatTimer->setSingleShot(false);
     connect(m_heartbeatTimer, &QTimer::timeout, this, &CommunicationService::onServiceHeartbeat);
-    
-    // 初始化统计信息
-    m_stats.serviceStartTime = QDateTime::currentDateTime();
-    m_stats.lastActivity = m_stats.serviceStartTime;
 }
 
 CommunicationService::~CommunicationService()
@@ -48,7 +46,6 @@ bool CommunicationService::initialize()
     m_heartbeatTimer->start(m_heartbeatInterval);
     
     m_isRunning = true;
-    m_stats.serviceStartTime = QDateTime::currentDateTime();
     publishState();
     
     qCDebug(communicationService) << "通信服务初始化完成";
@@ -105,13 +102,6 @@ QVariantMap CommunicationService::getStatus() const
     status["serviceName"] = getName();
     status["version"] = getVersion();
     status["isRunning"] = m_isRunning;
-    status["totalConnections"] = m_stats.totalConnections;
-    status["activeConnections"] = m_stats.activeConnections;
-    status["totalMessagesSent"] = m_stats.totalMessagesSent;
-    status["totalMessagesReceived"] = m_stats.totalMessagesReceived;
-    status["totalErrors"] = m_stats.totalErrors;
-    status["serviceStartTime"] = m_stats.serviceStartTime;
-    status["lastActivity"] = m_stats.lastActivity;
     
     // 添加连接列表
     QVariantList connectionList;
@@ -175,9 +165,7 @@ QString CommunicationService::createConnection(const ConnectionConfig& config)
             if (!udpConnection) { qCWarning(communicationService) << "创建UDP连接失败:" << config.connectionId; return QString(); }
             m_udpConnections[config.connectionId] = udpConnection;
         }
-        m_stats.totalConnections++;
         
-        updateServiceStatistics("createConnection");
         connectionId = config.connectionId;
     } // mutex 锁在这里释放
     
@@ -222,8 +210,6 @@ bool CommunicationService::closeConnection(const QString& connectionId)
             udpConnection = itu.value();
             m_udpConnections.erase(itu);
         }
-        
-        updateServiceStatistics("closeConnection");
     } // 释放锁
     
     // 在锁外断开连接
@@ -253,10 +239,6 @@ bool CommunicationService::sendMessage(const QString& connectionId, const Commun
         locker.unlock();
         bool success = connection->sendMessage(message);
         if (success) {
-            QMutexLocker statsLocker(&m_connectionsMutex);
-            m_stats.totalMessagesSent++;
-            m_totalBytesSent += message.payload.size();
-            updateServiceStatistics("sendMessage");
             if (m_logService) {
                 m_logService->logNetwork("serial", "send", LogLevel::Debug,
                                         QString("发送消息: %1, 大小: %2字节").arg(message.messageId).arg(message.payload.size()),
@@ -275,12 +257,6 @@ bool CommunicationService::sendMessage(const QString& connectionId, const Commun
         auto udp = itu.value();
         locker.unlock();
         bool success = udp->sendMessage(message);
-        if (success) {
-            QMutexLocker statsLocker(&m_connectionsMutex);
-            m_stats.totalMessagesSent++;
-            m_totalBytesSent += message.payload.size();
-            updateServiceStatistics("sendMessage");
-        }
         return success;
     }
     qCWarning(communicationService) << "连接不存在:" << connectionId;
@@ -314,9 +290,6 @@ int CommunicationService::broadcastMessage(const CommunicationMessage& message, 
         }
     }
     
-    m_stats.totalMessagesSent += successCount;
-    updateServiceStatistics("broadcastMessage");
-    
     qCDebug(communicationService) << "广播完成，成功发送:" << successCount << "个连接";
     return successCount;
 }
@@ -346,9 +319,6 @@ QList<ConnectionInfo> CommunicationService::getAllConnections() const
         info.name = udp->getConfig().name;
         info.address = udp->getConfig().parameters.value("remoteAddress").toString();
         info.port = udp->getConfig().parameters.value("remotePort", 0).toInt();
-        QVariantMap stats = udp->getStatistics();
-        info.connectedTime = stats.value("connectedTime").toDateTime();
-        info.lastActivity = stats.value("lastActivity").toDateTime();
         connections.append(info);
     }
     return connections;
@@ -374,46 +344,27 @@ void CommunicationService::setMessageFilter(const QString& connectionId, std::fu
     qCWarning(communicationService) << "连接不存在:" << connectionId;
 }
 
-QVariantMap CommunicationService::getConnectionStatistics(const QString& connectionId) const
-{
-    QMutexLocker locker(&m_connectionsMutex);
-    auto it = m_connections.find(connectionId);
-    if (it != m_connections.end()) return it.value()->getStatistics();
-    auto itu = m_udpConnections.find(connectionId);
-    if (itu != m_udpConnections.end()) return itu.value()->getStatistics();
-    qCWarning(communicationService) << "连接不存在:" << connectionId;
-    return QVariantMap();
-}
-
 void CommunicationService::onConnectionStateChanged(ConnectionState newState)
 {
     qCDebug(communicationService) << "onConnectionStateChanged 开始";
     
-    SerialConnectionInstance* connection = qobject_cast<SerialConnectionInstance*>(sender());
-    if (!connection) {
-        qCDebug(communicationService) << "sender 转换失败";
-        return;
+    QString connectionId;
+    
+    // 尝试转换为串口连接
+    SerialConnectionInstance* serialConn = qobject_cast<SerialConnectionInstance*>(sender());
+    if (serialConn) {
+        connectionId = serialConn->getConnectionId();
+    } else {
+        // 尝试转换为 UDP 连接
+        UdpConnectionInstance* udpConn = qobject_cast<UdpConnectionInstance*>(sender());
+        if (udpConn) {
+            connectionId = udpConn->getConnectionId();
+        } else {
+            qCDebug(communicationService) << "sender 转换失败";
+            return;
+        }
     }
     
-    QString connectionId = connection->getConnectionId();
-    
-    qCDebug(communicationService) << "连接状态变化:" << connectionId << "新状态:" << static_cast<int>(newState);
-    qCDebug(communicationService) << "准备更新统计...";
-    
-    // 更新活跃连接数统计
-    {
-        QMutexLocker locker(&m_connectionsMutex);
-
-        m_stats.activeConnections = 0;
-        for (const auto& conn : m_connections) {
-            if (conn->getState() == ConnectionState::Connected) {
-                m_stats.activeConnections++;
-            }
-        }
-
-        updateServiceStatistics("stateChanged");
-    } // mutex 锁在这里释放
-
     publishState();
        
     // 在锁释放后发射信号，避免死锁
@@ -433,54 +384,68 @@ void CommunicationService::onConnectionStateChanged(ConnectionState newState)
 
 void CommunicationService::onConnectionMessageReceived(const CommunicationMessage& message)
 {
-    SerialConnectionInstance* connection = qobject_cast<SerialConnectionInstance*>(sender());
-    if (!connection) {
-        return;
+    QString connectionId;
+    bool isUdp = false;
+    
+    // 尝试转换为串口连接
+    SerialConnectionInstance* serialConn = qobject_cast<SerialConnectionInstance*>(sender());
+    if (serialConn) {
+        connectionId = serialConn->getConnectionId();
+        isUdp = false;
+    } else {
+        // 尝试转换为 UDP 连接
+        UdpConnectionInstance* udpConn = qobject_cast<UdpConnectionInstance*>(sender());
+        if (udpConn) {
+            connectionId = udpConn->getConnectionId();
+            isUdp = true;  // ✅ 标记为UDP
+        } else {
+            return;
+        }
     }
-    
-    QString connectionId = connection->getConnectionId();
-    
-//    qCDebug(communicationService) << "收到消息:" << message.messageId << "来自连接:" << connectionId;
-    
-    // 更新统计信息
-    {
-        QMutexLocker locker(&m_connectionsMutex);
-        m_stats.totalMessagesReceived++;
-        m_totalBytesReceived += message.payload.size();
-        updateServiceStatistics("messageReceived");
-    } // mutex 锁在这里释放
-    publishState();
     
     // 在锁释放后发射信号，避免死锁
     emit messageReceived(connectionId, message);
     
-    // 发布事件到 EventBus
+    // ✅ 修复：根据连接类型发布不同的事件
     if (m_eventBus) {
-        auto event = std::make_shared<SerialDataReceivedEvent>(
-            connectionId,
-            message
-        );
-        m_eventBus->publish(event);
+        if (isUdp) {
+            // UDP数据发布为UdpDataReceivedEvent
+            auto event = std::make_shared<UdpDataReceivedEvent>(
+                connectionId,
+                message.payload
+            );
+            m_eventBus->publish(event);
+            qCDebug(communicationService) << "发布UDP数据接收事件:" << connectionId << message.payload.size() << "字节";
+        } else {
+            // 串口数据发布为SerialDataReceivedEvent
+            auto event = std::make_shared<SerialDataReceivedEvent>(
+                connectionId,
+                message
+            );
+            m_eventBus->publish(event);
+        }
     }
 }
 
 void CommunicationService::onConnectionMessageSent(const QString& messageId, const QByteArray& payload, bool success)
 {
-    SerialConnectionInstance* connection = qobject_cast<SerialConnectionInstance*>(sender());
-    if (!connection) {
-        return;
+    QString connectionId;
+    
+    // 尝试转换为串口连接
+    SerialConnectionInstance* serialConn = qobject_cast<SerialConnectionInstance*>(sender());
+    if (serialConn) {
+        connectionId = serialConn->getConnectionId();
+    } else {
+        // 尝试转换为 UDP 连接
+        UdpConnectionInstance* udpConn = qobject_cast<UdpConnectionInstance*>(sender());
+        if (udpConn) {
+            connectionId = udpConn->getConnectionId();
+        } else {
+            return;
+        }
     }
     
-    QString connectionId = connection->getConnectionId();
-    
     qCDebug(communicationService) << "消息发送完成:" << messageId << "连接:" << connectionId << "成功:" << success;
-    
-    if (!success) {
-        QMutexLocker locker(&m_connectionsMutex);
-        m_stats.totalErrors++;
-        updateServiceStatistics("sendError");
-    } // 如果有锁，在这里释放
-    publishState();
     
     // 发射信号（没有持有锁）
     emit messageSent(connectionId, messageId, success);
@@ -499,24 +464,23 @@ void CommunicationService::onConnectionMessageSent(const QString& messageId, con
 
 void CommunicationService::onConnectionError(const QString& error)
 {
-    SerialConnectionInstance* connection = qobject_cast<SerialConnectionInstance*>(sender());
-    if (!connection) {
-        return;
+    QString connectionId;
+    
+    // 尝试转换为串口连接
+    SerialConnectionInstance* serialConn = qobject_cast<SerialConnectionInstance*>(sender());
+    if (serialConn) {
+        connectionId = serialConn->getConnectionId();
+    } else {
+        // 尝试转换为 UDP 连接
+        UdpConnectionInstance* udpConn = qobject_cast<UdpConnectionInstance*>(sender());
+        if (udpConn) {
+            connectionId = udpConn->getConnectionId();
+        } else {
+            return;
+        }
     }
     
-    QString connectionId = connection->getConnectionId();
-    
     qCWarning(communicationService) << "连接错误:" << connectionId << error;
-    
-    // 更新错误统计
-    {
-        QMutexLocker locker(&m_connectionsMutex);
-        m_stats.totalErrors++;
-        m_lastErrorText = error;
-        m_lastErrorAt = QDateTime::currentDateTime();
-        updateServiceStatistics("connectionError");
-    } // mutex 锁在这里释放
-    publishState();
     
     // 在锁释放后发射信号，避免死锁
     emit connectionError(connectionId, error);
@@ -544,7 +508,6 @@ void CommunicationService::onServiceHeartbeat()
                 active++;
             }
         }
-        m_stats.activeConnections = active;
     }
     // 心跳日志节流（无需持锁，使用快照值）
     if (m_verboseLogsEnabled) {
@@ -587,20 +550,11 @@ QString CommunicationService::generateConnectionId(CommunicationType type) const
     QString prefix;
     switch (type) {
     case CommunicationType::SerialPort: prefix = "SERIAL"; break;
-    case CommunicationType::TCP: prefix = "TCP"; break;
     case CommunicationType::UDP: prefix = "UDP"; break;
-    case CommunicationType::WebSocket: prefix = "WS"; break;
-    case CommunicationType::Bluetooth: prefix = "BT"; break;
     default: prefix = "CONN"; break;
     }
     
     return QString("%1_%2").arg(prefix).arg(QUuid::createUuid().toString().mid(1, 8).toUpper());
-}
-
-void CommunicationService::updateServiceStatistics(const QString& operation)
-{
-    Q_UNUSED(operation)
-    m_stats.lastActivity = QDateTime::currentDateTime();
 }
 
 bool CommunicationService::reloadCommunicationConfigs()
@@ -620,26 +574,7 @@ void CommunicationService::publishState()
         QMutexLocker locker(&m_connectionsMutex);
         data["serviceName"] = getName();
         data["isRunning"] = m_isRunning;
-        data["totalConnections"] = m_stats.totalConnections;
-        data["activeConnections"] = m_stats.activeConnections;
-        data["totalMessagesSent"] = m_stats.totalMessagesSent;
-        data["totalMessagesReceived"] = m_stats.totalMessagesReceived;
-        data["totalErrors"] = m_stats.totalErrors;
-        data["totalBytesSent"] = static_cast<qlonglong>(m_totalBytesSent);
-        data["totalBytesReceived"] = static_cast<qlonglong>(m_totalBytesReceived);
-        // 汇总重连次数（串口连接）
-        int reconnects = 0;
-        for (const auto& conn : m_connections) {
-            auto stats = conn->getStatistics();
-            reconnects += stats.value("reconnectCount").toInt();
-        }
-        m_totalReconnects = reconnects;
-        data["totalReconnects"] = m_totalReconnects;
-        if (!m_lastErrorText.isEmpty()) {
-            data["lastError"] = m_lastErrorText;
-            data["lastErrorAt"] = m_lastErrorAt;
-        }
-        data["lastActivity"] = m_stats.lastActivity;
+        data["connectionCount"] = m_connections.size();
     }
     m_stateStore->updateDeviceState("serial", data);
 }
@@ -659,11 +594,6 @@ ConnectionInfo CommunicationService::createConnectionInfo(std::shared_ptr<Serial
         info.address = config.parameters.value("portName").toString();
         info.port = config.parameters.value("baudRate", 9600).toInt();
     }
-            qCDebug(communicationService) << "事件已发布到 EventBus";
-    // 从统计信息中获取时间信息
-    QVariantMap stats = connection->getStatistics();
-    info.connectedTime = stats.value("connectedTime").toDateTime();
-    info.lastActivity = stats.value("lastActivity").toDateTime();
     
     return info;
 }
@@ -690,6 +620,54 @@ bool CommunicationService::validateConnectionConfig(const ConnectionConfig& conf
     }
     
     return true;
+}
+
+QVariantMap CommunicationService::getConnectionStatistics(const QString& connectionId) const
+{
+    Q_UNUSED(connectionId)
+    // 统计功能已删除，返回空的统计信息
+    QVariantMap stats;
+    stats["available"] = false;
+    stats["reason"] = "Statistics feature has been removed for performance optimization";
+    return stats;
+}
+
+bool CommunicationService::connectDirectReceiver(const QString& connectionId, QObject* receiver, const char* slot)
+{
+    if (!receiver || !slot) {
+        qCWarning(communicationService) << "无效的接收者或槽函数";
+        return false;
+    }
+    
+    QMutexLocker locker(&m_connectionsMutex);
+    
+    // 优先查找 UDP 连接（因为直接连接主要用于 UDP）
+    if (m_udpConnections.contains(connectionId)) {
+        auto connection = m_udpConnections[connectionId];
+        
+        // 使用旧式信号槽语法（SIGNAL/SLOT 宏）以兼容字符串槽
+        QObject::connect(connection.get(), SIGNAL(messageReceived(const RCS::CommunicationMessage&)),
+                        receiver, slot, Qt::QueuedConnection);
+        
+        qCInfo(communicationService) << "UDP直接连接已建立:" << connectionId
+                                     << "→" << receiver->metaObject()->className();
+        return true;
+    }
+    
+    // 也支持串口连接的直接连接
+    if (m_connections.contains(connectionId)) {
+        auto connection = m_connections[connectionId];
+        
+        QObject::connect(connection.get(), SIGNAL(messageReceived(const RCS::CommunicationMessage&)),
+                        receiver, slot, Qt::QueuedConnection);
+        
+        qCInfo(communicationService) << "串口直接连接已建立:" << connectionId
+                                     << "→" << receiver->metaObject()->className();
+        return true;
+    }
+    
+    qCWarning(communicationService) << "连接不存在，无法建立直接连接:" << connectionId;
+    return false;
 }
 
 } // namespace RCS

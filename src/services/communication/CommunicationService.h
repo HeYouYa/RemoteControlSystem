@@ -61,6 +61,15 @@ public:
     QList<ConnectionInfo> getAllConnections() const override;
     void setMessageFilter(const QString& connectionId, std::function<bool(const CommunicationMessage&)> filter) override;
     QVariantMap getConnectionStatistics(const QString& connectionId) const override;
+    
+    /**
+     * @brief 为UDP连接提供直接信号连接（绕过EventBus，提升性能）
+     * @param connectionId 连接ID
+     * @param receiver 接收者对象
+     * @param slot 槽函数
+     * @return 成功返回true
+     */
+    bool connectDirectReceiver(const QString& connectionId, QObject* receiver, const char* slot);
 
 private slots:
     void onConnectionStateChanged(ConnectionState newState);
@@ -70,7 +79,7 @@ private slots:
     void onServiceHeartbeat();
 
 private:
-    // ✅ 核心架构依赖
+    // 核心架构依赖
     IEventBus* m_eventBus = nullptr;
     IStateStore* m_stateStore = nullptr;
     class LogService* m_logService = nullptr;
@@ -89,31 +98,13 @@ private:
     int m_heartbeatInterval = 60000; // 60秒
     bool m_verboseLogsEnabled = false;   // 详细日志开关
     int m_minHeartbeatLogMs = 10000;     // 心跳日志最小间隔
-    mutable QDateTime m_lastHeartbeatLogAt; 
+    mutable QDateTime m_lastHeartbeatLogAt;
     mutable int m_lastActiveConnLogged = -1;
-    
-    // 统计信息
-    struct ServiceStatistics {
-        int totalConnections = 0;
-        int activeConnections = 0;
-        int totalMessagesSent = 0;
-        int totalMessagesReceived = 0;
-        int totalErrors = 0;
-        QDateTime serviceStartTime;
-        QDateTime lastActivity;
-    } m_stats;
-    // 汇总指标（跨连接）
-    qint64 m_totalBytesSent = 0;
-    qint64 m_totalBytesReceived = 0;
-    int m_totalReconnects = 0; // 来自串口连接的重连累计（按需汇总）
-    QString m_lastErrorText;
-    QDateTime m_lastErrorAt;
     
     // 辅助方法
     std::shared_ptr<SerialConnectionInstance> createSerialConnection(const ConnectionConfig& config);
     void setupConnectionSignals(std::shared_ptr<SerialConnectionInstance> connection);
     QString generateConnectionId(CommunicationType type) const;
-    void updateServiceStatistics(const QString& operation);
     void publishState();
     ConnectionInfo createConnectionInfo(std::shared_ptr<SerialConnectionInstance> connection) const;
     bool validateConnectionConfig(const ConnectionConfig& config) const;

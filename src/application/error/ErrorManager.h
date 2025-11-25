@@ -236,6 +236,12 @@ public:
 
 signals:
     /**
+     * @brief 错误发生信号（用于QML）
+     * @param errorData 错误信息（QVariantMap格式，QML可直接访问）
+     */
+    void errorOccurred(const QVariantMap& errorData);
+    
+    /**
      * @brief 错误报告信号
      * @param errorInfo 错误信息
      */

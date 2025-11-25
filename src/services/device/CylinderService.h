@@ -5,6 +5,7 @@
 #include "../../common/types/CoreTypes.h"
 #include "../../core/event/EventBus.h"
 #include "../../core/state/StateStore.h"
+#include "../../core/command/CommandBus.h"
 #include <QObject>
 #include <QMap>
 #include <QMutex>
@@ -15,9 +16,8 @@
 namespace RCS {
 
 // 前向声明
-class ICommunicationService;
 class LogService;
-class ConfigurationManager;
+class ErrorManager;
 
 /**
  * @brief 油缸服务
@@ -41,9 +41,9 @@ public:
     // ========== 依赖注入 ==========
     void setEventBus(IEventBus* eventBus);
     void setStateStore(IStateStore* stateStore);
-    void setCommunicationService(ICommunicationService* commService);
+    void setCommandBus(ICommandBus* commandBus);
     void setLogService(LogService* logService);
-    void setConfigurationManager(ConfigurationManager* configManager);
+    void setErrorManager(ErrorManager* errorManager);
     
     /**
      * @brief 设置串口连接ID
@@ -154,6 +154,11 @@ private slots:
     void onSerialDataReceived(const QString& connectionId, const CommunicationMessage& message);
     
     /**
+     * @brief 处理串口数据发送事件
+     */
+    void onSerialDataSent(std::shared_ptr<IEvent> event);
+    
+    /**
      * @brief 超时检测定时器
      */
     void onTimeoutCheck();
@@ -164,7 +169,8 @@ private:
      */
     struct CylinderRuntimeState {
         CylinderParams params;              // 油缸参数
-        CylinderStateEnum currentState;     // 当前状态
+        CylinderStateEnum currentState;     // 当前状态（协议层）
+        CylinderStatus cylinderStatus;      // 油缸状态（业务层）
         float currentPosition;              // 当前位置 (mm)
         QDateTime lastUpdateTime;           // 最后更新时间
         QDateTime operationStartTime;       // 操作开始时间
@@ -174,6 +180,7 @@ private:
         
         CylinderRuntimeState() {
             currentState = CylinderStateEnum::IDLE;
+            cylinderStatus = CylinderStatus::Disconnected;
             currentPosition = 0.0f;
             lastUpdateTime = QDateTime::currentDateTime();
             operationStartTime = QDateTime();
@@ -218,12 +225,30 @@ private:
      */
     void checkOperationTimeout(quint8 cylinderId);
     
+    /**
+     * @brief 更新油缸状态（CylinderStatus）
+     */
+    void updateCylinderStatus(quint8 cylinderId);
+    
+    /**
+     * @brief 检查油缸是否连接
+     */
+    bool isCylinderConnected(quint8 cylinderId) const;
+    
+    /**
+     * @brief 获取油缸状态（CylinderStatus）
+     */
+    CylinderStatus getCylinderStatus(quint8 cylinderId) const;
+    
     // ========== 依赖项 ==========
     IEventBus* m_eventBus;
     IStateStore* m_stateStore;
-    ICommunicationService* m_commService;
+    ICommandBus* m_commandBus;
     LogService* m_logService;
-    ConfigurationManager* m_configManager;
+    ErrorManager* m_errorManager;
+    
+    // ========== 连接超时常量 ==========
+    static constexpr int CONNECTION_TIMEOUT_MS = 3000;  // 连接超时（3秒）
     
     // ========== 油缸状态管理 ==========
     QMap<quint8, CylinderRuntimeState> m_cylinders;  // cylinderId -> State
@@ -231,6 +256,12 @@ private:
     
     // ========== 通信和配置 ==========
     QString m_serialConnectionId;                    // 串口连接ID
+    
+    // 事件订阅ID
+    QString m_dataSentSubscriptionId;
+    
+    // 待确认的发送请求（messageId -> cylinderId）
+    QMap<QString, quint8> m_pendingSends;
     
     // ========== 超时检测 ==========
     QTimer* m_timeoutCheckTimer;                     // 超时检测定时器

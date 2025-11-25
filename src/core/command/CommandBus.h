@@ -90,7 +90,7 @@ private:
     QTimer* m_processTimer;
     bool m_isProcessing = false;
     bool m_isPaused = false;
-    bool m_asyncMode = true;
+    bool m_asyncMode = false;  // 改为同步模式，避免命令排队延迟
     
     // 处理器管理
     mutable QMutex m_handlerMutex;

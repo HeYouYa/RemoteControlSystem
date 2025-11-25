@@ -5,6 +5,7 @@
 #include "../../common/types/CoreTypes.h"
 #include "../../core/event/EventBus.h"
 #include "../../core/state/StateStore.h"
+#include "../../core/command/CommandBus.h"
 #include <QObject>
 #include <QMap>
 #include <QMutex>
@@ -12,9 +13,6 @@
 #include <memory>
 
 namespace RCS {
-
-// 前向声明
-class ICommunicationService;
 
 /**
  * @brief 电机服务
@@ -40,9 +38,9 @@ public:
      */
     void setEventBus(IEventBus* eventBus);
     void setStateStore(IStateStore* stateStore);
-    void setCommunicationService(ICommunicationService* commService);
+    void setCommandBus(ICommandBus* commandBus);
     void setLogService(class LogService* logService);
-    void setConfigurationManager(class ConfigurationManager* configManager);
+    void setErrorManager(class ErrorManager* errorManager);
     
     /**
      * @brief 设置串口连接ID
@@ -86,6 +84,11 @@ public:
      * @brief 获取电机状态
      */
     MotorInfo getMotorState(quint8 motorId) const;
+    
+    /**
+     * @brief 获取电机状态枚举
+     */
+    RCS::MotorStatus getMotorStatus(quint8 motorId) const;
     
     /**
      * @brief 获取电机参数
@@ -132,6 +135,11 @@ private slots:
      */
     void onSerialDataReceived(const QString& connectionId, const CommunicationMessage& message);
     
+    /**
+     * @brief 处理串口数据发送事件
+     */
+    void onSerialDataSent(std::shared_ptr<IEvent> event);
+    
 private:
     /**
      * @brief 电机状态信息
@@ -141,10 +149,12 @@ private:
         MotorInfo currentInfo;     // 当前状态
         QDateTime lastUpdateTime;  // 最后更新时间
         bool isCalibrating;        // 是否正在校准
+        MotorStatus motorStatus;  // 电机状态枚举
         
         MotorState() {
             isCalibrating = false;
             lastUpdateTime = QDateTime::currentDateTime();
+            motorStatus = MotorStatus::Disconnected;
         }
     };
     
@@ -181,12 +191,27 @@ private:
     quint8 checkTorqueLimit(quint8 motorId, quint8 torque);
     void checkTemperatureProtection(quint8 motorId, qint8 temperature);
     
+    /**
+     * @brief 更新电机状态枚举
+     * @param motorId 电机ID
+     * @param info 电机信息
+     * @return 更新后的状态
+     */
+    MotorStatus updateMotorStatus(quint8 motorId, const MotorInfo& info);
+    
+    /**
+     * @brief 检查电机连接状态（基于超时）
+     * @param motorId 电机ID
+     * @return 是否连接
+     */
+    bool isMotorConnected(quint8 motorId) const;
+    
     // 依赖项
     IEventBus* m_eventBus;
     IStateStore* m_stateStore;
-    ICommunicationService* m_commService;
+    ICommandBus* m_commandBus;
     class LogService* m_logService;
-    class ConfigurationManager* m_configManager;
+    class ErrorManager* m_errorManager;
     
     // 电机状态管理
     QMap<quint8, MotorState> m_motors;  // motorId -> MotorState
@@ -194,20 +219,28 @@ private:
     
     // 串口连接ID（用于发送数据）
     QString m_serialConnectionId;
+    
+    // 事件订阅ID
+    QString m_dataSentSubscriptionId;
+    
+    // 待确认的发送请求（messageId -> motorId）
+    QMap<QString, quint8> m_pendingSends;
 
     // ====== 设备侧节流/合并（限频+合并，减少总线与存储压力）======
-    QTimer m_flushTimer;                          // 批量刷新定时器（默认10~20ms可调）
+    QTimer m_flushTimer;                          // 批量刷新定时器
     QMap<quint8, MotorInfo> m_pendingInfos;       // 等待发布的最新电机状态（last-write-wins）
+    QMap<quint8, MotorInfo> m_lastPublishedInfo;  // 上次发布的状态（用于变化检测）
     QMap<quint8, QDateTime> m_lastPublishTime;    // 上次发布时间（用于低频限流）
-    static constexpr int FLUSH_INTERVAL_MS = 16;  // 刷新周期，~60Hz
-    static constexpr int MIN_PUBLISH_INTERVAL_MS = 20; // 单个电机最小发布间隔，~50Hz
+    static constexpr int FLUSH_INTERVAL_MS = 50;  // 刷新周期改为50ms，~20Hz
+    static constexpr int MIN_PUBLISH_INTERVAL_MS = 100; // 最小发布间隔改为100ms，~10Hz
+    static constexpr double SIGNIFICANT_CHANGE_THRESHOLD = 2.0; // 显著变化阈值
     void startFlushTimer();
     void stopFlushTimer();
     void flushPending();
+    bool hasSignificantChange(const MotorInfo& oldInfo, const MotorInfo& newInfo) const;
     
 };
 
 } // namespace RCS
 
 #endif // RCS_MOTOR_SERVICE_H
-

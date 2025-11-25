@@ -52,10 +52,7 @@ enum class DeviceStatus {
  */
 enum class ConnectionState {
     Disconnected = 0,
-    Connecting,
-    Connected,
-    Reconnecting,
-    Error
+    Connected
 };
 
 /**
@@ -187,10 +184,7 @@ struct DeviceStatistics {
 enum class CommunicationType {
     Unknown = 0,
     SerialPort,     // 串口通信
-    TCP,            // TCP网络通信
     UDP,            // UDP网络通信
-    WebSocket,      // WebSocket通信
-    Bluetooth       // 蓝牙通信
 };
 
 /**
@@ -347,7 +341,28 @@ enum class CameraControlMode {
 };
 
 /**
- * @brief 视频流状态
+ * @brief 相机连接状态（Layer 1）
+ * 基于UDP探测的相机可达性状态
+ */
+enum class CameraConnectionState {
+    Offline = 0,     // 离线：UDP探测失败或超时
+    Probing,         // 探测中：正在发送UDP探测包
+    Online           // 在线：UDP探测成功，相机可达
+};
+
+/**
+ * @brief 视频状态（Layer 2）
+ * 包含视频播放和录制状态
+ */
+enum class VideoState {
+    Stopped = 0,     // 已停止：无视频流，未录制
+    Playing,         // 播放中：有视频流，未录制
+    Recording        // 录制中：有视频流，正在录制
+};
+
+/**
+ * @brief 视频流状态（已废弃，保留用于兼容）
+ * @deprecated 使用 VideoState 替代
  */
 enum class VideoStreamState {
     Idle = 0,        // 空闲
@@ -359,7 +374,8 @@ enum class VideoStreamState {
 };
 
 /**
- * @brief 录制状态
+ * @brief 录制状态（已废弃，保留用于兼容）
+ * @deprecated 录制状态已合并到 VideoState
  */
 enum class RecordingState {
     Idle = 0,        // 空闲
@@ -423,43 +439,42 @@ struct CameraInfo {
     quint8 camera_id;                // 设备ID
     QString name;                    // 名称
 
-    // 连接状态
-    bool control_connected;          // UDP控制连接状态
-    bool video_connected;            // RTSP视频连接状态
-    QString connectionStatus;        // 整体连接状态描述
+    // ==================== 新的两层状态模型 ====================
+    CameraConnectionState connectionState;  // Layer 1: 相机连接状态 (Offline/Probing/Online)
+    VideoState videoState;                  // Layer 2: 视频状态 (Stopped/Playing/Recording)
 
-    // PTZ当前状态
+    // ==================== PTZ当前状态 ====================
     float currentPan;                // 当前水平角度
     float currentTilt;               // 当前垂直角度
     float currentZoom;               // 当前缩放倍数
 
-    // 视频流状态
-    VideoStreamState streamState;    // 流状态
+    // ==================== 视频流内部状态 ====================
+    VideoStreamState streamState;    // 内部流状态 (Idle/Starting/Streaming/Paused)
     quint16 currentFps;              // 当前帧率
     quint32 droppedFrames;           // 丢帧数
 
-    // 录制状态
+    // ==================== 录制状态 ====================
     RecordingState recordingState;   // 录制状态
     QString recordingFilePath;       // 当前录制文件路径
     qint64 recordingDuration;        // 录制时长(秒)
 
-    // 控制模式
-    CameraControlMode controlMode;   // 控制模式
+    // ==================== 控制模式 ====================
+    CameraControlMode controlMode;   // 控制模式 (Manual/AutoTrack)
 
-    // 跟踪信息（自动模式）
+    // ==================== 跟踪信息（自动模式）====================
     bool isTracking;                 // 是否正在跟踪
     QRectF trackingBox;              // 跟踪框
     float trackingConfidence;        // 跟踪置信度
 
-    // 错误信息
+    // ==================== 错误信息 ====================
     QString errorMessage;            // 错误消息
     QDateTime lastUpdate;            // 最后更新时间
 
     // 默认构造函数
     CameraInfo()
         : camera_id(0)
-        , control_connected(false)
-        , video_connected(false)
+        , connectionState(CameraConnectionState::Offline)
+        , videoState(VideoState::Stopped)
         , currentPan(0.0f)
         , currentTilt(0.0f)
         , currentZoom(1.0f)
@@ -510,6 +525,31 @@ struct TrackingTarget {
 };
 
 // ==================== 电机相关类型 ====================
+
+/**
+ * @brief 电机状态枚举
+ * 用于表示电机的运行状态，包含连接状态和运行方向
+ */
+enum class MotorStatus {
+    Disconnected = 0,   ///< 未连接：超时未收到数据
+    Idle,               ///< 待机：已连接但速度为0
+    Forward,            ///< 正转：速度 > 0
+    Reverse,            ///< 反转：速度 < 0
+    Error               ///< 错误：温度过高或其他异常
+};
+
+/**
+ * @brief 油缸状态枚举
+ * 用于表示油缸的连接状态和运行状态
+ * 与电机状态设计保持一致（5个状态）
+ */
+enum class CylinderStatus {
+    Disconnected = 0,   ///< 未连接：超时未收到数据
+    Idle,               ///< 待机：已连接但未运行（包含IDLE、EXTENDED、RETRACTED）
+    Extending,          ///< 伸出：正在伸出
+    Retracting,         ///< 缩回：正在缩回
+    Error               ///< 错误：操作超时或其他异常
+};
 
 /**
  * @brief 电机状态
@@ -760,6 +800,8 @@ Q_DECLARE_METATYPE(RCS::MotorCommand)
 Q_DECLARE_METATYPE(RCS::CylinderState)
 Q_DECLARE_METATYPE(RCS::CylinderCommand)
 Q_DECLARE_METATYPE(RCS::JoystickState)
+Q_DECLARE_METATYPE(RCS::MotorStatus)
+Q_DECLARE_METATYPE(RCS::CylinderStatus)
 Q_DECLARE_METATYPE(RCS::MotorControlType)
 Q_DECLARE_METATYPE(RCS::MotorInfo)
 Q_DECLARE_METATYPE(RCS::MotorParams)
@@ -769,6 +811,8 @@ Q_DECLARE_METATYPE(RCS::CylinderInfo)
 Q_DECLARE_METATYPE(RCS::CylinderParams)
 Q_DECLARE_METATYPE(RCS::CameraCmdId)
 Q_DECLARE_METATYPE(RCS::CameraControlMode)
+Q_DECLARE_METATYPE(RCS::CameraConnectionState)
+Q_DECLARE_METATYPE(RCS::VideoState)
 Q_DECLARE_METATYPE(RCS::VideoStreamState)
 Q_DECLARE_METATYPE(RCS::RecordingState)
 Q_DECLARE_METATYPE(RCS::CameraInfo)

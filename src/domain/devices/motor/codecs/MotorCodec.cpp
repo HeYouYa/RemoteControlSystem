@@ -36,7 +36,7 @@ std::optional<MotorInfo> MotorCodec::parseFeedback(const QByteArray& data)
 {
     // 验证数据长度
     if (data.size() != static_cast<int>(sizeof(MotorInfo))) {
-        qWarning() << "[MotorCodec] 反馈数据长度错误，期望:" << sizeof(MotorInfo) 
+        qWarning() << "[MotorCodec] 反馈数据长度错误，期望:" << sizeof(MotorInfo)
                    << "实际:" << data.size();
         return std::nullopt;
     }
