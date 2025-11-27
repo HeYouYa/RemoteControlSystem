@@ -1,11 +1,9 @@
 #include "SerialTestViewModel.h"
-#include "../commands/SerialCommands.h"
-#include "../events/SerialEvents.h"
+#include "../services/communication/CommunicationService.h"
 #include "../infrastructure/serialport/MessageProtocol.h"
 #include <QDebug>
 #include <QDateTime>
 #include <QUuid>
-#include <memory>
 
 Q_LOGGING_CATEGORY(serialTestViewModel, "RCS.SerialTestViewModel")
 
@@ -25,111 +23,55 @@ SerialTestViewModel::SerialTestViewModel(QObject* parent)
 
 SerialTestViewModel::~SerialTestViewModel()
 {
-    // 取消事件订阅
-    if (m_eventBus) {
-        if (!m_stateChangedSubscriptionId.isEmpty()) {
-            m_eventBus->unsubscribe(m_stateChangedSubscriptionId);
-        }
-        if (!m_dataReceivedSubscriptionId.isEmpty()) {
-            m_eventBus->unsubscribe(m_dataReceivedSubscriptionId);
-        }
-        if (!m_dataSentSubscriptionId.isEmpty()) {
-            m_eventBus->unsubscribe(m_dataSentSubscriptionId);
-        }
-        if (!m_errorSubscriptionId.isEmpty()) {
-            m_eventBus->unsubscribe(m_errorSubscriptionId);
-        }
-    }
-    
-    // 如果连接中，发送断开命令
-    if (m_isConnected && m_commandBus) {
-        auto cmd = std::make_shared<DisconnectSerialCommand>(m_connectionId);
-        m_commandBus->execute(cmd);
+    // 如果连接中，断开连接
+    if (m_isConnected && m_communicationService && !m_connectionId.isEmpty()) {
+        m_communicationService->closeConnection(m_connectionId);
     }
     
     qCDebug(serialTestViewModel) << "销毁串口测试ViewModel";
 }
 
 // 依赖注入方法
-void SerialTestViewModel::setCommandBus(ICommandBus* commandBus)
+void SerialTestViewModel::setCommunicationService(CommunicationService* communicationService)
 {
-    m_commandBus = commandBus;
-    qCDebug(serialTestViewModel) << "命令总线已注入";
+    m_communicationService = communicationService;
+    qCDebug(serialTestViewModel) << "通信服务已注入";
+    
+    // 连接信号
+    if (m_communicationService) {
+        connect(m_communicationService, &CommunicationService::connectionStateChanged,
+                this, &SerialTestViewModel::onConnectionStateChanged);
+        connect(m_communicationService, &CommunicationService::messageReceived,
+                this, &SerialTestViewModel::onMessageReceived);
+        connect(m_communicationService, &CommunicationService::messageSent,
+                this, [this](const QString& connectionId, const QString& messageId, bool success) {
+                    // 注意：这里需要获取payload，但信号中没有提供，所以我们在发送时就显示
+                    // 这个槽函数主要用于更新统计信息
+                    if (connectionId == m_connectionId) {
+                        m_messagesSent++;
+                        emit statisticsChanged();
+                        if (!success) {
+                            setLastError("发送失败: " + messageId);
+                        }
+                    }
+                });
+        connect(m_communicationService, &CommunicationService::connectionError,
+                this, &SerialTestViewModel::onConnectionError);
+        
+        // ⚠️ 关键修复：注入后立即检查现有连接，不要延迟
+        checkExistingConnection();
+    }
 }
 
 void SerialTestViewModel::setEventBus(IEventBus* eventBus)
 {
     m_eventBus = eventBus;
     qCDebug(serialTestViewModel) << "事件总线已注入";
-    
-    // 设置事件订阅
-    setupEventSubscriptions();
-}
-
-void SerialTestViewModel::setStateStore(IStateStore* stateStore)
-{
-    m_stateStore = stateStore;
-    qCDebug(serialTestViewModel) << "状态存储已注入";
 }
 
 void SerialTestViewModel::setupEventSubscriptions()
 {
-    if (!m_eventBus) {
-        qCWarning(serialTestViewModel) << "事件总线未初始化，无法订阅事件";
-        return;
-    }
-    
-    // 订阅串口连接状态变更事件
-    m_stateChangedSubscriptionId = m_eventBus->subscribe(
-        "SERIAL_CONNECTION_STATE_CHANGED",
-        [this](std::shared_ptr<IEvent> event) {
-            auto stateEvent = std::dynamic_pointer_cast<SerialConnectionStateChangedEvent>(event);
-            if (stateEvent && stateEvent->connectionId() == m_connectionId) {
-                onConnectionStateChanged(stateEvent->connectionId(), stateEvent->newState());
-            }
-        }
-    );
-    
-    // 订阅串口数据接收事件
-    m_dataReceivedSubscriptionId = m_eventBus->subscribe(
-        "SERIAL_DATA_RECEIVED",
-        [this](std::shared_ptr<IEvent> event) {
-            auto dataEvent = std::dynamic_pointer_cast<SerialDataReceivedEvent>(event);
-            if (dataEvent && dataEvent->connectionId() == m_connectionId) {
-                CommunicationMessage msg = dataEvent->message();
-                onMessageReceived(dataEvent->connectionId(), msg);
-            }
-        }
-    );
-    
-    // 订阅串口数据发送事件
-    m_dataSentSubscriptionId = m_eventBus->subscribe(
-        "SERIAL_DATA_SENT",
-        [this](std::shared_ptr<IEvent> event) {
-            auto dataEvent = std::dynamic_pointer_cast<SerialDataSentEvent>(event);
-            if (dataEvent && dataEvent->connectionId() == m_connectionId) {
-                onMessageSent(dataEvent->connectionId(), 
-                            dataEvent->messageId(), 
-                            dataEvent->payload(),
-                            dataEvent->success());
-            }
-        }
-    );
-    
-    // 订阅串口错误事件
-    m_errorSubscriptionId = m_eventBus->subscribe(
-        "SERIAL_ERROR",
-        [this](std::shared_ptr<IEvent> event) {
-            auto errorEvent = std::dynamic_pointer_cast<SerialErrorEvent>(event);
-            if (errorEvent && errorEvent->connectionId() == m_connectionId) {
-                QVariantMap data = errorEvent->getData();
-                QString error = data.value("error").toString();
-                onConnectionError(errorEvent->connectionId(), error);
-            }
-        }
-    );
-    
-    qCDebug(serialTestViewModel) << "事件订阅设置完成";
+    // 不再需要订阅事件，改用直接连接CommunicationService的信号
 }
 
 void SerialTestViewModel::initializeDefaultValues()
@@ -350,40 +292,72 @@ void SerialTestViewModel::connectToPort()
         return;
     }
     
-    if (!m_commandBus) {
-        setLastError("命令总线未初始化");
-        emit operationResult("连接", false, "命令总线未初始化");
-        qCCritical(serialTestViewModel) << "命令总线为空指针!";
+    if (!m_communicationService) {
+        setLastError("通信服务未初始化");
+        emit operationResult("连接", false, "通信服务未初始化");
+        qCCritical(serialTestViewModel) << "通信服务为空指针!";
         return;
     }
     
-    // 生成连接ID
-    m_connectionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    
-    // 解析端口名（去掉描述部分，例如 "ttyUSB0 (USB Serial)" -> "ttyUSB0"）
-    QString portName = m_selectedPort.split(" (").first();
-    
-    // 创建连接配置
-    ConnectionConfig config = createConnectionConfig();
-    qCDebug(serialTestViewModel) << "连接配置:";
-    qCDebug(serialTestViewModel) << "  连接ID:" << config.connectionId;
-    qCDebug(serialTestViewModel) << "  端口名:" << config.parameters["portName"].toString();
-    qCDebug(serialTestViewModel) << "  波特率:" << config.parameters["baudRate"].toInt();
-    
-    // 发送连接命令（使用解析后的端口名和生成的连接ID）
-    auto cmd = std::make_shared<ConnectSerialCommand>(
-        m_connectionId,
-        portName,
-        m_selectedBaudRate
-    );
-    
-    qCDebug(serialTestViewModel) << "执行连接命令...";
-    m_commandBus->execute(cmd);
-    
-    updateConnectionStatus("连接中...");
-    emit connectionIdChanged();
-    
-    qCDebug(serialTestViewModel) << "连接命令已执行，等待事件响应...";
+    // ========== 方案3: 智能检测现有连接 ==========
+    // 1. 先检查是否已存在 SERIAL_MAIN 连接
+    if (m_communicationService->hasConnection("SERIAL_MAIN")) {
+        qCDebug(serialTestViewModel) << "检测到现有的 SERIAL_MAIN 连接";
+        
+        m_connectionId = "SERIAL_MAIN";
+        emit connectionIdChanged();
+        
+        // 2. 同步当前连接状态
+        ConnectionState currentState = m_communicationService->getConnectionState("SERIAL_MAIN");
+        qCDebug(serialTestViewModel) << "SERIAL_MAIN 当前状态:" << static_cast<int>(currentState);
+        
+        if (currentState == ConnectionState::Connected) {
+            // 连接已建立，直接更新UI状态
+            qCDebug(serialTestViewModel) << "SERIAL_MAIN 已连接，同步状态到UI";
+            m_isConnected = true;
+            updateConnectionStatus("已连接");
+            emit connectionStateChanged();
+            emit operationResult("连接", true, "使用现有连接 SERIAL_MAIN");
+        } else {
+            // 连接对象存在但未连接，尝试建立连接
+            qCDebug(serialTestViewModel) << "SERIAL_MAIN 未连接，尝试建立连接...";
+            updateConnectionStatus("连接中...");
+            
+            if (m_communicationService->connectConnection("SERIAL_MAIN")) {
+                qCDebug(serialTestViewModel) << "SERIAL_MAIN 连接命令已执行，等待事件响应...";
+            } else {
+                setLastError("建立 SERIAL_MAIN 连接失败");
+                emit operationResult("连接", false, "建立 SERIAL_MAIN 连接失败");
+                qCCritical(serialTestViewModel) << "建立 SERIAL_MAIN 连接失败!";
+                m_connectionId.clear();
+                emit connectionIdChanged();
+            }
+        }
+    } else {
+        // 3. SERIAL_MAIN 不存在，创建新连接（测试模式）
+        qCDebug(serialTestViewModel) << "SERIAL_MAIN 不存在，创建新连接用于测试";
+        
+        ConnectionConfig config = createConnectionConfig();
+        qCDebug(serialTestViewModel) << "连接配置:";
+        qCDebug(serialTestViewModel) << "  端口名:" << config.parameters["portName"].toString();
+        qCDebug(serialTestViewModel) << "  波特率:" << config.parameters["baudRate"].toInt();
+        
+        // 创建连接
+        qCDebug(serialTestViewModel) << "创建串口连接...";
+        m_connectionId = m_communicationService->createConnection(config);
+        
+        if (m_connectionId.isEmpty()) {
+            setLastError("创建连接失败");
+            emit operationResult("连接", false, "创建连接失败");
+            qCCritical(serialTestViewModel) << "创建连接失败!";
+            return;
+        }
+        
+        updateConnectionStatus("连接中...");
+        emit connectionIdChanged();
+        
+        qCDebug(serialTestViewModel) << "连接命令已执行，等待事件响应...";
+    }
 }
 
 void SerialTestViewModel::disconnectFromPort()
@@ -393,14 +367,13 @@ void SerialTestViewModel::disconnectFromPort()
         return;
     }
     
-    if (!m_commandBus) {
-        setLastError("命令总线未初始化");
+    if (!m_communicationService) {
+        setLastError("通信服务未初始化");
         return;
     }
     
-    // 发送断开连接命令
-    auto cmd = std::make_shared<DisconnectSerialCommand>(m_connectionId);
-    m_commandBus->execute(cmd);
+    // 断开连接
+    m_communicationService->closeConnection(m_connectionId);
     
     updateConnectionStatus("断开中...");
     qCDebug(serialTestViewModel) << "断开命令已执行";
@@ -420,9 +393,9 @@ void SerialTestViewModel::sendMessage()
         return;
     }
     
-    if (!m_commandBus) {
-        setLastError("命令总线未初始化");
-        emit operationResult("发送", false, "命令总线未初始化");
+    if (!m_communicationService) {
+        setLastError("通信服务未初始化");
+        emit operationResult("发送", false, "通信服务未初始化");
         return;
     }
     
@@ -441,9 +414,21 @@ void SerialTestViewModel::sendMessage()
         appendReceivedData(sentLine);
     }
     
-    // 发送数据命令
-    auto cmd = std::make_shared<SendSerialDataCommand>(m_connectionId, data);
-    m_commandBus->execute(cmd);
+    // 创建消息并发送
+    CommunicationMessage message;
+    message.messageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    message.payload = data;
+    message.timestamp = QDateTime::currentDateTime();
+    
+    bool success = m_communicationService->sendMessage(m_connectionId, message);
+    if (!success) {
+        setLastError("发送失败");
+        emit operationResult("发送", false, "发送失败");
+        return;
+    }
+    
+    // 更新统计
+    m_bytesSent += data.size();
     
     qCDebug(serialTestViewModel) << "发送命令已执行，数据长度:" << data.size();
     emit operationResult("发送", true, QString("发送 %1 字节").arg(data.size()));
@@ -535,27 +520,6 @@ void SerialTestViewModel::onConnectionStateChanged(const QString& connectionId, 
     }
     
     qCDebug(serialTestViewModel) << "连接状态变化:" << connectionId << "状态:" << static_cast<int>(state);
-    
-    // 如果连接成功，发布事件通知其他模块（如MotorService）使用这个连接
-    if (state == ConnectionState::Connected && m_isConnected && m_eventBus) {
-        qCDebug(serialTestViewModel) << "发布串口连接就绪事件，connectionId:" << m_connectionId;
-        
-        // 通过StateStore共享连接ID
-        if (m_stateStore) {
-            // 创建Action更新状态
-            QVariantMap actionPayload;
-            actionPayload["type"] = "UPDATE_SERIAL_CONNECTION";
-            actionPayload["connectionId"] = m_connectionId;
-            actionPayload["portName"] = m_selectedPort;
-            
-            // 直接使用dispatch更新全局状态
-            QVariantMap state = m_stateStore->getState();
-            state["activeSerialConnection"] = m_connectionId;
-            // 注意：StateStore的API可能不支持直接setState
-            // 所以这里记录日志，MotorService会从onSerialDataReceived中获取
-            qCDebug(serialTestViewModel) << "活动串口连接ID:" << m_connectionId;
-        }
-    }
 }
 
 void SerialTestViewModel::onMessageReceived(const QString& connectionId, const CommunicationMessage& message)
@@ -626,38 +590,6 @@ void SerialTestViewModel::onMessageReceived(const QString& connectionId, const C
     }
 }
 
-void SerialTestViewModel::onMessageSent(const QString& connectionId, const QString& messageId, const QByteArray& payload, bool success)
-{
-    if (connectionId != m_connectionId) {
-        return;
-    }
-    
-    // 应用数据过滤
-    if (m_dataFilter == 1) {  // 只显示接收
-        m_messagesSent++;
-        emit statisticsChanged();
-        return;
-    }
-    
-    // 显示发送的数据（HEX格式）
-    QString timestamp = QDateTime::currentDateTime().toString("hh:mm:ss.zzz");
-    QString formattedData = payload.toHex(' ').toUpper();
-    QString status = success ? "" : " (失败)";
-    QString sentLine = QString("[%1] TX (%2字节)%3: %4\n")
-        .arg(timestamp)
-        .arg(payload.size())
-        .arg(status)
-        .arg(formattedData);
-    
-    appendReceivedData(sentLine);
-    
-    m_messagesSent++;
-    emit statisticsChanged();
-    
-    if (!success) {
-        setLastError("发送失败: " + messageId);
-    }
-}
 
 void SerialTestViewModel::onConnectionError(const QString& connectionId, const QString& error)
 {
@@ -696,7 +628,6 @@ void SerialTestViewModel::onStatisticsUpdateTimer()
 ConnectionConfig SerialTestViewModel::createConnectionConfig() const
 {
     ConnectionConfig config;
-    config.connectionId = QString("SerialTest_%1").arg(QDateTime::currentMSecsSinceEpoch());
     config.type = CommunicationType::SerialPort;
     config.name = QString("串口测试 - %1").arg(m_selectedPort);
     
@@ -786,6 +717,49 @@ void SerialTestViewModel::setLastError(const QString& error)
     if (m_lastError != error) {
         m_lastError = error;
         emit lastErrorChanged();
+    }
+}
+
+void SerialTestViewModel::checkExistingConnection()
+{
+    qCDebug(serialTestViewModel) << "=== 检查现有连接 ===";
+    
+    if (!m_communicationService) {
+        qCDebug(serialTestViewModel) << "通信服务未注入，跳过检查";
+        return;
+    }
+    
+    // 检查 SERIAL_MAIN 连接是否存在
+    if (m_communicationService->hasConnection("SERIAL_MAIN")) {
+        qCDebug(serialTestViewModel) << "检测到现有的 SERIAL_MAIN 连接";
+        
+        // ⚠️ 关键修复：先设置 m_connectionId，这样后续的信号才能被正确处理
+        m_connectionId = "SERIAL_MAIN";
+        emit connectionIdChanged();
+        
+        // 获取当前状态
+        ConnectionState currentState = m_communicationService->getConnectionState("SERIAL_MAIN");
+        qCDebug(serialTestViewModel) << "SERIAL_MAIN 当前状态:" << static_cast<int>(currentState);
+        
+        if (currentState == ConnectionState::Connected) {
+            // 同步连接状态到 UI
+            qCDebug(serialTestViewModel) << "SERIAL_MAIN 已连接，同步状态到 UI";
+            m_isConnected = true;
+            updateConnectionStatus("已连接");
+            emit connectionStateChanged();
+            
+            qCDebug(serialTestViewModel) << "UI 状态已同步: isConnected=" << m_isConnected 
+                                        << ", connectionId=" << m_connectionId
+                                        << ", status=" << m_connectionStatus;
+        } else {
+            qCDebug(serialTestViewModel) << "SERIAL_MAIN 存在但未连接，状态:" << static_cast<int>(currentState);
+            // 即使未连接，也保持 m_connectionId，这样后续的状态变化信号可以被正确处理
+            m_isConnected = false;
+            updateConnectionStatus("未连接");
+            emit connectionStateChanged();
+        }
+    } else {
+        qCDebug(serialTestViewModel) << "SERIAL_MAIN 连接不存在";
     }
 }
 

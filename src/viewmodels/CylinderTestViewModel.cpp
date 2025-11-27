@@ -1,7 +1,6 @@
 #include "CylinderTestViewModel.h"
-#include "../core/command/CommandBus.h"
 #include "../core/event/EventBus.h"
-#include "../commands/DeviceCommands.h"
+#include "../services/device/CylinderService.h"
 #include "../events/DeviceEvents.h"
 #include "../common/types/CoreTypes.h"
 #include <QDebug>
@@ -13,7 +12,7 @@ namespace RCS {
 
 CylinderTestViewModel::CylinderTestViewModel(QObject* parent)
     : QObject(parent)
-    , m_commandBus(nullptr)
+    , m_cylinderService(nullptr)
     , m_eventBus(nullptr)
     , m_isConnected(false)
     , m_connectedCylinderCount(0)
@@ -46,10 +45,10 @@ CylinderTestViewModel::~CylinderTestViewModel()
 
 // ========== 依赖注入 ==========
 
-void CylinderTestViewModel::setCommandBus(ICommandBus* commandBus)
+void CylinderTestViewModel::setCylinderService(CylinderService* cylinderService)
 {
-    m_commandBus = commandBus;
-    qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] CommandBus已注入";
+    m_cylinderService = cylinderService;
+    qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] CylinderService已注入";
 }
 
 void CylinderTestViewModel::setEventBus(IEventBus* eventBus)
@@ -90,9 +89,9 @@ void CylinderTestViewModel::subscribeToEvents()
 
 void CylinderTestViewModel::extendCylinder(int cylinderId)
 {
-    if (!m_commandBus) {
-        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CommandBus未设置";
-        emit operationResult(false, "CommandBus未设置");
+    if (!m_cylinderService) {
+        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CylinderService未设置";
+        emit operationResult(false, "CylinderService未设置");
         return;
     }
     
@@ -104,17 +103,21 @@ void CylinderTestViewModel::extendCylinder(int cylinderId)
     
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 伸出油缸" << cylinderId;
     
-    auto command = std::make_shared<ExtendCylinderCommand>(static_cast<quint8>(cylinderId));
-    m_commandBus->execute(command);
-    
-    setStatusMessage(QString("油缸%1正在伸出...").arg(cylinderId));
+    bool success = m_cylinderService->extendCylinder(static_cast<quint8>(cylinderId));
+    if (success) {
+        setStatusMessage(QString("油缸%1正在伸出...").arg(cylinderId));
+        emit operationResult(true, QString("油缸%1伸出命令已发送").arg(cylinderId));
+    } else {
+        setStatusMessage(QString("油缸%1伸出失败").arg(cylinderId));
+        emit operationResult(false, QString("油缸%1伸出失败").arg(cylinderId));
+    }
 }
 
 void CylinderTestViewModel::retractCylinder(int cylinderId)
 {
-    if (!m_commandBus) {
-        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CommandBus未设置";
-        emit operationResult(false, "CommandBus未设置");
+    if (!m_cylinderService) {
+        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CylinderService未设置";
+        emit operationResult(false, "CylinderService未设置");
         return;
     }
     
@@ -126,17 +129,21 @@ void CylinderTestViewModel::retractCylinder(int cylinderId)
     
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 缩回油缸" << cylinderId;
     
-    auto command = std::make_shared<RetractCylinderCommand>(static_cast<quint8>(cylinderId));
-    m_commandBus->execute(command);
-    
-    setStatusMessage(QString("油缸%1正在缩回...").arg(cylinderId));
+    bool success = m_cylinderService->retractCylinder(static_cast<quint8>(cylinderId));
+    if (success) {
+        setStatusMessage(QString("油缸%1正在缩回...").arg(cylinderId));
+        emit operationResult(true, QString("油缸%1缩回命令已发送").arg(cylinderId));
+    } else {
+        setStatusMessage(QString("油缸%1缩回失败").arg(cylinderId));
+        emit operationResult(false, QString("油缸%1缩回失败").arg(cylinderId));
+    }
 }
 
 void CylinderTestViewModel::stopCylinder(int cylinderId)
 {
-    if (!m_commandBus) {
-        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CommandBus未设置";
-        emit operationResult(false, "CommandBus未设置");
+    if (!m_cylinderService) {
+        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CylinderService未设置";
+        emit operationResult(false, "CylinderService未设置");
         return;
     }
     
@@ -148,29 +155,40 @@ void CylinderTestViewModel::stopCylinder(int cylinderId)
     
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 停止油缸" << cylinderId;
     
-    auto command = std::make_shared<CylinderStopCommand>(static_cast<quint8>(cylinderId));
-    m_commandBus->execute(command);
-    
-    setStatusMessage(QString("油缸%1已停止").arg(cylinderId));
+    bool success = m_cylinderService->stopCylinder(static_cast<quint8>(cylinderId));
+    if (success) {
+        setStatusMessage(QString("油缸%1已停止").arg(cylinderId));
+        emit operationResult(true, QString("油缸%1停止命令已发送").arg(cylinderId));
+    } else {
+        setStatusMessage(QString("油缸%1停止失败").arg(cylinderId));
+        emit operationResult(false, QString("油缸%1停止失败").arg(cylinderId));
+    }
 }
 
 void CylinderTestViewModel::stopAllCylinders()
 {
-    if (!m_commandBus) {
-        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CommandBus未设置";
-        emit operationResult(false, "CommandBus未设置");
+    if (!m_cylinderService) {
+        qCWarning(cylinderTestViewModel) << "[CylinderTestViewModel] CylinderService未设置";
+        emit operationResult(false, "CylinderService未设置");
         return;
     }
     
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 停止所有油缸";
     
+    bool allSuccess = true;
     for (int i = 1; i <= 6; ++i) {
-        auto command = std::make_shared<CylinderStopCommand>(static_cast<quint8>(i));
-        m_commandBus->execute(command);
+        if (!m_cylinderService->stopCylinder(static_cast<quint8>(i))) {
+            allSuccess = false;
+        }
     }
     
-    setStatusMessage("所有油缸已停止");
-    emit operationResult(true, "所有油缸已停止");
+    if (allSuccess) {
+        setStatusMessage("所有油缸已停止");
+        emit operationResult(true, "所有油缸已停止");
+    } else {
+        setStatusMessage("部分油缸停止失败");
+        emit operationResult(false, "部分油缸停止失败");
+    }
 }
 
 // ========== 状态查询 ==========

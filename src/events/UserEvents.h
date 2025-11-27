@@ -18,25 +18,34 @@ class UserLoggedInEvent : public BaseEvent
 public:
     explicit UserLoggedInEvent(const UserInfo& userInfo, QObject* parent = nullptr)
         : BaseEvent("UserLoggedIn", QString(), parent)
-        , m_userInfo(userInfo)
+        , m_userId(userInfo.userId)
+        , m_username(userInfo.username)
+        , m_displayName(userInfo.displayName)
+        , m_role(userInfo.role)
     {
     }
     
     QVariantMap getData() const override
     {
         QVariantMap data;
-        data["userId"] = m_userInfo.userId;
-        data["username"] = m_userInfo.username;
-        data["displayName"] = m_userInfo.displayName;
-        data["role"] = static_cast<int>(m_userInfo.role);
+        data["userId"] = m_userId;
+        data["username"] = m_username;
+        data["displayName"] = m_displayName;
+        data["role"] = static_cast<int>(m_role);
         data["timestamp"] = QDateTime::currentDateTime();
         return data;
     }
     
-    const UserInfo& getUserInfo() const { return m_userInfo; }
+    QString getUserId() const { return m_userId; }
+    QString getUsername() const { return m_username; }
+    QString getDisplayName() const { return m_displayName; }
+    UserRole getRole() const { return m_role; }
     
 private:
-    UserInfo m_userInfo;
+    QString m_userId;
+    QString m_username;
+    QString m_displayName;
+    UserRole m_role;
 };
 
 /**
@@ -109,24 +118,30 @@ class UserCreatedEvent : public BaseEvent
 public:
     explicit UserCreatedEvent(const UserInfo& userInfo, QObject* parent = nullptr)
         : BaseEvent("UserCreated", QString(), parent)
-        , m_userInfo(userInfo)
+        , m_userId(userInfo.userId)
+        , m_username(userInfo.username)
+        , m_role(userInfo.role)
     {
     }
     
     QVariantMap getData() const override
     {
         QVariantMap data;
-        data["userId"] = m_userInfo.userId;
-        data["username"] = m_userInfo.username;
-        data["role"] = static_cast<int>(m_userInfo.role);
+        data["userId"] = m_userId;
+        data["username"] = m_username;
+        data["role"] = static_cast<int>(m_role);
         data["timestamp"] = QDateTime::currentDateTime();
         return data;
     }
     
-    const UserInfo& getUserInfo() const { return m_userInfo; }
+    QString getUserId() const { return m_userId; }
+    QString getUsername() const { return m_username; }
+    UserRole getRole() const { return m_role; }
     
 private:
-    UserInfo m_userInfo;
+    QString m_userId;
+    QString m_username;
+    UserRole m_role;
 };
 
 /**
@@ -139,23 +154,26 @@ class UserUpdatedEvent : public BaseEvent
 public:
     explicit UserUpdatedEvent(const UserInfo& userInfo, QObject* parent = nullptr)
         : BaseEvent("UserUpdated", QString(), parent)
-        , m_userInfo(userInfo)
+        , m_userId(userInfo.userId)
+        , m_username(userInfo.username)
     {
     }
     
     QVariantMap getData() const override
     {
         QVariantMap data;
-        data["userId"] = m_userInfo.userId;
-        data["username"] = m_userInfo.username;
+        data["userId"] = m_userId;
+        data["username"] = m_username;
         data["timestamp"] = QDateTime::currentDateTime();
         return data;
     }
     
-    const UserInfo& getUserInfo() const { return m_userInfo; }
+    QString getUserId() const { return m_userId; }
+    QString getUsername() const { return m_username; }
     
 private:
-    UserInfo m_userInfo;
+    QString m_userId;
+    QString m_username;
 };
 
 /**
@@ -252,6 +270,82 @@ public:
 private:
     QString m_userId;
     Permissions m_permissions;
+};
+
+/**
+ * @brief 会话过期事件
+ */
+class SessionExpiredEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit SessionExpiredEvent(const QString& sessionId, const QString& username, QObject* parent = nullptr)
+        : BaseEvent("SessionExpired", QString(), parent)
+        , m_sessionId(sessionId)
+        , m_username(username)
+    {
+    }
+    
+    QVariantMap getData() const override
+    {
+        QVariantMap data;
+        data["sessionId"] = m_sessionId;
+        data["username"] = m_username;
+        data["timestamp"] = QDateTime::currentDateTime();
+        return data;
+    }
+    
+    const QString& getSessionId() const { return m_sessionId; }
+    const QString& getUsername() const { return m_username; }
+    
+private:
+    QString m_sessionId;
+    QString m_username;
+};
+
+/**
+ * @brief 安全审计事件
+ */
+class SecurityAuditEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    enum class AuditType {
+        PasswordChanged,
+        PermissionDenied,
+        UnauthorizedAccess,
+        AccountLocked,
+        AccountUnlocked
+    };
+    
+    explicit SecurityAuditEvent(AuditType type, const QString& userId, const QString& details, QObject* parent = nullptr)
+        : BaseEvent("SecurityAudit", QString(), parent)
+        , m_auditType(type)
+        , m_userId(userId)
+        , m_details(details)
+    {
+    }
+    
+    QVariantMap getData() const override
+    {
+        QVariantMap data;
+        data["auditType"] = static_cast<int>(m_auditType);
+        data["userId"] = m_userId;
+        data["details"] = m_details;
+        data["timestamp"] = QDateTime::currentDateTime();
+        return data;
+    }
+    
+    AuditType getAuditType() const { return m_auditType; }
+    const QString& getUserId() const { return m_userId; }
+    const QString& getDetails() const { return m_details; }
+    
+private:
+    AuditType m_auditType;
+    QString m_userId;
+    QString m_details;
 };
 
 } // namespace RCS

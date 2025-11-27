@@ -1,0 +1,202 @@
+{
+  "error_handling": {
+    "description": "错误处理配置",
+    
+    "global_settings": {
+      "enabled": true,
+      "log_all_errors": true,
+      "notify_user": true,
+      "auto_recovery": true
+    },
+    
+    "handlers": {
+      "serial_port": {
+        "enabled": true,
+        "priority": 200,
+        "retry": {
+          "enabled": true,
+          "max_retries": 3,
+          "retry_interval": 2000,
+          "backoff_multiplier": 1.5
+        },
+        "restart": {
+          "enabled": true,
+          "restart_delay": 5000
+        },
+        "fallback": {
+          "enabled": false
+        },
+        "errors": [
+          "COMM_PORT_OPEN_FAILED",
+          "COMM_TIMEOUT",
+          "COMM_DEVICE_DISCONNECTED",
+          "COMM_WRITE_ERROR"
+        ]
+      },
+      
+      "camera": {
+        "enabled": true,
+        "priority": 200,
+        "retry": {
+          "enabled": true,
+          "max_retries": 5,
+          "retry_interval": 1000,
+          "backoff_multiplier": 2.0
+        },
+        "restart": {
+          "enabled": true,
+          "restart_delay": 3000
+        },
+        "fallback": {
+          "enabled": true,
+          "fallback_action": "use_backup_camera"
+        },
+        "errors": [
+          "DEVICE_CAMERA_OPEN_FAILED",
+          "DEVICE_CAMERA_CAPTURE_FAILED",
+          "DEVICE_CAMERA_DISCONNECTED"
+        ]
+      },
+      
+      "motor": {
+        "enabled": true,
+        "priority": 250,
+        "retry": {
+          "enabled": true,
+          "max_retries": 2,
+          "retry_interval": 1000,
+          "backoff_multiplier": 1.0
+        },
+        "restart": {
+          "enabled": true,
+          "restart_delay": 5000,
+          "emergency_stop_first": true
+        },
+        "fallback": {
+          "enabled": true,
+          "fallback_action": "switch_to_manual_mode"
+        },
+        "errors": [
+          "DEVICE_MOTOR_INIT_FAILED",
+          "DEVICE_MOTOR_COMM_ERROR",
+          "DEVICE_MOTOR_EMERGENCY_STOP"
+        ]
+      },
+      
+      "plc": {
+        "enabled": true,
+        "priority": 200,
+        "retry": {
+          "enabled": true,
+          "max_retries": 3,
+          "retry_interval": 2000,
+          "backoff_multiplier": 1.5
+        },
+        "restart": {
+          "enabled": true,
+          "restart_delay": 5000
+        },
+        "fallback": {
+          "enabled": false
+        },
+        "errors": [
+          "DEVICE_PLC_CONNECT_FAILED",
+          "DEVICE_PLC_READ_ERROR",
+          "DEVICE_PLC_WRITE_ERROR"
+        ]
+      },
+      
+      "network": {
+        "enabled": true,
+        "priority": 150,
+        "retry": {
+          "enabled": true,
+          "max_retries": 5,
+          "retry_interval": 3000,
+          "backoff_multiplier": 2.0
+        },
+        "restart": {
+          "enabled": false
+        },
+        "fallback": {
+          "enabled": true,
+          "fallback_action": "use_offline_mode"
+        },
+        "errors": [
+          "NETWORK_CONNECTION_FAILED",
+          "NETWORK_TIMEOUT",
+          "NETWORK_SERVER_UNAVAILABLE"
+        ]
+      },
+      
+      "database": {
+        "enabled": true,
+        "priority": 180,
+        "retry": {
+          "enabled": true,
+          "max_retries": 3,
+          "retry_interval": 2000,
+          "backoff_multiplier": 1.5
+        },
+        "restart": {
+          "enabled": true,
+          "restart_delay": 3000
+        },
+        "fallback": {
+          "enabled": true,
+          "fallback_action": "use_local_cache"
+        },
+        "errors": [
+          "DATABASE_CONNECTION_FAILED",
+          "DATABASE_QUERY_FAILED",
+          "DATABASE_TRANSACTION_FAILED"
+        ]
+      }
+    },
+    
+    "notification": {
+      "error_occurred": {
+        "enabled": true,
+        "show_dialog": false,
+        "show_toast": true,
+        "play_sound": true,
+        "log_to_file": true
+      },
+      "error_recovered": {
+        "enabled": true,
+        "show_dialog": false,
+        "show_toast": true,
+        "play_sound": false,
+        "log_to_file": true
+      },
+      "recovery_failed": {
+        "enabled": true,
+        "show_dialog": true,
+        "show_toast": true,
+        "play_sound": true,
+        "log_to_file": true
+      }
+    },
+    
+    "critical_errors": {
+      "description": "关键错误需要立即停止系统",
+      "errors": [
+        "SYSTEM_CRITICAL_ERROR",
+        "DEVICE_MOTOR_EMERGENCY_STOP",
+        "SAFETY_EMERGENCY_STOP",
+        "SAFETY_LIGHT_CURTAIN_TRIGGERED"
+      ],
+      "action": "emergency_stop"
+    },
+    
+    "ignorable_errors": {
+      "description": "可忽略的错误",
+      "errors": [
+        "VALIDATION_WARNING",
+        "NETWORK_SLOW_CONNECTION"
+      ]
+    }
+  }
+}
+
+

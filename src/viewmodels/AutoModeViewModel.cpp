@@ -2,7 +2,6 @@
 #include "MotorTestViewModel.h"
 #include "CylinderTestViewModel.h"
 #include "CameraTestViewModel.h"
-#include "../core/state/StateStore.h"
 #include "../core/event/EventBus.h"
 
 Q_LOGGING_CATEGORY(autoModeViewModel, "RCS.AutoModeViewModel")
@@ -15,7 +14,6 @@ AutoModeViewModel::AutoModeViewModel(QObject* parent)
     , m_cylinderViewModel(nullptr)
     , m_primaryCameraViewModel(nullptr)
     , m_secondaryCameraViewModel(nullptr)
-    , m_stateStore(nullptr)
     , m_eventBus(nullptr)
     , m_flowState(QStringLiteral("Idle"))
     , m_flowProgress(0)
@@ -74,12 +72,6 @@ void AutoModeViewModel::setSecondaryCameraViewModel(CameraTestViewModel* vm)
 {
     m_secondaryCameraViewModel = vm;
     qCDebug(autoModeViewModel) << "SecondaryCameraViewModel 已注入";
-}
-
-void AutoModeViewModel::setStateStore(IStateStore* store)
-{
-    m_stateStore = store;
-    qCDebug(autoModeViewModel) << "StateStore 已注入";
 }
 
 void AutoModeViewModel::setEventBus(IEventBus* bus)
@@ -223,7 +215,7 @@ void AutoModeViewModel::setFlowState(const QString& state)
     }
     m_flowState = state;
     emit flowStateChanged();
-    updateStateStore();
+
 }
 
 void AutoModeViewModel::setFlowProgress(int progress)
@@ -233,7 +225,7 @@ void AutoModeViewModel::setFlowProgress(int progress)
     }
     m_flowProgress = progress;
     emit flowProgressChanged();
-    updateStateStore();
+
 }
 
 void AutoModeViewModel::setCurrentStep(const QString& step)
@@ -243,7 +235,7 @@ void AutoModeViewModel::setCurrentStep(const QString& step)
     }
     m_currentStep = step;
     emit currentStepChanged();
-    updateStateStore();
+
 }
 
 void AutoModeViewModel::setErrorMessage(const QString& message)
@@ -253,7 +245,7 @@ void AutoModeViewModel::setErrorMessage(const QString& message)
     }
     m_errorMessage = message;
     emit errorMessageChanged();
-    updateStateStore();
+
 }
 
 bool AutoModeViewModel::checkDevicesReady()
@@ -321,25 +313,7 @@ void AutoModeViewModel::stopAllDevices()
     }
 }
 
-void AutoModeViewModel::updateStateStore()
-{
-    if (!m_stateStore) {
-        return;
-    }
-    
-    // TODO: 实现StateStore更新（需要创建Action并dispatch）
-    // 暂时注释掉，等待后续完善
-    /*
-    QVariantMap autoState;
-    autoState[QStringLiteral("flowState")] = m_flowState;
-    autoState[QStringLiteral("flowProgress")] = m_flowProgress;
-    autoState[QStringLiteral("currentStep")] = m_currentStep;
-    autoState[QStringLiteral("errorMessage")] = m_errorMessage;
-    
-    // 需要创建Action并dispatch
-    // m_stateStore->dispatch(action);
-    */
-}
+
 
 void AutoModeViewModel::executeStep(const QString& step)
 {

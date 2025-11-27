@@ -15,6 +15,10 @@ Q_DECLARE_LOGGING_CATEGORY(logManager)
 
 namespace RCS {
 
+// 前向声明
+class LogRepository;
+class IEventBus;
+
 /**
  * @brief 日志配置
  */
@@ -135,6 +139,82 @@ public:
     void fatal(LogCategory category, const QString& message,
                const QString& file = QString(), int line = 0, const QString& function = QString());
     
+    // ==================== 业务日志方法 ====================
+    
+    /**
+     * @brief 记录操作日志
+     * @param userId 用户ID
+     * @param operationType 操作类型
+     * @param operationTarget 操作目标
+     * @param result 操作结果
+     * @param message 消息
+     * @param durationMs 耗时（毫秒）
+     */
+    void logOperation(const QString& userId,
+                     const QString& operationType,
+                     const QString& operationTarget,
+                     const QString& result,
+                     const QString& message,
+                     int durationMs = 0);
+    
+    /**
+     * @brief 记录安全日志
+     * @param eventType 事件类型
+     * @param severity 严重程度
+     * @param userId 用户ID
+     * @param message 消息
+     * @param details 详细信息
+     */
+    void logSecurity(const QString& eventType,
+                    LogLevel severity,
+                    const QString& userId,
+                    const QString& message,
+                    const QString& details = QString());
+    
+    /**
+     * @brief 记录设备日志
+     * @param deviceId 设备ID
+     * @param deviceType 设备类型
+     * @param eventType 事件类型
+     * @param level 日志级别
+     * @param message 消息
+     * @param userId 用户ID
+     */
+    void logDevice(const QString& deviceId,
+                  const QString& deviceType,
+                  const QString& eventType,
+                  LogLevel level,
+                  const QString& message,
+                  const QString& userId = QString());
+    
+    /**
+     * @brief 记录网络日志
+     * @param connectionType 连接类型
+     * @param eventType 事件类型
+     * @param level 日志级别
+     * @param message 消息
+     * @param bytesSent 发送字节数
+     * @param bytesReceived 接收字节数
+     */
+    void logNetwork(const QString& connectionType,
+                   const QString& eventType,
+                   LogLevel level,
+                   const QString& message,
+                   qint64 bytesSent = 0,
+                   qint64 bytesReceived = 0);
+    
+    /**
+     * @brief 记录性能日志
+     * @param metricType 指标类型
+     * @param metricName 指标名称
+     * @param metricValue 指标值
+     * @param metricUnit 指标单位
+     */
+    void logPerformance(const QString& metricType,
+                       const QString& metricName,
+                       double metricValue,
+                       const QString& metricUnit);
+    
     /**
      * @brief 设置日志格式化器
      * @param formatter 格式化器
@@ -206,10 +286,16 @@ public:
     bool isInitialized() const { return m_isInitialized; }
     
     /**
-     * @brief 获取单例实例
-     * @return 日志管理器实例
+     * @brief 设置日志仓储（用于数据库持久化）
+     * @param repository 日志仓储实例
      */
-    static LogManager* instance();
+    void setLogRepository(LogRepository* repository);
+    
+    /**
+     * @brief 设置事件总线（用于发布日志事件）
+     * @param eventBus 事件总线实例
+     */
+    void setEventBus(IEventBus* eventBus);
 
 signals:
     /**
@@ -258,6 +344,8 @@ private:
     bool shouldLog(LogLevel level) const;
     QString getDefaultLogFilePath() const;
     void ensureLogDirectory();
+    QString generateUuid() const;
+    void publishLogEvent(const QString& eventType, const QVariantMap& data);
     
     // 配置和状态
     LogConfig m_config;
@@ -274,29 +362,13 @@ private:
     // 定时器
     QTimer* m_flushTimer = nullptr;
     
+    // 依赖注入
+    LogRepository* m_logRepository = nullptr;
+    IEventBus* m_eventBus = nullptr;
+    
     // 线程安全
     mutable QMutex m_mutex;
-    
-    // 单例
-    static LogManager* s_instance;
-    static QMutex s_instanceMutex;
 };
-
-// 便利宏定义
-#define LOG_DEBUG(category, message) \
-    RCS::LogManager::instance()->debug(category, message, __FILE__, __LINE__, Q_FUNC_INFO)
-
-#define LOG_INFO(category, message) \
-    RCS::LogManager::instance()->info(category, message, __FILE__, __LINE__, Q_FUNC_INFO)
-
-#define LOG_WARNING(category, message) \
-    RCS::LogManager::instance()->warning(category, message, __FILE__, __LINE__, Q_FUNC_INFO)
-
-#define LOG_CRITICAL(category, message) \
-    RCS::LogManager::instance()->critical(category, message, __FILE__, __LINE__, Q_FUNC_INFO)
-
-#define LOG_FATAL(category, message) \
-    RCS::LogManager::instance()->fatal(category, message, __FILE__, __LINE__, Q_FUNC_INFO)
 
 } // namespace RCS
 

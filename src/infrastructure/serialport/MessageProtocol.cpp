@@ -1,4 +1,6 @@
 #include "MessageProtocol.h"
+#include "../../domain/devices/motor/codecs/MotorCodec.h"
+#include "../../domain/devices/cylinder/codecs/CylinderCodec.h"
 #include <QLoggingCategory>
 #include <QUuid>
 #include <QDataStream>
@@ -144,11 +146,16 @@ void MessageProtocol::onSendMessage(const CommunicationMessage& message)
     if (frameData.isEmpty()) {
         qCWarning(messageProtocol) << "消息编码失败:" << message.messageId;
         emit protocolError(QString("消息编码失败: %1").arg(message.messageId));
+        emit messageSendCompleted(message.messageId, message.payload, false);
         return;
     }
     
     // 发射信号，请求串口管理器发送数据
     emit sendDataRequested(frameData);
+    
+    // 注意：这里假设发送成功，因为 writeData 是同步的
+    // 如果需要更精确的错误处理，可以将 writeData 改为返回信号
+    emit messageSendCompleted(message.messageId, message.payload, true);
 }
 
 void MessageProtocol::onRawDataReceived(const QByteArray& data)
@@ -226,17 +233,36 @@ void MessageProtocol::onRawDataReceived(const QByteArray& data)
     
     // ✅ 在锁外发射所有信号，避免死锁
     for (const auto& message : messages) {
+        // 1. 发射原始消息信号（保留兼容性）
         emit messageDecoded(message);
-    }
-}
-
-void MessageProtocol::extractFramesFromBuffer()
-{
-    // 保留此方法以兼容旧代码，但不再使用
-    // 实际解析工作由 extractFramesFromBufferInternal() 完成
-    QList<CommunicationMessage> messages = extractFramesFromBufferInternal();
-    for (const auto& message : messages) {
-        emit messageDecoded(message);
+        
+        // 2. 解析数据单元并按设备类型分类
+        QList<ProtocolDataUnit> units = parseDataUnits(message.payload);
+        
+        if (!units.isEmpty()) {
+            // 按设备类型分类
+            QList<ProtocolDataUnit> motorUnits;
+            QList<ProtocolDataUnit> cylinderUnits;
+            
+            for (const auto& unit : units) {
+                // 根据 dataType 分类（使用 Codec 中定义的常量）
+                if (unit.dataType == MotorCodec::DATATYPE_MOTOR_FEEDBACK) {
+                    // 电机反馈数据 (0x01)
+                    motorUnits.append(unit);
+                } else if (unit.dataType == CylinderCodec::DATATYPE_CYLINDER_FEEDBACK) {
+                    // 油缸反馈数据 (0x02)
+                    cylinderUnits.append(unit);
+                }
+            }
+            
+            // 3. 发射分类后的信号
+            if (!motorUnits.isEmpty()) {
+                emit motorDataUnitsDecoded(QString(), motorUnits);
+            }
+            if (!cylinderUnits.isEmpty()) {
+                emit cylinderDataUnitsDecoded(QString(), cylinderUnits);
+            }
+        }
     }
 }
 
@@ -369,11 +395,11 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
         message.payload = frame.payload;
         message.timestamp = QDateTime::currentDateTime();
 
-        // ✅ 收集消息而不是立即发射信号
+        // 收集消息而不是立即发射信号
         messages.append(message);
     }
     
-    return messages;  // ✅ 返回收集的消息列表
+    return messages;  
 }
 
 void MessageProtocol::clearReceiveBuffer()

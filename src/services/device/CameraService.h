@@ -1,12 +1,8 @@
 #ifndef RCS_CAMERA_SERVICE_H
 #define RCS_CAMERA_SERVICE_H
 
-#include "../../common/interfaces/IService.h"
+#include "../../common/base/BaseService.h"
 #include "../../common/types/CoreTypes.h"
-#include "../../core/event/EventBus.h"
-#include "../../core/state/StateStore.h"
-#include "../../core/command/CommandBus.h"
-#include <QObject>
 #include <QMap>
 #include <QMutex>
 #include <QImage>
@@ -16,23 +12,23 @@
 namespace RCS {
 
 // 前向声明
-class ICommunicationService;
+class CommunicationService;
 class VideoDecoderWorker;
 class RecordingContext;
 
 /**
  * @brief 相机服务
- * 
+ *
  * 负责管理所有相机设备，处理相机控制命令（PTZ、视频流、录制），
  * 管理相机状态，发布相机事件。
- * 
+ *
  * 功能包括：
  * - 视频流管理（启动/停止/暂停）
  * - PTZ控制（手动/自动跟踪）
  * - 视频录制
  * - 相机状态管理
  */
-class CameraService : public QObject
+class CameraService : public BaseService
 {
     Q_OBJECT
     
@@ -40,20 +36,10 @@ public:
     explicit CameraService(QObject* parent = nullptr);
     ~CameraService();
     
-    // 服务接口
-    bool initialize();
-    void shutdown();
-    QString name() const { return "CameraService"; }
-    
     /**
-     * @brief 设置依赖
+     * @brief 设置通信服务依赖
      */
-    void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
-    void setCommandBus(ICommandBus* commandBus);
-    void setLogService(class LogService* logService);
-    void setConfigurationManager(class ConfigurationManager* configManager);
-    void setErrorManager(class ErrorManager* errorManager);
+    void setCommunicationService(CommunicationService* communicationService);
     
     /**
      * @brief 注册相机
@@ -87,7 +73,15 @@ public:
      * @brief 从配置文件重新加载相机配置
      */
     void reloadCameraConfigs();
-    
+
+protected:
+    // 实现 BaseService 的虚函数
+    bool doInitialize() override;
+    bool doStart() override;
+    void doStop() override;
+    void doShutdown() override;
+
+public:
     // ==================== 视频流控制 ====================
     
     /**
@@ -270,24 +264,22 @@ private:
     };
     
     // 私有方法
-    bool createUdpConnection(quint8 cameraId);
-    void destroyUdpConnection(quint8 cameraId);
-    
     bool startVideoDecoder(quint8 cameraId);
     void stopVideoDecoder(quint8 cameraId);
     
     bool sendPtzCommand(quint8 cameraId, const QByteArray& command);
     QByteArray buildPtzControlPacket(quint8 cameraId, const GimbalControl& control);
-    
-    void updateCameraState(quint8 cameraId);
+
     void publishCameraEvent(quint8 cameraId, const QString& eventType, const QVariantMap& data);
     
     QString generateRecordingFilename(quint8 cameraId);
     
-    // 新增：状态判断相关方法
-    void startUdpProbing(quint8 cameraId);
-    void stopUdpProbing(quint8 cameraId);
-    void sendUdpProbe(quint8 cameraId);
+    // 心跳监测相关方法
+    void startCameraHeartbeat(quint8 cameraId);
+    void stopCameraHeartbeat(quint8 cameraId);
+    void sendHeartbeatPacket(quint8 cameraId);
+    
+    // 状态判断相关方法
     void updateConnectionState(quint8 cameraId);
     void updateVideoState(quint8 cameraId);
     void checkVideoFrameTimeout(quint8 cameraId);
@@ -296,16 +288,10 @@ private:
     QMap<quint8, CameraContext> m_cameras;      // 相机上下文映射
     mutable QMutex m_mutex;                     // 线程安全
     quint16 m_sequenceNumber;                   // PTZ命令序列号
+    QString m_cameraDataCallbackId;             // 相机数据回调ID
     
     // 依赖
-    IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
-    ICommandBus* m_commandBus;
-    class LogService* m_logService;
-    class ConfigurationManager* m_configManager;
-    class ErrorManager* m_errorManager;
-    
-    bool m_initialized;
+    CommunicationService* m_communicationService;
 };
 
 } // namespace RCS

@@ -8,7 +8,6 @@
 #include <QJsonObject>
 #include <QFile>
 #include <QTextStream>
-#include "../../core/state/StateStore.h"
 
 namespace RCS {
 
@@ -48,11 +47,6 @@ bool LogService::initialize()
     
     m_initialized = true;
     qInfo() << "LogService初始化成功";
-    // 发布当前状态
-    if (m_stateStore) {
-        QVariantMap state; state["initialized"] = true; state["repositoryReady"] = (m_repository != nullptr); state["lastUpdate"] = QDateTime::currentDateTime();
-        m_stateStore->updateDeviceState("log", state);
-    }
     return true;
 }
 
@@ -66,10 +60,6 @@ void LogService::shutdown()
     
     qInfo() << "关闭LogService";
     m_initialized = false;
-    if (m_stateStore) {
-        QVariantMap state; state["initialized"] = false; state["repositoryReady"] = (m_repository != nullptr); state["lastUpdate"] = QDateTime::currentDateTime();
-        m_stateStore->updateDeviceState("log", state);
-    }
 }
 
 void LogService::setLogRepository(LogRepository* repository)
@@ -749,12 +739,6 @@ int LogService::cleanupOldLogs(const QString& logType, const QDateTime& beforeDa
         publishLogEvent("LOG_CLEANED_UP", eventData);
     }
     
-    // 更新状态
-    if (m_stateStore) {
-        QVariantMap state; state["initialized"] = m_initialized; state["repositoryReady"] = (m_repository != nullptr); state["lastCleanupDeleted"] = deletedCount; state["lastUpdate"] = QDateTime::currentDateTime();
-        m_stateStore->updateDeviceState("log", state);
-    }
-    
     return deletedCount;
 }
 
@@ -765,38 +749,8 @@ bool LogService::reloadLogConfigs()
         return false;
     }
     qDebug() << "[LogService] reloadLogConfigs";
-    if (m_stateStore) {
-        // 读取应用配置中的日志策略（若存在），并同步到状态
-        QVariantMap appState = m_stateStore->getState();
-        QVariantMap appCfg = appState.value("application").toMap();
-        QVariantMap logCfg = appCfg.value("log").toMap();
-
-        QString level = logCfg.value("level", "INFO").toString();
-        QVariantMap rotation = logCfg.value("rotation").toMap();
-        qlonglong maxSize = rotation.value("maxSizeBytes", 10*1024*1024).toLongLong();
-        int maxFiles = rotation.value("maxFiles", 5).toInt();
-
-        QVariantMap state;
-        state["initialized"] = m_initialized;
-        state["repositoryReady"] = (m_repository != nullptr);
-        state["lastUpdate"] = QDateTime::currentDateTime();
-        state["policy.level"] = level;
-        state["policy.rotation.maxSizeBytes"] = static_cast<qlonglong>(maxSize);
-        state["policy.rotation.maxFiles"] = maxFiles;
-        m_stateStore->updateDeviceState("log", state);
-    }
+    // 日志配置重载逻辑已简化，不再依赖 StateStore
     return true;
-}
-
-void LogService::requestStatePublish()
-{
-    if (!m_stateStore) return;
-    QVariantMap state;
-    // 兼容某些场景初始化早于UI绑定，确保repository就绪时也视为已初始化
-    state["initialized"] = (m_initialized || (m_repository != nullptr));
-    state["repositoryReady"] = (m_repository != nullptr);
-    state["lastUpdate"] = QDateTime::currentDateTime();
-    m_stateStore->updateDeviceState("log", state);
 }
 
 // ==================== 权限检查（内部方法）====================

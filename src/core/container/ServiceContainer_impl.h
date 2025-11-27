@@ -8,16 +8,14 @@ namespace RCS {
 
 // 前向声明
 class IEventBus;
-class IStateStore;
-class ICommandBus;
-class IQueryBus;
+
+class LogManager;
 class LogService;
 class UserService;
 class MotorService;
 class CylinderService;
 class JoystickService;
 class CommunicationService;
-class ICommunicationService;
 class PermissionManager;
 class ConfigurationManager;
 class ErrorManager;
@@ -42,11 +40,9 @@ struct has_set##ServiceType { \
 
 // 核心架构服务
 HAS_SETTER(EventBus);
-HAS_SETTER(StateStore);
-HAS_SETTER(CommandBus);
-HAS_SETTER(QueryBus);
 
 // 应用层服务
+HAS_SETTER(LogManager);
 HAS_SETTER(LogService);
 HAS_SETTER(PermissionManager);
 HAS_SETTER(ConfigurationManager);
@@ -91,18 +87,15 @@ void ServiceContainer::injectCommonDependencies(T* service) {
     
     // ==================== 核心架构服务 ====================
     AUTO_INJECT(EventBus, IEventBus);
-    AUTO_INJECT(StateStore, IStateStore);
-    AUTO_INJECT(CommandBus, ICommandBus);
-    AUTO_INJECT(QueryBus, IQueryBus);
-    
     // ==================== 应用层服务 ====================
+    AUTO_INJECT(LogManager, LogManager);
     AUTO_INJECT(LogService, LogService);
     AUTO_INJECT(PermissionManager, PermissionManager);
     AUTO_INJECT(ConfigurationManager, ConfigurationManager);
     AUTO_INJECT(ErrorManager, ErrorManager);
     
     // ==================== 领域服务 ====================
-    AUTO_INJECT(CommunicationService, ICommunicationService);
+    AUTO_INJECT(CommunicationService, CommunicationService);
     AUTO_INJECT(MotorService, MotorService);
     AUTO_INJECT(CylinderService, CylinderService);
     AUTO_INJECT(UserService, UserService);

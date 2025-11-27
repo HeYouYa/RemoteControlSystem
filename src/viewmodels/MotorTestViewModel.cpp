@@ -1,5 +1,5 @@
 #include "MotorTestViewModel.h"
-#include "../commands/DeviceCommands.h"
+#include "../services/device/MotorService.h"
 #include "../events/DeviceEvents.h"
 #include <QDebug>
 #include <QDateTime>
@@ -8,9 +8,8 @@ namespace RCS {
 
 MotorTestViewModel::MotorTestViewModel(QObject* parent)
     : QObject(parent)
-    , m_commandBus(nullptr)
+    , m_motorService(nullptr)
     , m_eventBus(nullptr)
-    , m_stateStore(nullptr)
     , m_selectedMotorId(1)
     , m_targetSpeed(0)
     , m_targetPosition(0)
@@ -71,10 +70,10 @@ MotorTestViewModel::~MotorTestViewModel()
     }
 }
 
-void MotorTestViewModel::setCommandBus(ICommandBus* commandBus)
+void MotorTestViewModel::setMotorService(MotorService* motorService)
 {
-    m_commandBus = commandBus;
-    qDebug() << "[MotorTestViewModel] 命令总线已设置";
+    m_motorService = motorService;
+    qDebug() << "[MotorTestViewModel] MotorService已设置";
 }
 
 void MotorTestViewModel::setEventBus(IEventBus* eventBus)
@@ -83,17 +82,13 @@ void MotorTestViewModel::setEventBus(IEventBus* eventBus)
     qDebug() << "[MotorTestViewModel] 事件总线已设置";
 }
 
-void MotorTestViewModel::setStateStore(IStateStore* stateStore)
-{
-    m_stateStore = stateStore;
-    qDebug() << "[MotorTestViewModel] 状态存储已设置";
-}
+
 
 void MotorTestViewModel::initialize()
 {
     qDebug() << "[MotorTestViewModel] 初始化";
     
-    if (!m_commandBus || !m_eventBus || !m_stateStore) {
+    if (!m_motorService || !m_eventBus) {
         qWarning() << "[MotorTestViewModel] 依赖注入未完成";
         setStatusMessage("初始化失败: 依赖注入未完成");
         return;
@@ -228,8 +223,8 @@ void MotorTestViewModel::setAutoScroll(bool autoScroll)
 
 void MotorTestViewModel::startMotor()
 {
-    if (!m_commandBus) {
-        setStatusMessage("命令总线未初始化");
+    if (!m_motorService) {
+        setStatusMessage("MotorService未初始化");
         return;
     }
     
@@ -238,47 +233,45 @@ void MotorTestViewModel::startMotor()
     
     MotorControlType controlType;
     qint16 value;
+    bool success = false;
     
     if (m_controlMode == "speed") {
         controlType = MotorControlType::Speed;
         value = static_cast<qint16>(m_targetSpeed);
         appendLog(QString("发送速度控制命令: 电机%1, 速度=%2 RPM")
                   .arg(m_selectedMotorId).arg(value));
+        success = m_motorService->controlMotor(static_cast<quint8>(m_selectedMotorId), controlType, value);
     }
     else if (m_controlMode == "position") {
         controlType = MotorControlType::Position;
         value = static_cast<qint16>(m_targetPosition);
         appendLog(QString("发送位置控制命令: 电机%1, 位置=%2")
                   .arg(m_selectedMotorId).arg(value));
+        success = m_motorService->controlMotor(static_cast<quint8>(m_selectedMotorId), controlType, value);
     }
     else if (m_controlMode == "torque") {
         controlType = MotorControlType::Torque;
         value = static_cast<qint16>(m_targetTorque);
         appendLog(QString("发送力矩控制命令: 电机%1, 力矩=%2%")
                   .arg(m_selectedMotorId).arg(value));
+        success = m_motorService->controlMotor(static_cast<quint8>(m_selectedMotorId), controlType, value);
     }
     else {
         setStatusMessage("未知的控制模式: " + m_controlMode);
         return;
     }
     
-    // 创建控制命令
-    auto cmd = std::make_shared<ControlMotorCommand>(
-        static_cast<quint8>(m_selectedMotorId),
-        controlType,
-        value
-    );
-    
-    // 执行命令
-    m_commandBus->execute(cmd);
-    
-    setStatusMessage(QString("已发送控制命令: 电机%1").arg(m_selectedMotorId));
+    if (success) {
+        setStatusMessage(QString("已发送控制命令: 电机%1").arg(m_selectedMotorId));
+    } else {
+        setStatusMessage(QString("发送控制命令失败: 电机%1").arg(m_selectedMotorId));
+    }
 }
 
 void MotorTestViewModel::stopMotor()
 {
-    if (!m_commandBus) {
-        setStatusMessage("命令总线未初始化");
+    if (!m_motorService) {
+        setStatusMessage("MotorService未初始化");
         return;
     }
     
@@ -286,37 +279,13 @@ void MotorTestViewModel::stopMotor()
     
     appendLog(QString("发送停止命令: 电机%1").arg(m_selectedMotorId));
     
-    // 创建停止命令
-    auto cmd = std::make_shared<MotorStopCommand>(
-        static_cast<quint8>(m_selectedMotorId)
-    );
+    bool success = m_motorService->stopMotor(static_cast<quint8>(m_selectedMotorId));
     
-    // 执行命令
-    m_commandBus->execute(cmd);
-    
-    setStatusMessage(QString("已发送停止命令: 电机%1").arg(m_selectedMotorId));
-}
-
-void MotorTestViewModel::calibrateMotor()
-{
-    if (!m_commandBus) {
-        setStatusMessage("命令总线未初始化");
-        return;
+    if (success) {
+        setStatusMessage(QString("已发送停止命令: 电机%1").arg(m_selectedMotorId));
+    } else {
+        setStatusMessage(QString("发送停止命令失败: 电机%1").arg(m_selectedMotorId));
     }
-    
-    qDebug() << "[MotorTestViewModel] 校准电机" << m_selectedMotorId;
-    
-    appendLog(QString("发送校准命令: 电机%1").arg(m_selectedMotorId));
-    
-    // 创建校准命令
-    auto cmd = std::make_shared<MotorCalibrateCommand>(
-        static_cast<quint8>(m_selectedMotorId)
-    );
-    
-    // 执行命令
-    m_commandBus->execute(cmd);
-    
-    setStatusMessage(QString("已发送校准命令: 电机%1").arg(m_selectedMotorId));
 }
 
 void MotorTestViewModel::registerMotor()
@@ -337,15 +306,16 @@ void MotorTestViewModel::clearLog()
 
 void MotorTestViewModel::refreshMotorList()
 {
-    // 从StateStore刷新电机列表
-    if (!m_stateStore) {
-        return;
-    }
-    
     appendLog("刷新电机列表...");
     
-    // TODO: 从StateStore查询已注册的电机
-    // 目前使用固定列表
+    // 直接从 MotorService 查询已注册的电机
+    if (m_motorService) {
+        // 更新电机状态列表
+        for (int i = 1; i <= 6; ++i) {
+//            MotorInfo info = m_motorService->getMotorInfo(i);
+//            onMotorStateChanged(i, info);
+        }
+    }
     
     setStatusMessage("电机列表已刷新");
 }

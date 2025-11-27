@@ -192,6 +192,9 @@ RecoveryStrategy ErrorCode::stringToStrategy(const QString& strategyStr)
 // 预定义错误代码实现
 namespace ErrorCodes {
     // 系统错误 (1000-1999)
+    const ErrorCode SYSTEM_ERROR(1000, ErrorLevel::Error, ErrorCategory::System,
+        "SYSTEM_ERROR", "系统错误", RecoveryStrategy::None);
+    
     const ErrorCode SYSTEM_INITIALIZATION_FAILED(1001, ErrorLevel::Critical, ErrorCategory::System,
         "SYSTEM_INITIALIZATION_FAILED", "系统初始化失败", RecoveryStrategy::Restart);
     
@@ -216,6 +219,12 @@ namespace ErrorCodes {
     
     const ErrorCode APP_SERVICE_UNAVAILABLE(2003, ErrorLevel::Error, ErrorCategory::Application,
         "APP_SERVICE_UNAVAILABLE", "应用程序服务不可用", RecoveryStrategy::Retry);
+    
+    const ErrorCode SERVICE_INIT_FAILED(2006, ErrorLevel::Error, ErrorCategory::Application,
+        "SERVICE_INIT_FAILED", "服务初始化失败", RecoveryStrategy::Restart);
+    
+    const ErrorCode SERVICE_START_FAILED(2007, ErrorLevel::Error, ErrorCategory::Application,
+        "SERVICE_START_FAILED", "服务启动失败", RecoveryStrategy::Restart);
     
     const ErrorCode APP_INVALID_STATE(2004, ErrorLevel::Warning, ErrorCategory::Application,
         "APP_INVALID_STATE", "应用程序状态无效", RecoveryStrategy::Restart);

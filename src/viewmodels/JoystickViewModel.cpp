@@ -9,7 +9,7 @@ JoystickViewModel::JoystickViewModel(QObject* parent)
     : QObject(parent)
     , m_joystickService(nullptr)
     , m_eventBus(nullptr)
-    , m_stateStore(nullptr)
+    
     , m_connectedCount(0)
 {
     qCDebug(joystickViewModel) << "创建JoystickViewModel";
@@ -51,12 +51,6 @@ void JoystickViewModel::setEventBus(IEventBus* eventBus)
 {
     m_eventBus = eventBus;
     qCDebug(joystickViewModel) << "EventBus已注入";
-}
-
-void JoystickViewModel::setStateStore(IStateStore* stateStore)
-{
-    m_stateStore = stateStore;
-    qCDebug(joystickViewModel) << "StateStore已注入";
 }
 
 // ========== QML方法 ==========

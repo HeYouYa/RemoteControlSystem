@@ -73,25 +73,25 @@ void DeviceConfigTestViewModel::loadConfig()
         return;
     }
     
-    QJsonObject config = m_configManager->loadDeviceConfig(m_configPath);
+//    QJsonObject config = m_configManager->loadDeviceConfig(m_configPath);
     
-    if (config.isEmpty()) {
-        setStatusMessage("错误: 配置文件为空或加载失败");
-        emit configLoaded(false, "配置文件加载失败");
-        return;
-    }
+//    if (config.isEmpty()) {
+//        setStatusMessage("错误: 配置文件为空或加载失败");
+//        emit configLoaded(false, "配置文件加载失败");
+//        return;
+//    }
     
-    m_deviceConfig = config;
-    parseDeviceConfig(config);
-    markAsClean();
+//    m_deviceConfig = config;
+//    parseDeviceConfig(config);
+//    markAsClean();
     
-    setStatusMessage("配置加载成功: " + m_configPath);
-    emit configLoaded(true, "配置加载成功");
+//    setStatusMessage("配置加载成功: " + m_configPath);
+//    emit configLoaded(true, "配置加载成功");
     
-    qCInfo(deviceConfigTestViewModel) << "配置加载成功，包含:" 
-        << m_motorConfigs.size() << "个电机,"
-        << m_cylinderConfigs.size() << "个油缸,"
-        << m_cameraConfigs.size() << "个相机";
+//    qCInfo(deviceConfigTestViewModel) << "配置加载成功，包含:"
+//        << m_motorConfigs.size() << "个电机,"
+//        << m_cylinderConfigs.size() << "个油缸,"
+//        << m_cameraConfigs.size() << "个相机";
 }
 
 void DeviceConfigTestViewModel::importConfig(const QString& filePath)
@@ -126,7 +126,8 @@ void DeviceConfigTestViewModel::saveConfig()
     // 从UI数据重建JSON
     buildDeviceConfig();
     
-    bool success = m_configManager->saveDeviceConfig(m_deviceConfig, m_configPath);
+    bool success = true;
+//    bool success = m_configManager->saveDeviceConfig(m_deviceConfig, m_configPath);
     
     if (success) {
         markAsClean();

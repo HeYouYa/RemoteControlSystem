@@ -6,9 +6,7 @@
 #include <QStringList>
 #include <QImage>
 #include <QDateTime>
-#include "../core/command/CommandBus.h"
 #include "../core/event/EventBus.h"
-#include "../core/state/StateStore.h"
 #include "../common/types/CoreTypes.h"
 #include "../services/device/CameraService.h"
 #include "VideoImageProvider.h"
@@ -74,7 +72,6 @@ public:
     
     // 依赖注入
     void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
     void setCameraService(CameraService* cameraService);
     
     // VideoImageProvider访问
@@ -214,7 +211,6 @@ private:
     
     // 依赖
     IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
     CameraService* m_cameraService;
     VideoImageProvider* m_videoImageProvider;
     

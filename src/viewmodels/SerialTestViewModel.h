@@ -4,9 +4,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QLoggingCategory>
-#include "../core/command/CommandBus.h"
 #include "../core/event/EventBus.h"
-#include "../core/state/StateStore.h"
 #include "../infrastructure/serialport/SerialPortManager.h"
 #include "../common/types/CoreTypes.h"
 
@@ -15,10 +13,8 @@ Q_DECLARE_LOGGING_CATEGORY(serialTestViewModel)
 namespace RCS {
 
 // 前向声明
-class ICommandBus;
+class CommunicationService;
 class IEventBus;
-class IStateStore;
-
 /**
  * @brief 串口测试工具的ViewModel
  * 
@@ -68,10 +64,9 @@ public:
     ~SerialTestViewModel() override;
     
     // 依赖注入
-    void setCommandBus(ICommandBus* commandBus);
+    void setCommunicationService(CommunicationService* communicationService);
     void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
-
+    
     // 串口参数访问器
     QStringList availablePorts() const { return m_availablePorts; }
     QString selectedPort() const { return m_selectedPort; }
@@ -181,7 +176,6 @@ private slots:
     // 通信服务信号处理
     void onConnectionStateChanged(const QString& connectionId, ConnectionState state);
     void onMessageReceived(const QString& connectionId, const CommunicationMessage& message);
-    void onMessageSent(const QString& connectionId, const QString& messageId, const QByteArray& payload, bool success);
     void onConnectionError(const QString& connectionId, const QString& error);
     
     // 定时器处理
@@ -193,6 +187,7 @@ private:
     void initializeDefaultValues();
     void setupTimers();
     void setupEventSubscriptions();
+    void checkExistingConnection();
     
     // 辅助方法
     ConnectionConfig createConnectionConfig() const;
@@ -205,15 +200,8 @@ private:
 
 private:
     // 核心架构组件
-    ICommandBus* m_commandBus = nullptr;
+    CommunicationService* m_communicationService = nullptr;
     IEventBus* m_eventBus = nullptr;
-    IStateStore* m_stateStore = nullptr;
-    
-    // 事件订阅ID
-    QString m_stateChangedSubscriptionId;
-    QString m_dataReceivedSubscriptionId;
-    QString m_dataSentSubscriptionId;
-    QString m_errorSubscriptionId;
     
     // 串口参数
     QStringList m_availablePorts;

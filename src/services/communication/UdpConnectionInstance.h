@@ -27,7 +27,6 @@ public:
     ConnectionState getState() const { return m_state; }
     ConnectionConfig getConfig() const { return m_config; }
     QString getConnectionId() const { return m_config.connectionId; }
-    void setMessageFilter(std::function<bool(const CommunicationMessage&)> filter);
 
 signals:
     void stateChanged(ConnectionState newState);
@@ -58,7 +57,6 @@ private:
     QHostAddress m_remoteAddress;
     quint16 m_remotePort = 0;
 
-    std::function<bool(const CommunicationMessage&)> m_messageFilter;
     mutable QMutex m_mutex;
 
     void setState(ConnectionState s);

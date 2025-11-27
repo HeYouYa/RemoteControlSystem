@@ -13,14 +13,14 @@
 namespace RCS {
 
 // 前向声明
-class ICommandBus;
 class IEventBus;
+class CylinderService;
 
 /**
  * @brief 油缸测试ViewModel
  *
  * 为QML提供油缸控制和状态显示接口
- * 使用CommandBus/EventBus架构，与电机模块保持一致
+ * 使用EventBus架构进行事件通信
  */
 class CylinderTestViewModel : public QObject
 {
@@ -47,7 +47,7 @@ public:
     int connectedCylinderCount() const { return m_connectedCylinderCount; }
     
     // ========== 依赖注入 ==========
-    void setCommandBus(ICommandBus* commandBus);
+    void setCylinderService(CylinderService* cylinderService);
     void setEventBus(IEventBus* eventBus);
     
 public slots:
@@ -132,7 +132,7 @@ private:
     void updateLastFeedbackTime(quint8 cylinderId);
     
     // 依赖
-    ICommandBus* m_commandBus;
+    CylinderService* m_cylinderService;
     IEventBus* m_eventBus;
     
     // 数据

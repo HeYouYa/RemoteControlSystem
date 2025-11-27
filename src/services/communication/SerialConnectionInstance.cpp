@@ -75,6 +75,18 @@ SerialConnectionInstance::SerialConnectionInstance(const ConnectionConfig& confi
             this, &SerialConnectionInstance::onProtocolError,
             Qt::QueuedConnection);
     
+    // ========== 连接设备数据信号（新增）==========
+    // 转发 MessageProtocol 的设备数据信号到 CommunicationService
+    QObject::connect(m_protocol, &MessageProtocol::motorDataUnitsDecoded,
+            this, [this](const QString&, const QList<ProtocolDataUnit>& units) {
+                emit motorDataUnitsDecoded(m_config.connectionId, units);
+            }, Qt::QueuedConnection);
+    
+    QObject::connect(m_protocol, &MessageProtocol::cylinderDataUnitsDecoded,
+            this, [this](const QString&, const QList<ProtocolDataUnit>& units) {
+                emit cylinderDataUnitsDecoded(m_config.connectionId, units);
+            }, Qt::QueuedConnection);
+    
     // 在工作线程中初始化SerialPortManager，创建QSerialPort对象
     QMetaObject::invokeMethod(m_serialManager, "initialize", Qt::QueuedConnection);
     
@@ -227,13 +239,6 @@ bool SerialConnectionInstance::sendMessage(const CommunicationMessage& message)
     return true;
 }
 
-void SerialConnectionInstance::setMessageFilter(std::function<bool(const CommunicationMessage&)> filter)
-{
-    QMutexLocker locker(&m_mutex);
-    m_messageFilter = filter;
-    qCDebug(serialConnection) << "设置消息过滤器:" << m_config.connectionId;
-}
-
 void SerialConnectionInstance::onSerialErrorOccurred(QSerialPort::SerialPortError error)
 {
     QString errorMsg;
@@ -286,13 +291,6 @@ void SerialConnectionInstance::onSerialPortStatusChanged(bool isOpen)
 void SerialConnectionInstance::onMessageDecoded(const CommunicationMessage& message)
 {
     QMutexLocker locker(&m_mutex);
-    
-    // 应用消息过滤器
-    if (m_messageFilter && !m_messageFilter(message)) {
-        qCDebug(serialConnection) << "消息被过滤器拒绝:" << message.messageId;
-        return;
-    }
-    
     locker.unlock();
     emit messageReceived(message);
 }

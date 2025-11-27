@@ -9,12 +9,13 @@
 #include <QTimer>
 #include <QMap>
 #include <QMutex>
-#include "../core/command/CommandBus.h"
 #include "../core/event/EventBus.h"
-#include "../core/state/StateStore.h"
 #include "../common/types/CoreTypes.h"
 
 namespace RCS {
+
+// 前向声明
+class MotorService;
 
 /**
  * @brief 电机测试视图模型
@@ -61,9 +62,8 @@ public:
     ~MotorTestViewModel();
     
     // 依赖注入
-    void setCommandBus(ICommandBus* commandBus);
+    void setMotorService(MotorService* motorService);
     void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
     
     // 初始化
     Q_INVOKABLE void initialize();
@@ -114,7 +114,6 @@ public slots:
     // 电机控制命令
     void startMotor();      // 根据控制模式启动电机
     void stopMotor();       // 停止电机
-    void calibrateMotor();  // 校准电机
     void registerMotor();   // 注册电机
     
     // 工具功能
@@ -165,9 +164,8 @@ private:
     double normalizeValue(double value) const;  // 处理-0显示问题
     
     // 核心架构依赖
-    ICommandBus* m_commandBus;
+    MotorService* m_motorService;
     IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
     
     // 电机选择
     int m_selectedMotorId;

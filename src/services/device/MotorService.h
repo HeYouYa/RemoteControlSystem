@@ -1,12 +1,9 @@
 #ifndef RCS_MOTOR_SERVICE_H
 #define RCS_MOTOR_SERVICE_H
 
-#include "../../common/interfaces/IService.h"
+#include "../../common/base/BaseService.h"
 #include "../../common/types/CoreTypes.h"
-#include "../../core/event/EventBus.h"
-#include "../../core/state/StateStore.h"
-#include "../../core/command/CommandBus.h"
-#include <QObject>
+#include "../../infrastructure/serialport/MessageProtocol.h"
 #include <QMap>
 #include <QMutex>
 #include <QTimer>
@@ -16,11 +13,11 @@ namespace RCS {
 
 /**
  * @brief 电机服务
- * 
+ *
  * 负责管理所有电机设备，处理电机控制命令，
  * 管理电机状态，发布电机事件。
  */
-class MotorService : public QObject
+class MotorService : public BaseService
 {
     Q_OBJECT
     
@@ -28,26 +25,12 @@ public:
     explicit MotorService(QObject* parent = nullptr);
     ~MotorService();
     
-    // 服务接口
-    bool initialize();
-    void shutdown();
-    QString name() const { return "MotorService"; }
-    
     /**
-     * @brief 设置依赖
+     * @brief 设置通信服务依赖
      */
-    void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
-    void setCommandBus(ICommandBus* commandBus);
-    void setLogService(class LogService* logService);
-    void setErrorManager(class ErrorManager* errorManager);
+    void setCommunicationService(class CommunicationService* communicationService);
     
-    /**
-     * @brief 设置串口连接ID
-     * @param connectionId 串口连接ID
-     */
-    void setSerialConnection(const QString& connectionId);
-    
+    // ========== 电机管理 ==========
     /**
      * @brief 注册电机
      * @param motorId 电机ID (1-6)
@@ -76,11 +59,6 @@ public:
     bool stopMotor(quint8 motorId);
     
     /**
-     * @brief 校准电机
-     */
-    bool calibrateMotor(quint8 motorId);
-    
-    /**
      * @brief 获取电机状态
      */
     MotorInfo getMotorState(quint8 motorId) const;
@@ -106,8 +84,7 @@ public:
     bool isMotorRegistered(quint8 motorId) const;
     
     /**
-     * @brief 重新加载电机配置（用于 UI 保存配置后同步）
-     * @param configPath 配置文件路径，为空则使用上次路径
+     * @brief 重新加载电机配置
      * @return 是否成功
      * @note 会重新读取 device_config.json 并更新所有已注册电机的参数
      */
@@ -123,22 +100,13 @@ signals:
      * @brief 电机错误信号
      */
     void motorError(quint8 motorId, const QString& error);
-    
-    /**
-     * @brief 电机校准完成信号
-     */
-    void motorCalibrated(quint8 motorId, bool success);
-    
-private slots:
-    /**
-     * @brief 处理串口数据接收事件
-     */
-    void onSerialDataReceived(const QString& connectionId, const CommunicationMessage& message);
-    
-    /**
-     * @brief 处理串口数据发送事件
-     */
-    void onSerialDataSent(std::shared_ptr<IEvent> event);
+
+protected:
+    // 实现 BaseService 的虚函数
+    bool doInitialize() override;
+    bool doStart() override;
+    void doStop() override;
+    void doShutdown() override;
     
 private:
     /**
@@ -148,15 +116,18 @@ private:
         MotorParams params;        // 电机参数
         MotorInfo currentInfo;     // 当前状态
         QDateTime lastUpdateTime;  // 最后更新时间
-        bool isCalibrating;        // 是否正在校准
-        MotorStatus motorStatus;  // 电机状态枚举
+        MotorStatus motorStatus;   // 电机状态枚举
         
         MotorState() {
-            isCalibrating = false;
             lastUpdateTime = QDateTime::currentDateTime();
             motorStatus = MotorStatus::Disconnected;
         }
     };
+    
+    /**
+     * @brief 接收电机数据回调
+     */
+    void onMotorDataReceived(const QString& connectionId, const QList<ProtocolDataUnit>& units);
     
     /**
      * @brief 发送电机控制数据单元
@@ -178,11 +149,7 @@ private:
      */
     void publishMotorError(quint8 motorId, const QString& error);
     
-    /**
-     * @brief 更新StateStore中的电机状态
-     */
-    void updateStateStore(quint8 motorId);
-    
+
     /**
      * @brief 安全限制检查（简化版）
      */
@@ -207,11 +174,7 @@ private:
     bool isMotorConnected(quint8 motorId) const;
     
     // 依赖项
-    IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
-    ICommandBus* m_commandBus;
-    class LogService* m_logService;
-    class ErrorManager* m_errorManager;
+    class CommunicationService* m_communicationService;
     
     // 电机状态管理
     QMap<quint8, MotorState> m_motors;  // motorId -> MotorState
@@ -220,12 +183,9 @@ private:
     // 串口连接ID（用于发送数据）
     QString m_serialConnectionId;
     
-    // 事件订阅ID
-    QString m_dataSentSubscriptionId;
+    // 设备数据回调ID（用于接收电机数据）
+    QString m_motorDataCallbackId;
     
-    // 待确认的发送请求（messageId -> motorId）
-    QMap<QString, quint8> m_pendingSends;
-
     // ====== 设备侧节流/合并（限频+合并，减少总线与存储压力）======
     QTimer m_flushTimer;                          // 批量刷新定时器
     QMap<quint8, MotorInfo> m_pendingInfos;       // 等待发布的最新电机状态（last-write-wins）

@@ -46,9 +46,7 @@
             "id": "Cylinder_1",
             "max_position": 150.0,
             "min_position": 0.0,
-            "safety_margin": 5.0,
-            "extend_timeout": 5000,
-            "retract_timeout": 5000
+            "safety_margin": 5.0
         },
         "cylinder2": {
             "device_id": 2,
@@ -56,9 +54,7 @@
             "id": "Cylinder_2",
             "max_position": 150.0,
             "min_position": 0.0,
-            "safety_margin": 5.0,
-            "extend_timeout": 5000,
-            "retract_timeout": 5000
+            "safety_margin": 5.0
         },
         "cylinder3": {
             "device_id": 3,
@@ -66,9 +62,7 @@
             "id": "Cylinder_3",
             "max_position": 150.0,
             "min_position": 0.0,
-            "safety_margin": 5.0,
-            "extend_timeout": 5000,
-            "retract_timeout": 5000
+            "safety_margin": 5.0
         },
         "cylinder4": {
             "device_id": 4,
@@ -76,9 +70,7 @@
             "id": "Cylinder_4",
             "max_position": 150.0,
             "min_position": 0.0,
-            "safety_margin": 5.0,
-            "extend_timeout": 3000,
-            "retract_timeout": 3000
+            "safety_margin": 5.0
         },
         "cylinder5": {
             "device_id": 5,
@@ -86,9 +78,7 @@
             "id": "Cylinder_5",
             "max_position": 150.0,
             "min_position": 0.0,
-            "safety_margin": 5.0,
-            "extend_timeout": 3000,
-            "retract_timeout": 3000
+            "safety_margin": 5.0
         },
         "cylinder6": {
             "device_id": 6,
@@ -96,9 +86,7 @@
             "id": "Cylinder_6",
             "max_position": 150.0,
             "min_position": 0.0,
-            "safety_margin": 5.0,
-            "extend_timeout": 3000,
-            "retract_timeout": 3000
+            "safety_margin": 5.0
         }
     },
     "joysticks": {

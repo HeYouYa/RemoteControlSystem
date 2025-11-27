@@ -192,29 +192,12 @@ bool UdpConnectionInstance::sendMessage(const CommunicationMessage& message)
     return true;
 }
 
-void UdpConnectionInstance::setMessageFilter(std::function<bool(const CommunicationMessage&)> filter)
-{
-    QMutexLocker locker(&m_mutex);
-    m_messageFilter = filter;
-    qCDebug(udpConnection) << "设置消息过滤器:" << m_config.connectionId;
-}
-
 void UdpConnectionInstance::onDatagramReceived(const QByteArray& data, const QHostAddress& senderAddress, quint16 senderPort)
 {
-    QMutexLocker locker(&m_mutex);
-    
     // 创建消息
     CommunicationMessage msg;
     msg.messageId = QString::number(QDateTime::currentMSecsSinceEpoch());
     msg.payload = data;
-    
-    // 应用消息过滤器
-    if (m_messageFilter && !m_messageFilter(msg)) {
-        qCDebug(udpConnection) << "消息被过滤器拒绝:" << msg.messageId;
-        return;
-    }
-    
-    locker.unlock();
     
     emit messageReceived(msg);
 }

@@ -11,17 +11,20 @@ namespace RCS {
 
 /**
  * @brief 串口连接状态变化事件
+ * 
+ * 遵循单一数据源原则：
+ * - 事件只通知"发生了变化"，不携带状态数据
+ * - 订阅者收到事件后，自己从 StateStore 拉取最新状态
+ * - 避免事件携带的状态数据过期或不一致
  */
 class SerialConnectionStateChangedEvent : public BaseEvent
 {
     Q_OBJECT
     
 public:
-    explicit SerialConnectionStateChangedEvent(const QString& connectionId,
-                                             ConnectionState newState)
+    explicit SerialConnectionStateChangedEvent(const QString& connectionId)
         : BaseEvent("SERIAL_CONNECTION_STATE_CHANGED", "SerialConnection")
         , m_connectionId(connectionId)
-        , m_newState(newState)
     {
     }
     
@@ -29,53 +32,14 @@ public:
     QVariantMap getData() const override {
         QVariantMap data;
         data["connectionId"] = m_connectionId;
-        data["newState"] = static_cast<int>(m_newState);
         return data;
     }
     
     // 业务 getter
     QString connectionId() const { return m_connectionId; }
-    ConnectionState newState() const { return m_newState; }
     
 private:
     QString m_connectionId;
-    ConnectionState m_newState;
-};
-
-/**
- * @brief 串口数据接收事件
- */
-class SerialDataReceivedEvent : public BaseEvent
-{
-    Q_OBJECT
-    
-public:
-    explicit SerialDataReceivedEvent(const QString& connectionId, 
-                                    const CommunicationMessage& message)
-        : BaseEvent("SERIAL_DATA_RECEIVED", "SerialConnection")
-        , m_connectionId(connectionId)
-        , m_message(message)
-    {
-    }
-    
-    // IEvent 接口实现
-    QVariantMap getData() const override {
-        QVariantMap data;
-        data["connectionId"] = m_connectionId;
-        data["messageId"] = m_message.messageId;
-        data["payload"] = m_message.payload;
-        data["dataSize"] = m_message.payload.size();
-        data["timestamp"] = m_message.timestamp;
-        return data;
-    }
-    
-    // 业务 getter
-    QString connectionId() const { return m_connectionId; }
-    CommunicationMessage message() const { return m_message; }
-    
-private:
-    QString m_connectionId;
-    CommunicationMessage m_message;
 };
 
 /**

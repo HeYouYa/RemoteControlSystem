@@ -1,4 +1,5 @@
-#pragma once
+#ifndef RCS_SERIAL_CONNECTION_INSTANCE_H
+#define RCS_SERIAL_CONNECTION_INSTANCE_H
 
 #include <QObject>
 #include <QTimer>
@@ -62,12 +63,6 @@ public:
      */
     QString getConnectionId() const { return m_config.connectionId; }
 
-    /**
-     * @brief 设置消息过滤器
-     * @param filter 过滤器函数
-     */
-    void setMessageFilter(std::function<bool(const CommunicationMessage&)> filter);
-
 signals:
     /**
      * @brief 连接状态变化信号
@@ -99,6 +94,20 @@ signals:
      * @param data 原始字节数据
      */
     void rawDataReceived(const QByteArray& data);
+    
+    /**
+     * @brief 电机数据解码完成信号
+     * @param connectionId 连接ID
+     * @param units 解码后的数据单元列表
+     */
+    void motorDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
+    
+    /**
+     * @brief 油缸数据解码完成信号
+     * @param connectionId 连接ID
+     * @param units 解码后的数据单元列表
+     */
+    void cylinderDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
     
     /**
      * @brief 请求发送消息信号（内部使用）
@@ -133,9 +142,6 @@ private:
     // 定时器
     QTimer* m_reconnectTimer = nullptr;
     
-    // 消息过滤器
-    std::function<bool(const CommunicationMessage&)> m_messageFilter;
-    
     // 重连相关
     int m_reconnectAttempts = 0;
     bool m_shouldReconnect = false;
@@ -152,3 +158,5 @@ private:
 };
 
 } // namespace RCS
+
+#endif // RCS_SERIAL_CONNECTION_INSTANCE_H

@@ -8,10 +8,8 @@
 namespace RCS {
 
 // 前向声明
-class IStateStore;
-class ICommandBus;
 class IEventBus;
-class IQueryBus;
+
 class CoreArchitecture;
 class ConfigurationManager;
 class LogManager;
@@ -188,6 +186,12 @@ private:
      * @return 验证是否通过
      */
     bool validateInitialization();
+    
+    /**
+     * @brief 设置登录/登出事件处理器
+     * @param eventBus 事件总线
+     */
+    void setupLoginEventHandlers(IEventBus* eventBus);
 };
 
 } // namespace RCS

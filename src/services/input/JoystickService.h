@@ -1,19 +1,12 @@
 #ifndef RCS_JOYSTICK_SERVICE_H
 #define RCS_JOYSTICK_SERVICE_H
 
-#include <QObject>
+#include "../../common/base/BaseService.h"
+#include "../../common/types/CoreTypes.h"
+#include "../../infrastructure/input/JoystickHardware.h"
 #include <QMap>
 #include <QLoggingCategory>
 #include <QDateTime>
-#include "../../common/types/CoreTypes.h"
-#include "../../core/command/CommandBus.h"
-#include "../../core/event/EventBus.h"
-#include "../../core/state/StateStore.h"
-#include "../../application/config/ConfigurationManager.h"
-#include "../log/LogService.h"
-#include "../device/MotorService.h"
-#include "../device/CylinderService.h"
-#include "../../infrastructure/input/JoystickHardware.h"
 
 Q_DECLARE_LOGGING_CATEGORY(joystickService)
 
@@ -56,28 +49,15 @@ struct DeviceMapping {
 
 /**
  * @brief 手柄服务
- * 
+ *
  * 管理手柄设备，处理输入事件，提供映射配置
  */
-class JoystickService : public QObject {
+class JoystickService : public BaseService {
     Q_OBJECT
     
 public:
     explicit JoystickService(QObject* parent = nullptr);
-    ~JoystickService();
-    
-    // ========== 初始化 ==========
-    bool initialize();
-    void shutdown();
-    
-    // ========== 依赖注入 ==========
-    void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
-    void setConfigurationManager(ConfigurationManager* configManager);
-    void setLogService(LogService* logService);
-    void setMotorService(MotorService* motorService);
-    void setCylinderService(CylinderService* cylinderService);
-    void setCommandBus(ICommandBus* commandBus);
+    ~JoystickService() override;
     
     // ========== 手柄管理 ==========
     QList<JoystickInfo> getAvailableJoysticks() const;
@@ -107,6 +87,15 @@ public:
     DeviceMapping getAxisMapping(int joystickId, int axis) const;
     void clearMappings();
     
+    // ========== 轴值查询 ==========
+    /**
+     * @brief 获取指定轴的当前值
+     * @param joystickId 手柄ID
+     * @param axis 轴编号
+     * @return 轴值（-1.0 ~ 1.0），如果轴不存在返回 0.0
+     */
+    double getAxisValue(int joystickId, int axis) const;
+    
 signals:
     // ========== 信号 ==========
     void joystickConnected(int joystickId);
@@ -123,32 +112,20 @@ private slots:
     void onButtonChanged(int joystickId, int button, int state);
     void onAxisChanged(int joystickId, int axis, double value);
     
+protected:
+    // ========== BaseService 生命周期 ==========
+    bool doInitialize() override;
+    bool doStart() override;
+    void doStop() override;
+    void doShutdown() override;
+
 private:
-    // ========== 路由处理 ==========
-    void routeButtonEvent(int joystickId, int button, int state);
-    void routeAxisEvent(int joystickId, int axis, double value);
-    void routeToMotor(const DeviceMapping& mapping, double value);
-    void routeToCylinder(const DeviceMapping& mapping, int buttonState);
-    qint16 calculateControlValue(const DeviceMapping& mapping, double inputValue, const MotorParams& params);
-    
-    // ========== 依赖 ==========
-    IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
-    ConfigurationManager* m_configManager;
-    LogService* m_logService;
-    MotorService* m_motorService;
-    CylinderService* m_cylinderService;
-    ICommandBus* m_commandBus;
-    
     // ========== 硬件层 ==========
     JoystickHardware* m_hardware;
     
     // ========== 映射缓存 ==========
     QMap<QString, DeviceMapping> m_buttonMappings;  // key: "js{id}_btn{button}"
     QMap<QString, DeviceMapping> m_axisMappings;    // key: "js{id}_axis{axis}"
-    
-    // ========== 按钮状态（用于轴事件查询映射）==========
-    QMap<int, DeviceMapping> m_activeButtons;       // jsId -> 当前按下的按钮映射
     
     // ========== 轴值缓存 ==========
     QMap<QString, double> m_axisValues;             // key: "js{id}_axis{axis}" -> 当前轴值
@@ -161,7 +138,6 @@ private:
     static constexpr bool PUBLISH_AXIS_EVENTS = false;  // 是否发布轴事件（频繁事件，建议关闭）
     
     // ========== 状态 ==========
-    bool m_initialized;
     bool m_triedLazyLoad = false;    // 首次交互时尝试从ConfigurationManager缓存懒加载映射
 
     // ========== 日志控制/节流 ==========

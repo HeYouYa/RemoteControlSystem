@@ -7,7 +7,7 @@
 namespace RCS {
 
 class IStateStore;
-class ICommunicationService;
+class CommunicationService;
 class LogService;
 class UserService;
 
@@ -38,7 +38,7 @@ public:
     ~SystemStateViewModel() override;
 
     void setStateStore(IStateStore* store);
-    void setCommunicationService(ICommunicationService* svc) { m_comm = svc; }
+    void setCommunicationService(CommunicationService* svc) { m_comm = svc; }
     void setLogService(LogService* svc) { m_logSvc = svc; }
     void setUserService(UserService* svc) { m_userSvc = svc; }
 
@@ -76,7 +76,7 @@ private:
 
 private:
     IStateStore* m_stateStore = nullptr;
-    ICommunicationService* m_comm = nullptr;
+    CommunicationService* m_comm = nullptr;
     LogService* m_logSvc = nullptr;
     UserService* m_userSvc = nullptr;
     QString m_subscriptionId;

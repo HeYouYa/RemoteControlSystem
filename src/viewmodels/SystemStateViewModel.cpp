@@ -1,6 +1,5 @@
 #include "SystemStateViewModel.h"
-#include "../core/state/StateStore.h"
-#include "../common/interfaces/ICommunicationService.h"
+#include "../services/communication/CommunicationService.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "../services/log/LogService.h"
@@ -15,32 +14,19 @@ SystemStateViewModel::SystemStateViewModel(QObject* parent)
 
 SystemStateViewModel::~SystemStateViewModel()
 {
-    if (m_stateStore && !m_subscriptionId.isEmpty()) {
-        m_stateStore->unsubscribe(m_subscriptionId);
-    }
+    // StateStore 已移除
 }
 
 void SystemStateViewModel::setStateStore(IStateStore* store)
 {
-    if (m_stateStore == store) return;
-    if (m_stateStore && !m_subscriptionId.isEmpty()) {
-        m_stateStore->unsubscribe(m_subscriptionId);
-        m_subscriptionId.clear();
-    }
-    m_stateStore = store;
-    if (m_stateStore) {
-        refreshFromStore();
-        // 订阅全局状态变化
-        m_subscriptionId = m_stateStore->subscribe([this](const QVariantMap& newState){
-            onStoreChanged(newState);
-        });
-    }
+    Q_UNUSED(store);
+    // StateStore 已移除，此函数保留为空
 }
 
 void SystemStateViewModel::refreshFromStore()
 {
-    if (!m_stateStore) return;
-    m_fullState = m_stateStore->getState();
+    // StateStore 已移除，使用空状态
+    m_fullState.clear();
 
     // 设备状态通常存放在 state["devices"][key]
     const QVariantMap devices = m_fullState.value("devices").toMap();
@@ -93,9 +79,6 @@ void SystemStateViewModel::onStoreChanged(const QVariantMap& newState)
 
 void SystemStateViewModel::refresh()
 {
-    // 为保证一致快照：先让服务发布到StateStore，再拉取Store，然后用通信实时快照覆盖Serial
-    if (m_logSvc) { m_logSvc->requestStatePublish(); }
-    if (m_userSvc) { m_userSvc->requestStatePublish(); }
     refreshFromStore();
     if (m_comm) {
         const QVariantMap live = m_comm->getStatus();

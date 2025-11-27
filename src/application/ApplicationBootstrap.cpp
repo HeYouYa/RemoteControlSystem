@@ -4,14 +4,13 @@
 #include "config/ConfigurationManager.h"
 #include "log/LogManager.h"
 #include "error/ErrorManager.h"
+#include "error/ErrorCode.h"
 #include "security/SecurityManager.h"
+#include "../events/UserEvents.h"
 #include "../services/communication/CommunicationService.h"
 #include "../services/device/MotorService.h"
 #include "../services/device/CylinderService.h"
 #include "../services/device/CameraService.h"
-#include "../handlers/SerialCommandHandler.h"
-#include "../handlers/UdpCommandHandler.h"
-#include "../handlers/DeviceCommandHandler.h"
 #include "../infrastructure/serialport/SerialPortManager.h"
 #include "../infrastructure/udp/UdpManager.h"
 #include "../viewmodels/SerialTestViewModel.h"
@@ -65,14 +64,9 @@ ApplicationBootstrap::ApplicationBootstrap(QObject* parent)
     qCDebug(bootstrap) << "创建ConfigurationManager";
     m_configManager = std::make_unique<ConfigurationManager>();
     
-    qCDebug(bootstrap) << "获取LogManager单例";
-    m_logManager = LogManager::instance();
-    
-    qCDebug(bootstrap) << "获取ErrorManager单例";
-    m_errorManager = ErrorManager::instance();
-    
-    qCDebug(bootstrap) << "获取SecurityManager单例";
-    m_securityManager = SecurityManager::instance();
+    m_logManager = nullptr;
+    m_errorManager = nullptr;
+    m_securityManager = nullptr;
     
     qCDebug(bootstrap) << "应用程序启动器创建完成";
 }
@@ -135,10 +129,10 @@ bool ApplicationBootstrap::initialize()
         m_isInitialized = true;
         
         // 记录系统日志：应用启动成功
-        if (m_logService) {
-            m_logService->logSystem(LogLevel::Info, LogCategory::System,
-                                   "远程控制系统V2启动成功",
-                                   QString("版本: 2.0.0, Qt: %1").arg(QT_VERSION_STR));
+        if (m_logManager) {
+            m_logManager->writeLog(LogLevel::Info, LogCategory::System,
+                                  "远程控制系统V2启动成功",
+                                  QString("版本: 2.0.0, Qt: %1").arg(QT_VERSION_STR));
         }
         
         qCInfo(bootstrap) << "应用程序初始化完成";
@@ -162,7 +156,54 @@ void ApplicationBootstrap::shutdown()
     qCInfo(bootstrap) << "关闭应用程序";
     
     try {
-        // 关闭应用层管理器
+        // 记录系统日志：应用关闭（在关闭管理器之前）
+        if (m_logManager) {
+            m_logManager->writeLog(LogLevel::Info, LogCategory::System,
+                                  "远程控制系统V2正常关闭");
+        }
+        
+        // ========== 1. 关闭所有服务 ==========
+        qCInfo(bootstrap) << "开始关闭所有服务...";
+        
+        // 关闭 CommunicationService
+        if (auto commService = m_container->getService<CommunicationService>()) {
+            qCDebug(bootstrap) << "关闭 CommunicationService";
+            commService->shutdown();
+        }
+        
+        // 关闭 CameraService
+        if (auto cameraService = m_container->getService<CameraService>()) {
+            qCDebug(bootstrap) << "关闭 CameraService";
+            cameraService->shutdown();
+        }
+        
+        // 关闭 MotorService
+        if (auto motorService = m_container->getService<MotorService>()) {
+            qCDebug(bootstrap) << "关闭 MotorService";
+            motorService->shutdown();
+        }
+        
+        // 关闭 CylinderService
+        if (auto cylinderService = m_container->getService<CylinderService>()) {
+            qCDebug(bootstrap) << "关闭 CylinderService";
+            cylinderService->shutdown();
+        }
+        
+        // 关闭 JoystickService
+        if (auto joystickService = m_container->getService<JoystickService>()) {
+            qCDebug(bootstrap) << "关闭 JoystickService";
+            joystickService->shutdown();
+        }
+        
+        // 关闭 UserService
+        if (m_userService) {
+            qCDebug(bootstrap) << "关闭 UserService";
+            m_userService->shutdown();
+        }
+        
+        qCInfo(bootstrap) << "所有服务已关闭";
+        
+        // ========== 2. 关闭应用层管理器 ==========
         if (m_securityManager) {
             m_securityManager->shutdown();
         }
@@ -171,20 +212,16 @@ void ApplicationBootstrap::shutdown()
             m_errorManager->shutdown();
         }
         
-        // LogManager是单例，不需要手动关闭
+        if (m_logManager) {
+            m_logManager->shutdown();
+        }
         
-        // 关闭核心架构
+        // ========== 3. 关闭核心架构 ==========
         if (m_coreArchitecture) {
             m_coreArchitecture->shutdown();
         }
         
         m_isInitialized = false;
-        
-        // 记录系统日志：应用关闭
-        if (m_logService) {
-            m_logService->logSystem(LogLevel::Info, LogCategory::System,
-                                   "远程控制系统V2正常关闭");
-        }
         
         qCInfo(bootstrap) << "应用程序已关闭";
         emit shutdownSignal();
@@ -304,18 +341,25 @@ bool ApplicationBootstrap::configureCoreArchitecture()
 #endif
     
     // 将核心服务注册到容器
-    auto stateStore = m_coreArchitecture->getStateStore();
-    auto commandBus = m_coreArchitecture->getCommandBus();
     auto eventBus = m_coreArchitecture->getEventBus();
-    auto queryBus = m_coreArchitecture->getQueryBus();
     
-    if (stateStore && commandBus && eventBus && queryBus) {
-        m_container->registerService(stateStore);
-        m_container->registerService(commandBus);
+    if (eventBus) {
         m_container->registerService(eventBus);
-        m_container->registerService(queryBus);
-        
         qCDebug(bootstrap) << "核心服务已注册到容器";
+        
+        // 注入 EventBus 到应用层管理器
+        if (m_securityManager) {
+            m_securityManager->setEventBus(eventBus.get());
+            qCDebug(bootstrap) << "SecurityManager -> EventBus 依赖注入完成";
+        }
+        
+        if (m_logManager) {
+            m_logManager->setEventBus(eventBus.get());
+            qCDebug(bootstrap) << "LogManager -> EventBus 依赖注入完成";
+        }
+        
+        // 订阅登录/登出事件，控制 CommunicationService 生命周期
+        setupLoginEventHandlers(eventBus.get());
     } else {
         qCCritical(bootstrap) << "核心服务获取失败";
         return false;
@@ -330,86 +374,84 @@ bool ApplicationBootstrap::configureApplicationManagers()
     qCDebug(bootstrap) << "配置应用层管理器";
     
     try {
-        // 1. 初始化配置管理器
+        // 1. 初始化配置管理器（加载设备配置文件）
         if (m_configManager) {
-            // 注入核心架构依赖
-            if (m_coreArchitecture) {
-                m_configManager->setEventBus(m_coreArchitecture->getEventBus().get());
-                m_configManager->setStateStore(m_coreArchitecture->getStateStore().get());
-                qCDebug(bootstrap) << "配置管理器核心架构依赖注入完成";
-            }
-            
-            if (!m_configManager->initialize("config/application.json")) {
+            if (!m_configManager->initialize("config/device_config.json")) {
                 qCCritical(bootstrap) << "配置管理器初始化失败";
                 return false;
             }
             qCDebug(bootstrap) << "配置管理器初始化完成";
         }
         
-        // 2. 初始化日志管理器
-        if (m_logManager) {
-            // LogManager是单例，可能已经初始化，这里只是确保配置正确
-            qCDebug(bootstrap) << "日志管理器已就绪";
-        }
+        // 2. 创建并初始化日志管理器（普通对象，非单例）
+        qCDebug(bootstrap) << "创建 LogManager";
+        auto logManager = std::make_unique<LogManager>();
+        m_logManager = logManager.get();
         
-        // 3. 初始化错误管理器
-        if (m_errorManager) {
-            // 注入核心架构依赖
-            if (m_coreArchitecture) {
-                m_errorManager->setEventBus(m_coreArchitecture->getEventBus().get());
-                m_errorManager->setStateStore(m_coreArchitecture->getStateStore().get());
-                qCDebug(bootstrap) << "错误管理器核心架构依赖注入完成";
-            }
-            
-            ErrorManagerConfig errorConfig;
-            errorConfig.enableAutoRecovery = true;
-            errorConfig.enableErrorLogging = true;
-            errorConfig.enableCircuitBreaker = true;
-            // 恢复统计功能（保持ErrorManager内部的安全快照发信号实现）
-            errorConfig.enableStatistics = true;
-            errorConfig.statisticsReportInterval = 60000; // 60秒
-            
-            if (!m_errorManager->initialize(errorConfig)) {
-                qCCritical(bootstrap) << "错误管理器初始化失败";
-                return false;
-            }
-            qCDebug(bootstrap) << "错误管理器初始化完成";
+        // 初始化日志管理器
+        if (!m_logManager->initialize()) {
+            qCCritical(bootstrap) << "日志管理器初始化失败";
+            return false;
         }
+        qCDebug(bootstrap) << "日志管理器初始化完成";
         
-        // 4. 初始化安全管理器
-        if (m_securityManager) {
-            // 注入核心架构依赖
-            if (m_coreArchitecture) {
-                m_securityManager->setEventBus(m_coreArchitecture->getEventBus().get());
-                m_securityManager->setStateStore(m_coreArchitecture->getStateStore().get());
-                qCDebug(bootstrap) << "安全管理器核心架构依赖注入完成";
-            }
-            
-            SecurityManagerConfig securityConfig;
-            securityConfig.enableEventLogging = true;
-            securityConfig.enableAuditTrail = true;
-            securityConfig.enableIntrusionDetection = true;
-            
-            if (!m_securityManager->initialize(securityConfig)) {
-                qCCritical(bootstrap) << "安全管理器初始化失败";
-                return false;
-            }
-            qCDebug(bootstrap) << "安全管理器初始化完成";
+        // 3. 创建并初始化错误管理器（普通对象，非单例）
+        qCDebug(bootstrap) << "创建 ErrorManager";
+        auto errorManager = std::make_unique<ErrorManager>();
+        m_errorManager = errorManager.get();
+        
+        ErrorManagerConfig errorConfig;
+        errorConfig.enableErrorLogging = true;
+        errorConfig.maxErrorHistory = 100;
+        
+        if (!m_errorManager->initialize(errorConfig)) {
+            qCCritical(bootstrap) << "错误管理器初始化失败";
+            return false;
         }
+        qCDebug(bootstrap) << "错误管理器初始化完成";
+        
+        // 4. 创建并初始化安全管理器（普通对象，非单例）
+        qCDebug(bootstrap) << "创建 SecurityManager";
+        auto securityManager = std::make_unique<SecurityManager>();
+        m_securityManager = securityManager.get();
+        
+        SecurityManagerConfig securityConfig;
+        securityConfig.enableEventLogging = true;
+        securityConfig.enableAuditTrail = true;
+        securityConfig.enableIntrusionDetection = true;
+        
+        if (!m_securityManager->initialize(securityConfig)) {
+            qCCritical(bootstrap) << "安全管理器初始化失败";
+            return false;
+        }
+        qCDebug(bootstrap) << "安全管理器初始化完成";
+        
+        // 5. 注入依赖关系
+        qCDebug(bootstrap) << "注入管理器依赖关系";
+        
+        // ErrorManager 依赖 LogManager
+        m_errorManager->setLogManager(m_logManager);
+        qCDebug(bootstrap) << "ErrorManager -> LogManager 依赖注入完成";
+        
+        // SecurityManager 依赖 LogManager（稍后还需要注入 EventBus）
+        m_securityManager->setLogManager(m_logManager);
+        qCDebug(bootstrap) << "SecurityManager -> LogManager 依赖注入完成";
         
         qCDebug(bootstrap) << "开始注册管理器到服务容器";
         
-        // 5. 将管理器注册到服务容器
+        // 6. 将管理器注册到服务容器（转移所有权）
         if (m_container) {
             qCDebug(bootstrap) << "注册配置管理器";
-            // 注册配置管理器（非单例）
             m_container->registerService(std::shared_ptr<ConfigurationManager>(m_configManager.get(), [](ConfigurationManager*){}));
             
-            qCDebug(bootstrap) << "注册单例管理器";
-            // 注册单例管理器
-            m_container->registerService(std::shared_ptr<LogManager>(m_logManager, [](LogManager*){}));
-            m_container->registerService(std::shared_ptr<ErrorManager>(m_errorManager, [](ErrorManager*){}));
-            m_container->registerService(std::shared_ptr<SecurityManager>(m_securityManager, [](SecurityManager*){}));
+            qCDebug(bootstrap) << "注册日志管理器";
+            m_container->registerService(std::shared_ptr<LogManager>(std::move(logManager)));
+            
+            qCDebug(bootstrap) << "注册错误管理器";
+            m_container->registerService(std::shared_ptr<ErrorManager>(std::move(errorManager)));
+            
+            qCDebug(bootstrap) << "注册安全管理器";
+            m_container->registerService(std::shared_ptr<SecurityManager>(std::move(securityManager)));
             
             qCDebug(bootstrap) << "应用层管理器已注册到服务容器";
         }
@@ -433,10 +475,10 @@ bool ApplicationBootstrap::configureBaseServices()
             m_container->injectDependencies(std::shared_ptr<ConfigurationManager>(m_configManager.get(), [](ConfigurationManager*){}));
         }
 
-        // 在创建领域服务之前，先尝试集中加载设备配置到 StateStore（统一路径与缓存）
+        // 在创建领域服务之前，先加载设备配置
         if (m_configManager) {
-            qCDebug(bootstrap) << "初始化设备配置（集中加载到StateStore）";
-            m_configManager->getDeviceConfig("config/device_config.json");
+            qCDebug(bootstrap) << "初始化设备配置";
+            m_configManager->getDeviceConfig();
         }
         
         // ========== 配置领域服务 ==========
@@ -447,7 +489,7 @@ bool ApplicationBootstrap::configureBaseServices()
         auto commService = std::make_shared<CommunicationService>(this);
         
         // 2. 注册到服务容器
-        m_container->registerService<ICommunicationService>(commService);
+        m_container->registerService<CommunicationService>(commService);
         qCDebug(bootstrap) << "CommunicationService 已注册到容器";
         
         // 3. 自动注入核心架构依赖
@@ -524,57 +566,7 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "CameraService 初始化完成";
         
-        // 6. 注册命令处理器（必须在CameraService加载配置之前）
-        qCDebug(bootstrap) << "注册命令处理器...";
-        auto commandBus = m_coreArchitecture->getCommandBus();
-        auto eventBus = m_coreArchitecture->getEventBus();
-        
-        if (commandBus && eventBus) {
-            // 创建串口命令处理器（使用 shared_ptr）
-            auto serialCmdHandler = std::make_shared<SerialCommandHandler>(
-                commService.get(),
-                eventBus.get()
-            );
-            
-            // 注册到 CommandBus
-            commandBus->registerHandler("CONNECT_SERIAL", serialCmdHandler);
-            commandBus->registerHandler("DISCONNECT_SERIAL", serialCmdHandler);
-            commandBus->registerHandler("SEND_SERIAL_DATA", serialCmdHandler);
-            
-            qCDebug(bootstrap) << "串口命令处理器注册完成";
-            
-            // 创建UDP命令处理器（使用 shared_ptr）
-            auto udpCmdHandler = std::make_shared<UdpCommandHandler>(
-                commService.get(),
-                eventBus.get()
-            );
-            
-            // 注册到 CommandBus
-            commandBus->registerHandler("CONNECT_UDP", udpCmdHandler);
-            commandBus->registerHandler("DISCONNECT_UDP", udpCmdHandler);
-            commandBus->registerHandler("SEND_UDP_DATA", udpCmdHandler);
-            
-            qCDebug(bootstrap) << "UDP命令处理器注册完成";
-            
-            // 创建设备命令处理器
-            auto deviceCmdHandler = std::make_shared<DeviceCommandHandler>();
-            deviceCmdHandler->setMotorService(motorService.get());
-            deviceCmdHandler->setCylinderService(cylinderService.get());
-            
-            // 注册到 CommandBus
-            commandBus->registerHandler("MOTOR_CONTROL", deviceCmdHandler);
-            commandBus->registerHandler("MOTOR_STOP", deviceCmdHandler);
-            commandBus->registerHandler("MOTOR_CALIBRATE", deviceCmdHandler);
-            commandBus->registerHandler("EXTEND_CYLINDER", deviceCmdHandler);
-            commandBus->registerHandler("RETRACT_CYLINDER", deviceCmdHandler);
-            commandBus->registerHandler("CYLINDER_STOP", deviceCmdHandler);
-            
-            qCDebug(bootstrap) << "设备命令处理器注册完成（电机+油缸）";
-        } else {
-            qCWarning(bootstrap) << "CommandBus 获取失败，命令处理器注册失败";
-        }
-        
-        // 7.1 从配置文件加载相机配置（命令处理器已注册）
+        // 6. 从配置文件加载相机配置
         cameraService->reloadCameraConfigs();
         qCDebug(bootstrap) << "CameraService 配置加载完成";
         
@@ -586,7 +578,7 @@ bool ApplicationBootstrap::configureBaseServices()
         m_container->registerService(joystickService);
         qCDebug(bootstrap) << "JoystickService 已注册到容器";
         
-        // 自动注入依赖（包括 CommandBus）
+        // 自动注入依赖
         m_container->injectDependencies(joystickService);
         qCDebug(bootstrap) << "JoystickService 自动依赖注入完成";
         
@@ -624,11 +616,7 @@ bool ApplicationBootstrap::configureBaseServices()
         
         // 设置UserRepository到UserService
         m_userService->setUserRepository(m_userRepository.get());
-        // 注入 StateStore
-        if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
-            m_userService->setStateStore(m_coreArchitecture->getStateStore().get());
-        }
-        
+
         // 初始化UserRepository
         if (!m_userRepository->initialize(databasePath)) {
             qCCritical(bootstrap) << "UserRepository 初始化失败";
@@ -636,17 +624,21 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "UserRepository 初始化完成，数据库路径:" << databasePath;
         
+        // 注册到服务容器（在初始化之前，以便自动注入依赖）
+        qCDebug(bootstrap) << "开始注册UserService到容器";
+        m_container->registerService(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
+        qCDebug(bootstrap) << "UserService 已注册到容器";
+        
+        // 自动注入依赖（EventBus等）
+        m_container->injectDependencies(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
+        qCDebug(bootstrap) << "UserService 自动依赖注入完成";
+        
         // 初始化服务
         if (!m_userService->initialize()) {
             qCCritical(bootstrap) << "UserService 初始化失败";
             return false;
         }
         qCDebug(bootstrap) << "UserService 初始化完成";
-        
-        // 注册到服务容器
-        qCDebug(bootstrap) << "开始注册UserService到容器";
-        m_container->registerService(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
-        qCDebug(bootstrap) << "UserService 已注册到容器";
         
         // 6. 创建并配置 PermissionManager
         qCDebug(bootstrap) << "创建 PermissionManager";
@@ -668,11 +660,8 @@ bool ApplicationBootstrap::configureBaseServices()
         
         qCDebug(bootstrap) << "用户管理服务注册完成";
         
-        // 7. 创建并配置 LogService
-        qCDebug(bootstrap) << "创建 LogService";
-        m_logService = std::make_unique<LogService>(this);
-        
-        // 创建LogRepository并设置数据库路径
+        // 7. 创建LogRepository并注入到LogManager
+        qCDebug(bootstrap) << "创建 LogRepository";
         m_logRepository = std::make_unique<LogRepository>(this);
         
         // 使用与UserRepository相同的数据目录
@@ -685,36 +674,13 @@ bool ApplicationBootstrap::configureBaseServices()
         }
         qCDebug(bootstrap) << "LogRepository 初始化完成，数据库路径:" << logDatabasePath;
         
-        // 设置LogService的特殊依赖（Repository和PermissionManager不是通用依赖）
-        m_logService->setLogRepository(m_logRepository.get());
-        m_logService->setPermissionManager(m_permissionManager.get());
-        if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
-            m_logService->setStateStore(m_coreArchitecture->getStateStore().get());
+        // 注入LogRepository到LogManager（用于业务日志持久化）
+        if (m_logManager) {
+            m_logManager->setLogRepository(m_logRepository.get());
+            qCDebug(bootstrap) << "LogManager -> LogRepository 依赖注入完成";
         }
         
-        // 注册到服务容器（必须在初始化前注册，以便其他服务可以获取）
-        m_container->registerService(std::shared_ptr<LogService>(m_logService.get(), [](LogService*){}));
-        qCDebug(bootstrap) << "LogService 已注册到容器";
-        
-        // 自动注入EventBus到LogService
-        m_container->injectDependencies(std::shared_ptr<LogService>(m_logService.get(), [](LogService*){}));
-        qCDebug(bootstrap) << "LogService 自动依赖注入完成";
-        
-        // 初始化LogService
-        if (!m_logService->initialize()) {
-            qCCritical(bootstrap) << "LogService 初始化失败";
-            return false;
-        }
-        qCDebug(bootstrap) << "LogService 初始化完成";
-        
-        // 自动注入LogService到已注册的所有Service
-        qCDebug(bootstrap) << "开始为所有Service注入LogService";
-        m_container->injectDependencies(std::shared_ptr<UserService>(m_userService.get(), [](UserService*){}));
-        m_container->injectDependencies(commService);
-        m_container->injectDependencies(motorService);
-        qCDebug(bootstrap) << "LogService已自动注入到所有Service";
-        
-        qCDebug(bootstrap) << "日志管理服务注册完成";
+        qCDebug(bootstrap) << "日志持久化配置完成";
         
     } catch (const std::exception& e) {
         qCCritical(bootstrap) << "基础服务配置异常:" << e.what();
@@ -791,6 +757,10 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     rootContext->setContextProperty("serialTestViewModel", serialTestViewModel);
     qCDebug(bootstrap) << "SerialTestViewModel 已设置到 QML 上下文";
     
+    // 注意：串口连接已改为用户登录后手动连接或由 CommunicationService 统一管理
+    // 不再在应用启动时自动连接，避免连接状态与界面显示不同步的问题
+    
+    // 从配置文件加载串口参数（但不自动连接）
     try {
         if (m_configManager) {
             QJsonObject devCfg = m_configManager->getDeviceConfig();
@@ -801,13 +771,12 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
                 if (!portName.isEmpty()) {
                     serialTestViewModel->setSelectedPort(portName);
                     serialTestViewModel->setSelectedBaudRate(baud);
-                    serialTestViewModel->connectToPort();
-                    qCDebug(bootstrap) << "已尝试自动连接串口:" << portName << "@" << baud;
+                    qCDebug(bootstrap) << "已加载串口配置:" << portName << "@" << baud << "（未自动连接）";
                 }
             }
         }
     } catch (...) {
-        qCWarning(bootstrap) << "自动连接串口时发生异常（已忽略）";
+        qCWarning(bootstrap) << "加载串口配置时发生异常（已忽略）";
     }
     
     // 创建并配置 MotorTestViewModel
@@ -839,7 +808,7 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     qCDebug(bootstrap) << "创建 CameraTestViewModel";
     auto cameraTestViewModel = new CameraTestViewModel(engine);
     
-    // 自动注入依赖 (EventBus, StateStore)
+    // 自动注入依赖 (EventBus)
     m_container->injectDependencies(std::shared_ptr<CameraTestViewModel>(cameraTestViewModel, [](CameraTestViewModel*){}));
     qCDebug(bootstrap) << "CameraTestViewModel 自动依赖注入完成";
     
@@ -886,11 +855,8 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     // 创建并配置 UdpTestViewModel
     qCDebug(bootstrap) << "创建 UdpTestViewModel";
     auto udpTestViewModel = new UdpTestViewModel(engine);
-    if (auto comm = m_coreArchitecture->getCommandBus()) {
-        Q_UNUSED(comm)
-    }
-    if (auto commSvc = m_container->getService<ICommunicationService>()) {
-        if (auto impl = dynamic_cast<CommunicationService*>(commSvc.get())) {
+    if (auto commSvc = m_container->getService<CommunicationService>()) {
+        if (auto impl = commSvc.get()) {
             udpTestViewModel->setCommunicationService(impl);
         }
     }
@@ -1060,11 +1026,7 @@ void ApplicationBootstrap::setupQmlContext(QQmlApplicationEngine* engine)
     operationViewModel->setJoystickViewModel(joystickViewModel);
     operationViewModel->setThreeDViewModel(threeDViewModel);
     
-    // 注入StateStore依赖（用于模式切换同步）
-    if (m_coreArchitecture && m_coreArchitecture->getStateStore()) {
-        operationViewModel->setStateStore(m_coreArchitecture->getStateStore().get());
-        qCDebug(bootstrap) << "OperationViewModel StateStore依赖注入完成";
-    }
+
     
     rootContext->setContextProperty("operationViewModel", operationViewModel);
     qCDebug(bootstrap) << "OperationViewModel 已设置到 QML 上下文";
@@ -1104,12 +1066,9 @@ bool ApplicationBootstrap::validateInitialization()
     }
     
     // 验证核心服务
-    auto stateStore = m_container->getService<IStateStore>();
-    auto commandBus = m_container->getService<ICommandBus>();
     auto eventBus = m_container->getService<IEventBus>();
-    auto queryBus = m_container->getService<IQueryBus>();
     
-    if (!stateStore || !commandBus || !eventBus || !queryBus) {
+    if (!eventBus) {
         qCCritical(bootstrap) << "核心服务验证失败";
         return false;
     }
@@ -1201,6 +1160,73 @@ void ApplicationBootstrap::printSystemInfo()
         qCDebug(bootstrap) << "数据目录:" << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     }
 #endif
+}
+
+void ApplicationBootstrap::setupLoginEventHandlers(IEventBus* eventBus)
+{
+    if (!eventBus) {
+        qCWarning(bootstrap) << "EventBus 为空，无法设置登录事件处理器";
+        return;
+    }
+    
+    qCDebug(bootstrap) << "设置登录/登出事件处理器";
+    
+    // 订阅用户登录事件（注意：事件类型必须与 UserLoggedInEvent 构造函数中的类型一致）
+    eventBus->subscribe("UserLoggedIn", [this](std::shared_ptr<IEvent> event) {
+        qCInfo(bootstrap) << "收到用户登录事件，检查并启动 CommunicationService";
+        
+        auto commService = m_container->getService<CommunicationService>();
+        if (commService) {
+            // 检查服务是否已经在运行，避免重复启动
+            if (commService->isRunning()) {
+                qCInfo(bootstrap) << "CommunicationService 已经在运行，跳过启动";
+                return;
+            }
+            
+            if (commService->start()) {
+                qCInfo(bootstrap) << "CommunicationService 已启动";
+                
+                // 记录系统日志
+                if (m_logManager) {
+                    m_logManager->writeLog(LogLevel::Info, LogCategory::System,
+                                          "通信服务已启动（用户登录）");
+                }
+            } else {
+                qCWarning(bootstrap) << "CommunicationService 启动失败";
+                
+                // 记录错误
+                if (m_errorManager) {
+                    m_errorManager->reportError(
+                        ErrorCodes::SYSTEM_ERROR,
+                        "通信服务启动失败"
+                    );
+                }
+            }
+        } else {
+            qCWarning(bootstrap) << "无法获取 CommunicationService";
+        }
+    });
+    
+    // 订阅用户登出事件（注意：事件类型必须与 UserLoggedOutEvent 构造函数中的类型一致）
+    eventBus->subscribe("UserLoggedOut", [this](std::shared_ptr<IEvent> event) {
+        qCInfo(bootstrap) << "收到用户登出事件，停止 CommunicationService";
+        
+        auto commService = m_container->getService<CommunicationService>();
+        if (commService) {
+            commService->stop();
+            qCInfo(bootstrap) << "CommunicationService 已停止";
+            
+            // 记录系统日志
+            if (m_logManager) {
+                m_logManager->writeLog(LogLevel::Info, LogCategory::System,
+                                      "通信服务已停止（用户登出）");
+            }
+        } else {
+            qCWarning(bootstrap) << "无法获取 CommunicationService";
+        }
+    });
+    
+    qCDebug(bootstrap) << "登录/登出事件处理器设置完成";
 }
 
 } // namespace RCS

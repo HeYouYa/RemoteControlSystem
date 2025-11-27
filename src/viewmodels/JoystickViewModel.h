@@ -12,8 +12,6 @@ namespace RCS {
 
 class JoystickService;
 class IEventBus;
-class IStateStore;
-
 /**
  * @brief 手柄测试ViewModel
  * 
@@ -33,8 +31,6 @@ public:
     // ========== 自动依赖注入 ==========
     void setJoystickService(JoystickService* service);
     void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
-    
     // ========== 属性访问器 ==========
     QVariantList joysticks() const { return m_joysticks; }
     int connectedCount() const { return m_connectedCount; }
@@ -71,9 +67,8 @@ private:
     // ========== 依赖 ==========
     JoystickService* m_joystickService;
     IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
     
-    // ========== UI状态 ==========
+    // ========== 状态 ==========
     QVariantList m_joysticks;
     int m_connectedCount;
     QString m_statusMessage;

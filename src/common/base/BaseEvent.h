@@ -50,7 +50,7 @@ public:
         , m_type(type)
         , m_source(source)
         , m_timestamp(QDateTime::currentDateTime())
-        , m_priority(0)
+
     {
     }
     
@@ -86,43 +86,16 @@ public:
     }
     
     /**
-     * @brief 获取事件优先级
-     * @return 优先级（数值越大优先级越高）
-     */
-    int getPriority() const override { 
-        return m_priority; 
-    }
-    
-    /**
-     * @brief 检查事件是否可以传播
-     * @return 默认返回 true，允许传播
-     */
-    bool canPropagate() const override { 
-        return true; 
-    }
-    
-    /**
      * @brief 获取事件数据
      * @return 事件携带的数据
      * @note 子类必须实现此方法
      */
     virtual QVariantMap getData() const override = 0;
     
-    // ============ 便利方法 ============
-    
-    /**
-     * @brief 设置事件优先级
-     * @param priority 优先级值
-     */
-    void setPriority(int priority) { 
-        m_priority = priority; 
-    }
-    
 protected:
     QString m_type;          ///< 事件类型
     QString m_source;        ///< 事件源
     QDateTime m_timestamp;   ///< 事件发生时间
-    int m_priority;          ///< 事件优先级
 };
 
 } // namespace RCS

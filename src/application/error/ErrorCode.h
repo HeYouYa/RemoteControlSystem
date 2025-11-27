@@ -2,6 +2,8 @@
 
 #include <QString>
 #include <QLoggingCategory>
+#include <QDateTime>
+#include <QVariantMap>
 #include "../../common/types/CoreTypes.h"
 
 Q_DECLARE_LOGGING_CATEGORY(errorCode)
@@ -99,10 +101,54 @@ private:
 };
 
 /**
+ * @brief 错误信息结构体
+ */
+struct ErrorInfo {
+    ErrorCode errorCode;                // 错误代码
+    QString message;                    // 错误消息
+    QString context;                    // 错误上下文
+    QString file;                       // 文件名
+    int line = 0;                       // 行号
+    QString function;                   // 函数名
+    QVariantMap additionalData;         // 附加数据
+    QDateTime timestamp;                // 时间戳
+    
+    ErrorInfo() : timestamp(QDateTime::currentDateTime()) {}
+    
+    ErrorInfo(const ErrorCode& code, const QString& msg,
+              const QString& ctx = QString(),
+              const QString& f = QString(), int l = 0,
+              const QString& func = QString(),
+              const QVariantMap& data = QVariantMap())
+        : errorCode(code), message(msg), context(ctx),
+          file(f), line(l), function(func), additionalData(data),
+          timestamp(QDateTime::currentDateTime()) {}
+    
+    // 转换为 QVariantMap（用于 QML）
+    QVariantMap toVariantMap() const {
+        QVariantMap map;
+        map["code"] = errorCode.code();
+        map["level"] = static_cast<int>(errorCode.level());
+        map["category"] = static_cast<int>(errorCode.category());
+        map["name"] = errorCode.name();
+        map["description"] = errorCode.description();
+        map["message"] = message;
+        map["context"] = context;
+        map["file"] = file;
+        map["line"] = line;
+        map["function"] = function;
+        map["timestamp"] = timestamp.toString(Qt::ISODate);
+        map["additionalData"] = additionalData;
+        return map;
+    }
+};
+
+/**
  * @brief 预定义错误代码
  */
 namespace ErrorCodes {
     // 系统错误 (1000-1999)
+    extern const ErrorCode SYSTEM_ERROR;
     extern const ErrorCode SYSTEM_INITIALIZATION_FAILED;
     extern const ErrorCode SYSTEM_SHUTDOWN_FAILED;
     extern const ErrorCode SYSTEM_OUT_OF_MEMORY;
@@ -115,6 +161,8 @@ namespace ErrorCodes {
     extern const ErrorCode APP_SERVICE_UNAVAILABLE;
     extern const ErrorCode APP_INVALID_STATE;
     extern const ErrorCode APP_OPERATION_TIMEOUT;
+    extern const ErrorCode SERVICE_INIT_FAILED;
+    extern const ErrorCode SERVICE_START_FAILED;
     
     // 网络错误 (3000-3999)
     extern const ErrorCode NETWORK_CONNECTION_FAILED;

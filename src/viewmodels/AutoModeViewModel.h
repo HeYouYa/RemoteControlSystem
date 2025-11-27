@@ -14,7 +14,6 @@ namespace RCS {
 class MotorTestViewModel;
 class CylinderTestViewModel;
 class CameraTestViewModel;
-class IStateStore;
 class IEventBus;
 
 /**
@@ -49,7 +48,6 @@ public:
     void setCylinderViewModel(CylinderTestViewModel* vm);
     void setPrimaryCameraViewModel(CameraTestViewModel* vm);
     void setSecondaryCameraViewModel(CameraTestViewModel* vm);
-    void setStateStore(IStateStore* store);
     void setEventBus(IEventBus* bus);
     
     // ==================== 流程控制方法 ====================
@@ -174,9 +172,7 @@ private:
     CylinderTestViewModel* m_cylinderViewModel;
     CameraTestViewModel* m_primaryCameraViewModel;
     CameraTestViewModel* m_secondaryCameraViewModel;
-    IStateStore* m_stateStore;
     IEventBus* m_eventBus;
-    
     // ==================== 流程状态 ====================
     QString m_flowState;      // "Idle" | "Running" | "Paused" | "Error" | "Completed"
     int m_flowProgress;       // 0-100

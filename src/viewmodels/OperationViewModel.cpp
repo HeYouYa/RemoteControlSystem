@@ -5,7 +5,6 @@
 #include "CylinderTestViewModel.h"
 #include "JoystickViewModel.h"
 #include "ThreeDViewModel.h"
-#include "../core/state/StateStore.h"
 
 #include <QtGlobal>
 #include <QVariantMap>
@@ -22,7 +21,6 @@ OperationViewModel::OperationViewModel(QObject* parent)
     , m_cylinderViewModel(nullptr)
     , m_joystickViewModel(nullptr)
     , m_threeDViewModel(nullptr)
-    , m_stateStore(nullptr)
     , m_controlMode(QStringLiteral("Manual"))
     , m_cam1Id(1)
     , m_cam2Id(2)
@@ -74,12 +72,6 @@ void OperationViewModel::setThreeDViewModel(ThreeDViewModel* vm)
 {
     m_threeDViewModel = vm;
     Q_UNUSED(m_threeDViewModel)
-}
-
-void OperationViewModel::setStateStore(IStateStore* stateStore)
-{
-    m_stateStore = stateStore;
-    qCDebug(operationViewModel) << "[OperationViewModel] StateStore已注入";
 }
 
 void OperationViewModel::setCameraIds(int cam1Id, int cam2Id)
@@ -175,19 +167,7 @@ void OperationViewModel::setControlModeInternal(const QString& mode)
     if (m_controlMode == mode) {
         return;
     }
-    m_controlMode = mode;
-    
-    // 更新到StateStore，让JoystickService能读取到模式变化
-    if (m_stateStore) {
-        auto action = std::make_shared<Action>("UPDATE_OPERATION_MODE", QVariantMap{
-            {"controlMode", mode}
-        });
-        m_stateStore->dispatch(action);
-        qCDebug(operationViewModel) << "[OperationViewModel] 控制模式已更新到StateStore:" << mode;
-    } else {
-        qCWarning(operationViewModel) << "[OperationViewModel] StateStore未注入，无法同步控制模式";
-    }
-    
+    m_controlMode = mode;  
     emit controlModeChanged();
 }
 

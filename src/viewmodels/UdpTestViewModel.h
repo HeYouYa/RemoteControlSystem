@@ -53,8 +53,9 @@ public:
     }
 
     Q_INVOKABLE QVariantMap getStats(const QString& connectionId) const {
-        if (!m_comm) return QVariantMap();
-        return m_comm->getConnectionStatistics(connectionId);
+        Q_UNUSED(connectionId)
+        // TODO: Implement statistics gathering
+        return QVariantMap();
     }
 
 signals:

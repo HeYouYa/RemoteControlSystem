@@ -9,17 +9,20 @@ namespace RCS {
 
 /**
  * @brief UDP连接状态变化事件
+ * 
+ * 遵循单一数据源原则：
+ * - 事件只通知"发生了变化"，不携带状态数据
+ * - 订阅者收到事件后，自己从 StateStore 拉取最新状态
+ * - 避免事件携带的状态数据过期或不一致
  */
 class UdpConnectionStateChangedEvent : public BaseEvent
 {
     Q_OBJECT
     
 public:
-    explicit UdpConnectionStateChangedEvent(const QString& connectionId,
-                                           ConnectionState newState)
+    explicit UdpConnectionStateChangedEvent(const QString& connectionId)
         : BaseEvent("UDP_CONNECTION_STATE_CHANGED", "UdpConnection")
         , m_connectionId(connectionId)
-        , m_newState(newState)
     {
     }
     
@@ -27,17 +30,14 @@ public:
     QVariantMap getData() const override {
         QVariantMap data;
         data["connectionId"] = m_connectionId;
-        data["newState"] = static_cast<int>(m_newState);
         return data;
     }
     
     // 业务 getter
     QString connectionId() const { return m_connectionId; }
-    ConnectionState newState() const { return m_newState; }
     
 private:
     QString m_connectionId;
-    ConnectionState m_newState;
 };
 
 /**

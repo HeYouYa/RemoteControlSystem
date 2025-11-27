@@ -1,5 +1,4 @@
 #include "ThreeDViewModel.h"
-#include "../core/state/StateStore.h"
 #include "../core/event/EventBus.h"
 #include "../events/DeviceEvents.h"
 #include <QDebug>
@@ -9,7 +8,7 @@ namespace RCS {
 ThreeDViewModel::ThreeDViewModel(QObject *parent)
     : QObject(parent)
     , m_sceneAdapter(new ThreeDSceneAdapter(this))
-    , m_stateStore(nullptr)
+
     , m_eventBus(nullptr)
     , m_autoUpdate(true)
 {
@@ -56,11 +55,7 @@ void ThreeDViewModel::setAutoUpdate(bool enabled)
     }
 }
 
-void ThreeDViewModel::setStateStore(IStateStore *stateStore)
-{
-    m_stateStore = stateStore;
-    qDebug() << "[ThreeDViewModel] StateStore已注入";
-}
+
 
 void ThreeDViewModel::setEventBus(IEventBus *eventBus)
 {
@@ -94,7 +89,7 @@ void ThreeDViewModel::startMonitoring()
         qWarning() << "[ThreeDViewModel] EventBus未注入，无法开始监听";
         return;
     }
-    
+
     subscribeToEvents();
     setStatus("正在监听设备状态...");
     qDebug() << "[ThreeDViewModel] 开始监听设备状态";
@@ -114,25 +109,10 @@ void ThreeDViewModel::subscribeToEvents()
     QString motorSubId = m_eventBus->subscribe("MOTOR_STATE_CHANGED", 
         [this](std::shared_ptr<IEvent> event) {
             auto motorEvent = std::dynamic_pointer_cast<MotorStateChangedEvent>(event);
-            if (motorEvent && m_autoUpdate && m_stateStore) {
+            if (motorEvent && m_autoUpdate) {
                 int motorId = motorEvent->motorId();
-                // 从StateStore获取电机位置
-                QVariantMap allState = m_stateStore->getState();
-                QString key = QString("devices.motors.%1").arg(motorId);
-                if (allState.contains(key)) {
-                    QVariantMap motorState = allState[key].toMap();
-                    if (motorState.contains("position")) {
-                        double position = motorState["position"].toDouble();
-                        // 合并到最新快照（切到VM线程）
-                        QMetaObject::invokeMethod(
-                            this,
-                            [this, motorId, position]() {
-                                m_pendingMotorPositions[motorId] = position;
-                            },
-                            Qt::QueuedConnection
-                        );
-                    }
-                }
+                // TODO: 从事件中直接获取位置数据，或通过其他方式获取
+                // 暂时注释掉 StateStore 读取逻辑
             }
         });
     m_subscriptionIds.append(motorSubId);
@@ -141,25 +121,10 @@ void ThreeDViewModel::subscribeToEvents()
     QString cylinderSubId = m_eventBus->subscribe("CYLINDER_STATE_CHANGED",
         [this](std::shared_ptr<IEvent> event) {
             auto cylinderEvent = std::dynamic_pointer_cast<CylinderStateChangedEvent>(event);
-            if (cylinderEvent && m_autoUpdate && m_stateStore) {
+            if (cylinderEvent && m_autoUpdate) {
                 int cylinderId = cylinderEvent->cylinderId();
-                // 从StateStore获取油缸位置
-                QVariantMap allState = m_stateStore->getState();
-                QString key = QString("devices.cylinders.%1").arg(cylinderId);
-                if (allState.contains(key)) {
-                    QVariantMap cylinderState = allState[key].toMap();
-                    if (cylinderState.contains("position")) {
-                        double position = cylinderState["position"].toDouble();
-                        // 合并到最新快照（切到VM线程）
-                        QMetaObject::invokeMethod(
-                            this,
-                            [this, cylinderId, position]() {
-                                m_pendingCylinderPositions[cylinderId] = position;
-                            },
-                            Qt::QueuedConnection
-                        );
-                    }
-                }
+                // TODO: 从事件中直接获取位置数据，或通过其他方式获取
+                // 暂时注释掉 StateStore 读取逻辑
             }
         });
     m_subscriptionIds.append(cylinderSubId);
@@ -227,8 +192,9 @@ bool ThreeDViewModel::loadMapping(const QString &path)
 
 void ThreeDViewModel::syncAllFromState()
 {
-    if (!m_stateStore || !m_sceneAdapter) return;
-    QVariantMap all = m_stateStore->getState();
+    if (!m_sceneAdapter) return;
+    // TODO: 从其他来源获取状态，不再使用 StateStore
+    QVariantMap all; // 空状态
     // 同步电机
     if (all.contains("devices.motors")) {
         QVariantMap motors = all["devices.motors"].toMap();

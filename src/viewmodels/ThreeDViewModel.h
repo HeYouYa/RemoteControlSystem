@@ -9,7 +9,6 @@
 
 namespace RCS {
 
-class IStateStore;
 class IEventBus;
 
 /**
@@ -37,7 +36,6 @@ public:
     QString status() const { return m_status; }
 
     // 依赖注入
-    void setStateStore(IStateStore *stateStore);
     void setEventBus(IEventBus *eventBus);
 
     // QML调用接口
@@ -67,11 +65,11 @@ private:
     void flushPending();
 
     ThreeDSceneAdapter *m_sceneAdapter;
-    IStateStore *m_stateStore;
-    IEventBus *m_eventBus;
     bool m_autoUpdate;
     QString m_status;
     QStringList m_subscriptionIds;
+
+    IEventBus* m_eventBus;
 
     // 双层节流/合并（3D侧）：事件合并成最新快照，按帧率批量刷新
     QTimer m_flushTimer;

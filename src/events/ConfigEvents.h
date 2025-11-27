@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVariant>
 #include <QVariantMap>
+#include <QJsonObject>
 
 namespace RCS {
 
@@ -91,6 +92,190 @@ public:
     
 private:
     bool m_success;
+};
+
+// ========== 配置热更新事件（用于通知各个服务） ==========
+
+/**
+ * @brief 设备配置更新事件（完整配置）
+ */
+class DeviceConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit DeviceConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("DEVICE_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
+};
+
+/**
+ * @brief 手柄配置更新事件
+ */
+class JoystickConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit JoystickConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("JOYSTICK_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
+};
+
+/**
+ * @brief 相机配置更新事件
+ */
+class CameraConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit CameraConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("CAMERA_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
+};
+
+/**
+ * @brief 电机配置更新事件
+ */
+class MotorConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit MotorConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("MOTOR_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
+};
+
+/**
+ * @brief 油缸配置更新事件
+ */
+class CylinderConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit CylinderConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("CYLINDER_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
+};
+
+/**
+ * @brief 串口配置更新事件
+ */
+class SerialConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit SerialConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("SERIAL_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
+};
+
+/**
+ * @brief UDP配置更新事件
+ */
+class UdpConfigUpdatedEvent : public BaseEvent
+{
+    Q_OBJECT
+    
+public:
+    explicit UdpConfigUpdatedEvent(const QJsonObject& config)
+        : BaseEvent("UDP_CONFIG_UPDATED", "ConfigurationManager")
+        , m_config(config)
+    {
+    }
+    
+    QVariantMap getData() const override {
+        QVariantMap data;
+        data["config"] = m_config.toVariantMap();
+        return data;
+    }
+    
+    QJsonObject config() const { return m_config; }
+    
+private:
+    QJsonObject m_config;
 };
 
 } // namespace RCS

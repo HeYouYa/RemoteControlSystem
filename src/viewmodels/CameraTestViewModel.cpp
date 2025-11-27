@@ -9,8 +9,7 @@ namespace RCS {
 
 CameraTestViewModel::CameraTestViewModel(QObject* parent)
     : QObject(parent)
-    , m_eventBus(nullptr)
-    , m_stateStore(nullptr)
+    , m_eventBus(nullptr) 
     , m_cameraService(nullptr)
     , m_videoImageProvider(new VideoImageProvider())
     , m_selectedCameraId(1)
@@ -75,17 +74,6 @@ void CameraTestViewModel::setEventBus(IEventBus* eventBus)
         });
         
         qCDebug(cameraTestViewModel) << "[CameraTestViewModel] EventBus已设置";
-    }
-}
-
-void CameraTestViewModel::setStateStore(IStateStore* stateStore)
-{
-    m_stateStore = stateStore;
-    
-    if (m_stateStore) {
-        // 注意：IStateStore::stateChanged信号是QMap，我们在槽中只监听特定key
-        // 这里不使用connect，而是直接轮询或通过其他方式获取状态
-        qCDebug(cameraTestViewModel) << "[CameraTestViewModel] StateStore已设置";
     }
 }
 

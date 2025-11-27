@@ -1,12 +1,9 @@
 #ifndef RCS_CYLINDER_SERVICE_H
 #define RCS_CYLINDER_SERVICE_H
 
-#include "../../common/interfaces/IService.h"
+#include "../../common/base/BaseService.h"
 #include "../../common/types/CoreTypes.h"
-#include "../../core/event/EventBus.h"
-#include "../../core/state/StateStore.h"
-#include "../../core/command/CommandBus.h"
-#include <QObject>
+#include "../../infrastructure/serialport/MessageProtocol.h"
 #include <QMap>
 #include <QMutex>
 #include <QTimer>
@@ -17,39 +14,24 @@ namespace RCS {
 
 // 前向声明
 class LogService;
-class ErrorManager;
+class CommunicationService;
 
 /**
  * @brief 油缸服务
- * 
+ *
  * 负责管理所有油缸设备，处理油缸控制命令，
  * 管理油缸状态，发布油缸事件。
  */
-class CylinderService : public QObject
+class CylinderService : public BaseService
 {
     Q_OBJECT
     
 public:
     explicit CylinderService(QObject* parent = nullptr);
-    ~CylinderService();
-    
-    // ========== 服务接口 ==========
-    bool initialize();
-    void shutdown();
-    QString name() const { return "CylinderService"; }
+    ~CylinderService() override;
     
     // ========== 依赖注入 ==========
-    void setEventBus(IEventBus* eventBus);
-    void setStateStore(IStateStore* stateStore);
-    void setCommandBus(ICommandBus* commandBus);
-    void setLogService(LogService* logService);
-    void setErrorManager(ErrorManager* errorManager);
-    
-    /**
-     * @brief 设置串口连接ID
-     * @param connectionId 串口连接ID
-     */
-    void setSerialConnection(const QString& connectionId);
+    void setCommunicationService(CommunicationService* communicationService);
     
     // ========== 油缸管理 ==========
     /**
@@ -147,21 +129,48 @@ signals:
      */
     void cylinderTimeout(quint8 cylinderId);
     
-private slots:
+protected:
+    // ========== BaseService 生命周期实现 ==========
     /**
-     * @brief 处理串口数据接收事件
+     * @brief 初始化服务（程序启动时）
+     * - 注册油缸数据回调
+     * - 订阅配置重载事件
+     * - 创建超时检测定时器
      */
-    void onSerialDataReceived(const QString& connectionId, const CommunicationMessage& message);
+    bool doInitialize() override;
     
     /**
-     * @brief 处理串口数据发送事件
+     * @brief 启动服务（登录后）
+     * - 启动超时检测定时器
+     * - 启动批量刷新定时器
+     *
+     * 注意：BaseService::start() 会在 doStart() 返回 true 后设置 m_isRunning = true
      */
-    void onSerialDataSent(std::shared_ptr<IEvent> event);
+    bool doStart() override;
     
     /**
-     * @brief 超时检测定时器
+     * @brief 停止服务（登出时）
+     * - 停止所有油缸
+     * - 停止超时检测定时器
+     * - 停止批量刷新定时器
+     *
+     * 注意：BaseService::stop() 会在 doStop() 后设置 m_isRunning = false
      */
-    void onTimeoutCheck();
+    void doStop() override;
+    
+    /**
+     * @brief 关闭服务（程序退出时）
+     * - 取消事件订阅
+     * - 取消油缸数据回调
+     * - 清空油缸数据
+     */
+    void doShutdown() override;
+    
+private:
+    /**
+     * @brief 处理油缸数据接收（直接回调）
+     */
+    void onCylinderDataReceived(const QString& connectionId, const QList<ProtocolDataUnit>& units);
     
 private:
     /**
@@ -216,16 +225,6 @@ private:
     void publishCylinderError(quint8 cylinderId, const QString& error);
     
     /**
-     * @brief 更新StateStore中的油缸状态
-     */
-    void updateStateStore(quint8 cylinderId);
-    
-    /**
-     * @brief 检查操作超时
-     */
-    void checkOperationTimeout(quint8 cylinderId);
-    
-    /**
      * @brief 更新油缸状态（CylinderStatus）
      */
     void updateCylinderStatus(quint8 cylinderId);
@@ -241,14 +240,10 @@ private:
     CylinderStatus getCylinderStatus(quint8 cylinderId) const;
     
     // ========== 依赖项 ==========
-    IEventBus* m_eventBus;
-    IStateStore* m_stateStore;
-    ICommandBus* m_commandBus;
-    LogService* m_logService;
-    ErrorManager* m_errorManager;
+    CommunicationService* m_communicationService;
     
-    // ========== 连接超时常量 ==========
-    static constexpr int CONNECTION_TIMEOUT_MS = 3000;  // 连接超时（3秒）
+    // 油缸数据回调ID
+    QString m_cylinderDataCallbackId;
     
     // ========== 油缸状态管理 ==========
     QMap<quint8, CylinderRuntimeState> m_cylinders;  // cylinderId -> State
@@ -257,16 +252,6 @@ private:
     // ========== 通信和配置 ==========
     QString m_serialConnectionId;                    // 串口连接ID
     
-    // 事件订阅ID
-    QString m_dataSentSubscriptionId;
-    
-    // 待确认的发送请求（messageId -> cylinderId）
-    QMap<QString, quint8> m_pendingSends;
-    
-    // ========== 超时检测 ==========
-    QTimer* m_timeoutCheckTimer;                     // 超时检测定时器
-    static constexpr int TIMEOUT_CHECK_INTERVAL = 100;  // 检测间隔(ms)
-
     // ====== 设备侧节流/合并（油缸）======
     QTimer m_flushTimer;                               // 批量刷新定时器（默认~60Hz）
     QMap<quint8, float> m_pendingPositions;            // 等待发布的最新位置（有传感器）

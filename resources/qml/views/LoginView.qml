@@ -357,7 +357,7 @@ Rectangle {
         
         // 延迟检查登录结果（给ViewModel时间处理）
         Qt.callLater(function() {
-            if (viewModel.errorMessage !== "") {
+            if (viewModel && viewModel.errorMessage !== "") {
                 showMessage(viewModel.errorMessage, true)
             }
         })

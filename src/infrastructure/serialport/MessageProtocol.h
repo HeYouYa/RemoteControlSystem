@@ -116,10 +116,24 @@ public:
 
 signals:
     /**
-     * @brief 消息解码完成信号
+     * @brief 消息解码完成信号（原始消息）
      * @param message 解码的消息
      */
     void messageDecoded(const CommunicationMessage& message);
+    
+    /**
+     * @brief 电机数据单元解码完成信号
+     * @param connectionId 连接ID
+     * @param units 电机数据单元列表
+     */
+    void motorDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
+    
+    /**
+     * @brief 油缸数据单元解码完成信号
+     * @param connectionId 连接ID
+     * @param units 油缸数据单元列表
+     */
+    void cylinderDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
 
     /**
      * @brief 协议错误信号
@@ -135,6 +149,14 @@ signals:
      * 连接到 SerialPortManager::writeData 进行实际发送
      */
     void sendDataRequested(const QByteArray& data);
+    
+    /**
+     * @brief 消息发送完成信号
+     * @param messageId 消息ID
+     * @param payload 原始载荷
+     * @param success 是否成功
+     */
+    void messageSendCompleted(const QString& messageId, const QByteArray& payload, bool success);
 
 public slots:
     /**
@@ -172,8 +194,7 @@ private:
     static const int MAX_CONSECUTIVE_ERRORS = 5;  // 最大连续错误次数
     
     // 辅助方法
-    void extractFramesFromBuffer();
-    QList<CommunicationMessage> extractFramesFromBufferInternal();  // 新增：返回消息列表的内部方法
+    QList<CommunicationMessage> extractFramesFromBufferInternal();  
     bool findFrameInBuffer(int& startPos, int& frameSize);
     QByteArray messageToJson(const CommunicationMessage& message);
     CommunicationMessage jsonToMessage(const QByteArray& jsonData);

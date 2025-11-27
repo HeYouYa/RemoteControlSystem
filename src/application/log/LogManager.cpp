@@ -1,5 +1,8 @@
 #include "LogManager.h"
 #include "../config/DefaultConfigs.h"
+#include "../../infrastructure/database/LogRepository.h"
+#include "../../core/event/EventBus.h"
+#include "../../events/LogEvents.h"
 #include <QStandardPaths>
 #include <QDir>
 #include <QFileInfo>
@@ -8,14 +11,11 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QRegularExpression>
+#include <QUuid>
 
 Q_LOGGING_CATEGORY(logManager, "RCS.Log.Manager")
 
 namespace RCS {
-
-// 静态成员定义
-LogManager* LogManager::s_instance = nullptr;
-QMutex LogManager::s_instanceMutex;
 
 LogManager::LogManager(QObject* parent)
     : QObject(parent)
@@ -110,8 +110,14 @@ void LogManager::shutdown()
         m_flushTimer->stop();
     }
     
-    // 刷新缓冲区
-    flush();
+    // 直接刷新缓冲区（不调用flush()避免重复加锁）
+    if (m_logStream) {
+        m_logStream->flush();
+    }
+    
+    if (m_logFile) {
+        m_logFile->flush();
+    }
     
     // 关闭文件
     if (m_logStream) {
@@ -216,6 +222,198 @@ void LogManager::fatal(LogCategory category, const QString& message,
                       const QString& file, int line, const QString& function)
 {
     writeLog(LogLevel::Fatal, category, message, file, line, function);
+}
+
+// ==================== 业务日志方法实现 ====================
+
+void LogManager::logOperation(const QString& userId,
+                              const QString& operationType,
+                              const QString& operationTarget,
+                              const QString& result,
+                              const QString& message,
+                              int durationMs)
+{
+    if (!m_isInitialized) {
+        return;
+    }
+    
+    // 1. 写入文件日志
+    QString logMessage = QString("[OPERATION] User:%1 Type:%2 Target:%3 Result:%4 - %5")
+        .arg(userId, operationType, operationTarget, result, message);
+    writeLog(LogLevel::Info, LogCategory::User, logMessage);
+    
+    // 2. 保存到数据库
+    if (m_logRepository) {
+        OperationLog log;
+        log.logId = generateUuid();
+        log.userId = userId;
+        log.operationType = operationType;
+        log.operationTarget = operationTarget;
+        log.operationResult = result;
+        log.resultMessage = message;
+        log.timestamp = QDateTime::currentDateTime();
+        log.durationMs = durationMs;
+        
+        m_logRepository->saveOperationLog(log);
+    }
+    
+    // 3. 发布事件
+    if (m_eventBus) {
+        QVariantMap data;
+        data["userId"] = userId;
+        data["operationType"] = operationType;
+        data["result"] = result;
+        publishLogEvent("OPERATION_LOG_WRITTEN", data);
+    }
+}
+
+void LogManager::logSecurity(const QString& eventType,
+                             LogLevel severity,
+                             const QString& userId,
+                             const QString& message,
+                             const QString& details)
+{
+    if (!m_isInitialized) {
+        return;
+    }
+    
+    // 1. 写入文件日志
+    QString logMessage = QString("[SECURITY] Event:%1 User:%2 - %3")
+        .arg(eventType, userId, message);
+    writeLog(severity, LogCategory::Security, logMessage);
+    
+    // 2. 保存到数据库
+    if (m_logRepository) {
+        SecurityLog log;
+        log.logId = generateUuid();
+        log.eventType = eventType;
+        log.severity = severity;
+        log.userId = userId;
+        log.details = details;
+        log.timestamp = QDateTime::currentDateTime();
+        log.resolved = false;
+        
+        m_logRepository->saveSecurityLog(log);
+    }
+    
+    // 3. 发布事件
+    if (m_eventBus) {
+        QVariantMap data;
+        data["eventType"] = eventType;
+        data["severity"] = static_cast<int>(severity);
+        data["userId"] = userId;
+        publishLogEvent("SECURITY_LOG_WRITTEN", data);
+    }
+}
+
+void LogManager::logDevice(const QString& deviceId,
+                           const QString& deviceType,
+                           const QString& eventType,
+                           LogLevel level,
+                           const QString& message,
+                           const QString& userId)
+{
+    if (!m_isInitialized) {
+        return;
+    }
+    
+    // 1. 写入文件日志
+    QString logMessage = QString("[DEVICE] %1/%2 Event:%3 - %4")
+        .arg(deviceType, deviceId, eventType, message);
+    writeLog(level, LogCategory::Device, logMessage);
+    
+    // 2. 保存到数据库
+    if (m_logRepository) {
+        DeviceLog log;
+        log.logId = generateUuid();
+        log.deviceId = deviceId;
+        log.deviceType = deviceType;
+        log.eventType = eventType;
+        log.level = level;
+        log.message = message;
+        log.timestamp = QDateTime::currentDateTime();
+        log.userId = userId;
+        
+        m_logRepository->saveDeviceLog(log);
+    }
+}
+
+void LogManager::logNetwork(const QString& connectionType,
+                            const QString& eventType,
+                            LogLevel level,
+                            const QString& message,
+                            qint64 bytesSent,
+                            qint64 bytesReceived)
+{
+    if (!m_isInitialized) {
+        return;
+    }
+    
+    // 1. 写入文件日志
+    QString logMessage = QString("[NETWORK] %1 Event:%2 - %3")
+        .arg(connectionType, eventType, message);
+    if (bytesSent > 0 || bytesReceived > 0) {
+        logMessage += QString(" (Sent:%1B Recv:%2B)").arg(bytesSent).arg(bytesReceived);
+    }
+    writeLog(level, LogCategory::Network, logMessage);
+    
+    // 2. 保存到数据库
+    if (m_logRepository) {
+        NetworkLog log;
+        log.logId = generateUuid();
+        log.connectionType = connectionType;
+        log.eventType = eventType;
+        log.level = level;
+        log.message = message;
+        log.timestamp = QDateTime::currentDateTime();
+        log.bytesSent = bytesSent;
+        log.bytesReceived = bytesReceived;
+        
+        m_logRepository->saveNetworkLog(log);
+    }
+}
+
+void LogManager::logPerformance(const QString& metricType,
+                                const QString& metricName,
+                                double metricValue,
+                                const QString& metricUnit)
+{
+    if (!m_isInitialized) {
+        return;
+    }
+    
+    // 1. 写入文件日志
+    QString logMessage = QString("[PERFORMANCE] %1/%2: %3 %4")
+        .arg(metricType, metricName)
+        .arg(metricValue)
+        .arg(metricUnit);
+    writeLog(LogLevel::Info, LogCategory::Performance, logMessage);
+    
+    // 2. 保存到数据库
+    if (m_logRepository) {
+        PerformanceLog log;
+        log.logId = generateUuid();
+        log.metricType = metricType;
+        log.metricName = metricName;
+        log.metricValue = metricValue;
+        log.metricUnit = metricUnit;
+        log.level = LogLevel::Info;
+        log.timestamp = QDateTime::currentDateTime();
+        
+        m_logRepository->savePerformanceLog(log);
+    }
+}
+
+void LogManager::setLogRepository(LogRepository* repository)
+{
+    m_logRepository = repository;
+    qCDebug(logManager) << "LogRepository已注入到LogManager";
+}
+
+void LogManager::setEventBus(IEventBus* eventBus)
+{
+    m_eventBus = eventBus;
+    qCDebug(logManager) << "EventBus已注入到LogManager";
 }
 
 void LogManager::setFormatter(std::unique_ptr<LogFormatter> formatter)
@@ -346,17 +544,6 @@ void LogManager::setEnabled(bool enabled)
     }
 }
 
-LogManager* LogManager::instance()
-{
-    QMutexLocker locker(&s_instanceMutex);
-    
-    if (!s_instance) {
-        s_instance = new LogManager();
-    }
-    
-    return s_instance;
-}
-
 void LogManager::onFlushTimer()
 {
     flush();
@@ -485,6 +672,43 @@ void LogManager::ensureLogDirectory()
         } else {
             qCDebug(logManager) << "日志目录已创建:" << logDir.absolutePath();
         }
+    }
+}
+
+QString LogManager::generateUuid() const
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+void LogManager::publishLogEvent(const QString& eventType, const QVariantMap& data)
+{
+    if (!m_eventBus) {
+        return;
+    }
+    
+    // 根据事件类型创建不同的事件对象
+    std::shared_ptr<IEvent> event;
+    
+    if (eventType == "OPERATION_LOG_WRITTEN") {
+        event = std::make_shared<LogRecordedEvent>(
+            "operation",
+            "INFO",
+            data.value("operationType").toString(),
+            data.value("userId").toString()
+        );
+    }
+    else if (eventType == "SECURITY_LOG_WRITTEN") {
+        event = std::make_shared<LogRecordedEvent>(
+            "security",
+            QString::number(data.value("severity").toInt()),
+            data.value("eventType").toString(),
+            data.value("userId").toString()
+        );
+    }
+    
+    if (event) {
+        m_eventBus->publish(event);
+        qCDebug(logManager) << "发布日志事件:" << eventType;
     }
 }
 

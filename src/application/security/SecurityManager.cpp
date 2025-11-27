@@ -1,7 +1,6 @@
 #include "SecurityManager.h"
 #include "../log/LogManager.h"
-#include "../../events/SecurityEvents.h"
-#include "../../commands/SecurityCommands.h"
+#include "../../events/UserEvents.h"
 #include <QCryptographicHash>
 #include <QRandomGenerator>
 #include <QMutexLocker>
@@ -16,10 +15,6 @@
 Q_LOGGING_CATEGORY(securityManager, "RCS.Security.Manager")
 
 namespace RCS {
-
-// 静态成员定义
-SecurityManager* SecurityManager::s_instance = nullptr;
-QMutex SecurityManager::s_instanceMutex;
 
 SecurityManager::SecurityManager(QObject* parent)
     : QObject(parent)
@@ -639,17 +634,6 @@ void SecurityManager::setSecurityEnabled(bool enabled)
     }
 }
 
-SecurityManager* SecurityManager::instance()
-{
-    QMutexLocker locker(&s_instanceMutex);
-    
-    if (!s_instance) {
-        s_instance = new SecurityManager();
-    }
-    
-    return s_instance;
-}
-
 void SecurityManager::processSecurityEvents()
 {
     QMutexLocker locker(&m_mutex);
@@ -820,10 +804,9 @@ void SecurityManager::processSecurityEvent(const SecurityEvent& event)
     }
     
     // 记录到日志
-    LogManager* logManager = LogManager::instance();
-    if (logManager) {
+    if (m_logManager) {
         QString logMessage = QString("安全事件: %1").arg(event.toString());
-        logManager->info(LogCategory::Security, logMessage);
+        m_logManager->writeLog(LogLevel::Info, LogCategory::Security, logMessage);
     }
 }
 
@@ -924,13 +907,10 @@ void SecurityManager::setEventBus(IEventBus* eventBus)
     qCDebug(securityManager) << "事件总线已注入";
 }
 
-void SecurityManager::setStateStore(IStateStore* stateStore)
+void SecurityManager::setLogManager(LogManager* logManager)
 {
-    m_stateStore = stateStore;
-    qCDebug(securityManager) << "状态存储已注入";
-    
-    // 初始化时同步状态
-    updateStateStore();
+    m_logManager = logManager;
+    qCDebug(securityManager) << "日志管理器已注入";
 }
 
 void SecurityManager::publishLoginEvent(const SessionInfo& session)
@@ -942,11 +922,8 @@ void SecurityManager::publishLoginEvent(const SessionInfo& session)
     // 获取用户信息
     UserInfo userInfo = m_accessController->getUserInfo(session.userId);
     
-    auto event = std::make_shared<UserLoggedInEvent>(
-        userInfo.username,
-        session.userId,
-        SecurityPolicyUtils::roleToString(userInfo.role)
-    );
+    // UserLoggedInEvent 构造函数接受 UserInfo 对象
+    auto event = std::make_shared<UserLoggedInEvent>(userInfo);
     m_eventBus->publish(event);
     
     qCDebug(securityManager) << "发布用户登录事件:" << userInfo.username;
@@ -958,7 +935,8 @@ void SecurityManager::publishLogoutEvent(const QString& username, const QString&
         return;
     }
     
-    auto event = std::make_shared<UserLoggedOutEvent>(username, userId);
+    // UserLoggedOutEvent 构造函数只接受 userId
+    auto event = std::make_shared<UserLoggedOutEvent>(userId);
     m_eventBus->publish(event);
     
     qCDebug(securityManager) << "发布用户登出事件:" << username;
@@ -987,17 +965,6 @@ void SecurityManager::publishAuditEvent(const QString& eventType, const QString&
     qCDebug(securityManager) << "安全审计:" << eventType << userId << details;
 }
 
-void SecurityManager::updateStateStore()
-{
-    if (!m_stateStore) {
-        return;
-    }
-    
-    // 将用户会话同步到全局状态
-    // TODO: 实现完整的用户状态同步
-    // 这里先标记为已同步，后续可扩展
-    
-    qCDebug(securityManager) << "用户状态已同步到 StateStore";
-}
+
 
 } // namespace RCS
