@@ -12,6 +12,7 @@
 #include "../../services/user/UserService.h"
 #include "../../infrastructure/database/UserRepository.h"
 #include "../../infrastructure/serialport/SerialPortManager.h"
+#include "../../infrastructure/serialport/MessageProtocol.h"
 #include "../../infrastructure/udp/UdpManager.h"
 #include "../../events/UserEvents.h"
 #include <QApplication>
@@ -398,6 +399,14 @@ void ApplicationBootstrap::registerMetaTypes()
     qRegisterMetaType<RCS::ConnectionState>("RCS::ConnectionState");
     qRegisterMetaType<RCS::CommunicationType>("CommunicationType");
     qRegisterMetaType<RCS::CommunicationType>("RCS::CommunicationType");
+    
+    // 注册协议相关类型（用于串口数据跨线程传递）
+    qRegisterMetaType<RCS::CommunicationMessage>("CommunicationMessage");
+    qRegisterMetaType<RCS::CommunicationMessage>("RCS::CommunicationMessage");
+    qRegisterMetaType<RCS::ProtocolDataUnit>("ProtocolDataUnit");
+    qRegisterMetaType<RCS::ProtocolDataUnit>("RCS::ProtocolDataUnit");
+    qRegisterMetaType<QList<RCS::ProtocolDataUnit>>("QList<ProtocolDataUnit>");
+    qRegisterMetaType<QList<RCS::ProtocolDataUnit>>("QList<RCS::ProtocolDataUnit>");
     
     qCInfo(bootstrap) << "✓ Qt元类型注册完成";
 }

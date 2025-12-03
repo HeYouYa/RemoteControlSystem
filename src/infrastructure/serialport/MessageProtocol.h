@@ -213,3 +213,7 @@ namespace MessageTypes {
 }
 
 } // namespace RCS
+
+// 注册Qt元类型（用于跨线程信号槽）
+Q_DECLARE_METATYPE(RCS::ProtocolDataUnit)
+Q_DECLARE_METATYPE(QList<RCS::ProtocolDataUnit>)

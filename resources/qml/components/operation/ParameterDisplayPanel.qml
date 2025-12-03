@@ -107,6 +107,17 @@ Rectangle {
         return "#27ae60"  // 绿色：停止/到位
     }
     
+    // 格式化数值，避免显示 -0.0
+    function formatValue(value, decimals) {
+        if (value === undefined || value === null) return "--"
+        // 处理 -0.0 的情况：如果绝对值小于精度阈值，显示为正零
+        var threshold = Math.pow(10, -decimals) / 2
+        if (Math.abs(value) < threshold) {
+            return (0).toFixed(decimals)
+        }
+        return value.toFixed(decimals)
+    }
+    
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 0
@@ -262,7 +273,7 @@ Rectangle {
                                 Text { text: "速度"; font.pixelSize: 14; color: "#3498db"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: motorState.speed !== undefined ? motorState.speed.toFixed(0) : "--"
+                                    text: formatValue(motorState.speed, 0)
                                     font.pixelSize: 24; color: "#2c3e50"; font.bold: true
                                 }
                                 Text { text: "RPM"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
@@ -280,7 +291,7 @@ Rectangle {
                                 Text { text: "位置"; font.pixelSize: 14; color: "#f39c12"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: motorState.position !== undefined ? motorState.position.toFixed(1) : "--"
+                                    text: formatValue(motorState.position, 1)
                                     font.pixelSize: 24; color: "#2c3e50"; font.bold: true
                                 }
                                 Text { text: "度"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
@@ -298,7 +309,7 @@ Rectangle {
                                 Text { text: "扭矩"; font.pixelSize: 14; color: "#28a745"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: motorState.torque !== undefined ? motorState.torque.toFixed(1) : "--"
+                                    text: formatValue(motorState.torque, 1)
                                     font.pixelSize: 24; color: "#2c3e50"; font.bold: true
                                 }
                                 Text { text: "Nm"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
@@ -316,7 +327,7 @@ Rectangle {
                                 Text { text: "电压"; font.pixelSize: 14; color: "#dc3545"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: motorState.voltage !== undefined ? motorState.voltage.toFixed(1) : "--"
+                                    text: formatValue(motorState.voltage, 1)
                                     font.pixelSize: 24; color: "#2c3e50"; font.bold: true
                                 }
                                 Text { text: "V"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
@@ -367,7 +378,7 @@ Rectangle {
                             Text { text: "位置"; font.pixelSize: 14; color: "#3498db"; font.bold: true }
                             Item { Layout.fillWidth: true }
                             Text {
-                                text: cylinderState.position !== undefined ? cylinderState.position.toFixed(1) : "--"
+                                text: formatValue(cylinderState.position, 1)
                                 font.pixelSize: 24; color: "#2c3e50"; font.bold: true
                             }
                             Text { text: "%"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
