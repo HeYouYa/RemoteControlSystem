@@ -25,26 +25,46 @@ struct JoystickInfo {
 };
 
 /**
+ * @brief 手柄参数配置
+ */
+struct JoystickParams {
+    double deadzone = 0.1;           // 死区值 (0.0-0.5)
+    int longPressTime = 500;         // 长按时间 (100-2000ms)
+    bool requireLongPress = false;   // 是否需要长按才触发控制
+};
+
+/**
  * @brief 设备映射配置
  */
 struct DeviceMapping {
     enum TargetType {
         Motor,                 // 电机
-        Cylinder              // 油缸
+        Cylinder,              // 油缸
+        All                    // 全部设备
     };
     
-    enum CylinderAction {
+    enum Action {
+        // 电机动作
+        Forward,               // 正转
+        Reverse,               // 反转
+        // 油缸动作
         Extend,                // 伸出
-        Retract                // 缩回
+        Retract,               // 缩回
+        // 通用动作
+        Stop                   // 急停
     };
+    
+    // 兼容旧的 CylinderAction 枚举
+    using CylinderAction = Action;
     
     TargetType targetType;    // 目标类型
     int targetId;             // 目标ID
     bool useFixed;            // 是否使用固定值（true=固定值模式，false=比例模式）
-    CylinderAction action;    // 油缸动作（仅当 targetType=Cylinder 时有效）
+    Action action;            // 动作（forward/reverse/extend/retract/stop）
+    int controlAxis;          // 控制轴（-1=无/按下即发送，0=X轴，1=Y轴）
     
     DeviceMapping() 
-        : targetType(Motor), targetId(0), useFixed(true), action(Extend) {}
+        : targetType(Motor), targetId(0), useFixed(true), action(Forward), controlAxis(-1) {}
 };
 
 /**
@@ -96,6 +116,21 @@ public:
      */
     double getAxisValue(int joystickId, int axis) const;
     
+    // ========== 手柄参数 ==========
+    /**
+     * @brief 获取手柄参数
+     * @param joystickId 手柄ID (0=左, 1=右)
+     * @return 手柄参数
+     */
+    JoystickParams getJoystickParams(int joystickId) const;
+    
+    /**
+     * @brief 设置手柄参数
+     * @param joystickId 手柄ID (0=左, 1=右)
+     * @param params 手柄参数
+     */
+    void setJoystickParams(int joystickId, const JoystickParams& params);
+    
 signals:
     // ========== 信号 ==========
     void joystickConnected(int joystickId);
@@ -120,6 +155,12 @@ protected:
     void doShutdown() override;
 
 private:
+    /**
+     * @brief 订阅配置重载事件
+     * @note 订阅 "config.reloaded.joystick" 事件，当手柄配置更新时自动重载
+     */
+    void subscribeToConfigEvents();
+    
     // ========== 硬件层 ==========
     JoystickHardware* m_hardware;
     
@@ -129,6 +170,9 @@ private:
     
     // ========== 轴值缓存 ==========
     QMap<QString, double> m_axisValues;             // key: "js{id}_axis{axis}" -> 当前轴值
+    
+    // ========== 手柄参数缓存 ==========
+    QMap<int, JoystickParams> m_joystickParams;     // key: joystickId -> 参数
     
     // ========== 死区阈值 ==========
     static constexpr double AXIS_DEADZONE = 0.1;    // 轴死区阈值（0.1 = 10%）

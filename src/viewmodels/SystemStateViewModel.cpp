@@ -2,7 +2,6 @@
 #include "../services/communication/CommunicationService.h"
 #include <QJsonDocument>
 #include <QJsonObject>
-#include "../services/log/LogService.h"
 #include "../services/user/UserService.h"
 
 namespace RCS {

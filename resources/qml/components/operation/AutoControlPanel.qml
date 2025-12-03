@@ -22,19 +22,75 @@ Rectangle {
     // ==================== 数据源属性 ====================
     
     /**
-     * @brief AutoModeViewModel引用（从OperationView传入）
+     * @brief AutoModeViewModel引用
      */
     property var autoModeViewModel: null
     
     /**
-     * @brief 电机ViewModels列表（从OperationViewModel获取）
+     * @brief MotorsViewModel引用（用于状态和控制）
      */
-    property var motorViewModels: []
+    property var motorsViewModel: null
     
     /**
-     * @brief 油缸ViewModels列表（从OperationViewModel获取）
+     * @brief CylindersViewModel引用（用于状态和控制）
      */
-    property var cylinderViewModels: []
+    property var cylindersViewModel: null
+    
+    // 从 ViewModel 获取状态列表（使用函数调用强制刷新）
+    property var motorStates: []
+    property var cylinderStates: []
+    
+    // 刷新状态列表的函数
+    function refreshMotorStates() {
+        if (motorsViewModel) {
+            motorStates = motorsViewModel.motorStates
+        }
+    }
+    
+    function refreshCylinderStates() {
+        if (cylindersViewModel) {
+            cylinderStates = cylindersViewModel.cylinderStates
+            console.log("[AutoControlPanel] refreshCylinderStates - 获取到", cylinderStates ? cylinderStates.length : 0, "个油缸状态")
+            // 打印第一个油缸的连接状态
+            if (cylinderStates && cylinderStates.length > 0) {
+                console.log("[AutoControlPanel] 油缸1 isConnected:", cylinderStates[0].isConnected)
+            }
+        }
+    }
+    
+    // 监听 ViewModel 状态变化
+    Connections {
+        target: motorsViewModel
+        enabled: motorsViewModel !== null
+        function onMotorStatesChanged() {
+            refreshMotorStates()
+        }
+    }
+    
+    Connections {
+        target: cylindersViewModel
+        enabled: cylindersViewModel !== null
+        function onCylinderStatesChanged() {
+            refreshCylinderStates()
+        }
+    }
+    
+    // 组件加载完成时初始化状态
+    Component.onCompleted: {
+        console.log("[AutoControlPanel] Component.onCompleted - cylindersViewModel:", cylindersViewModel)
+        refreshMotorStates()
+        refreshCylinderStates()
+        
+        // 调试：打印油缸状态
+        if (cylinderStates && cylinderStates.length > 0) {
+            for (var i = 0; i < cylinderStates.length; i++) {
+                var cs = cylinderStates[i]
+                console.log("[AutoControlPanel] 油缸" + (i+1) + " isConnected:", cs ? cs.isConnected : "null")
+            }
+        } else {
+            console.log("[AutoControlPanel] cylinderStates 为空或未定义")
+        }
+    }
     
     // ==================== 自动动作状态属性 ====================
     
@@ -518,20 +574,20 @@ Rectangle {
                                 deviceId: "motor" + (index + 1)
                                 deviceName: "电机" + (index + 1)
                                 
-                                // 获取对应的电机ViewModel
-                                property var motorVM: (motorViewModels && motorViewModels.length > index) ? motorViewModels[index] : null
+                                // 获取对应的电机状态（从 motorsViewModel.motorStates 列表获取）
+                                property var motorState: (motorStates && motorStates.length > index) ? motorStates[index] : null
                                 
                                 // 连接和状态
-                                isConnected: motorVM ? motorVM.isConnected : false
-                                isRunning: motorVM ? (motorVM.state === 2 || motorVM.state === 3) : false  // 2 = Forward, 3 = Reverse
-                                hasError: motorVM ? (motorVM.state === 4) : false   // 4 = Error state
-                                isIdle: motorVM ? (motorVM.state === 1) : true      // 1 = Idle state
+                                isConnected: motorState ? motorState.isConnected : false
+                                isRunning: motorState ? motorState.isRunning : false
+                                hasError: motorState ? (motorState.errorCode !== 0) : false
+                                isIdle: motorState ? (!motorState.isRunning && motorState.errorCode === 0) : true
                                 
-                                // 电机数据（从ViewModel获取真实数据）
-                                position: motorVM ? motorVM.position : 0.0
-                                speed: motorVM ? motorVM.speed : 0.0
-                                torque: motorVM ? motorVM.torque : 0.0
-                                voltage: motorVM ? motorVM.voltage : 0.0
+                                // 电机数据（从状态对象获取真实数据）
+                                position: motorState ? motorState.position : 0.0
+                                speed: motorState ? motorState.speed : 0.0
+                                torque: motorState ? motorState.torque : 0.0
+                                voltage: motorState ? motorState.voltage : 0.0
                             }
                         }
                     }
@@ -563,19 +619,19 @@ Rectangle {
                                 deviceId: "cylinder" + (index + 1)
                                 deviceName: "油缸" + (index + 1)
                                 
-                                // 获取对应的油缸ViewModel
-                                property var cylinderVM: (cylinderViewModels && cylinderViewModels.length > index) ? cylinderViewModels[index] : null
+                                // 获取对应的油缸状态（从 cylindersViewModel.cylinderStates 列表获取）
+                                property var cylinderState: (cylinderStates && cylinderStates.length > index) ? cylinderStates[index] : null
                                 
                                 // 连接和状态
-                                isConnected: cylinderVM ? cylinderVM.isConnected : false
+                                isConnected: cylinderState ? cylinderState.isConnected : false
                                 
                                 // 运行状态判断：基于stateText
                                 isRunning: {
-                                    if (cylinderVM) {
-                                        var state = cylinderVM.stateText || ""
-                                        return state === "正在伸出" || state === "正在缩回"
+                                    if (cylinderState) {
+                                        var state = cylinderState.stateText || ""
+                                        return state === "伸出中" || state === "缩回中"
                                     }
-                                    // 如果没有ViewModel，使用本地运行状态
+                                    // 如果没有状态数据，使用本地运行状态
                                     switch (index) {
                                     case 0: return cylinder1Running
                                     case 1: return cylinder2Running
@@ -587,13 +643,13 @@ Rectangle {
                                     }
                                 }
                                 
-                                hasError: cylinderVM ? (cylinderVM.stateText === "错误") : false
+                                hasError: cylinderState ? (cylinderState.errorCode !== 0) : false
                                 isIdle: !isRunning && !hasError
                                 
                                 // 油缸数据（只有位置数据，前3个有传感器）
                                 position: {
-                                    if (cylinderVM && cylinderVM.hasSensor) {
-                                        return cylinderVM.position || 0.0
+                                    if (cylinderState && cylinderState.hasSensor) {
+                                        return cylinderState.position || 0.0
                                     }
                                     return 0.0  // 没有传感器的油缸位置为0
                                 }

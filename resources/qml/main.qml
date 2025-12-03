@@ -4,6 +4,7 @@ import QtQuick.Layouts 1.12
 import QtQuick.Window 2.12
 import "qrc:/qml/views"
 import "qrc:/qml/views/developer"
+import "qrc:/qml/views/settings"
 import "components/main"
 
 ApplicationWindow {
@@ -17,10 +18,43 @@ ApplicationWindow {
     minimumHeight: 768
     visible: true
     
-    // 应用程序状态
-    property bool isLoggedIn: false
-    property string currentUser: ""
-    property string currentView: "login"
+    // ========== MVVM 架构：绑定 RootViewModel ==========
+    
+    // ✅ 正确的做法：View 只与 ViewModel 交互
+    property var viewModel: typeof rootViewModel !== 'undefined' ? rootViewModel : null
+    
+    // 监听 RootViewModel 的 currentView 变化
+    Connections {
+        target: viewModel
+        enabled: viewModel !== null
+        
+        function onCurrentViewChanged() {
+            var newView = viewModel.currentView
+            console.log("[main.qml] 当前视图已更改为:", newView)
+            
+            // 根据 ViewModel 的状态切换视图
+            if (newView === "login") {
+                // 返回登录界面
+                if (stackView.depth > 1) {
+                    stackView.pop()
+                }
+            } else if (newView === "operation") {
+                // 进入操作员界面
+                stackView.push(operationView)
+            } else if (newView === "engineer") {
+                // 进入工程师界面（配置模式 - 参数设置界面）
+                stackView.push(settingsView)
+            } else if (newView === "developer") {
+                // 进入开发者界面
+                stackView.push(developerView)
+            } else if (newView === "admin") {
+                // 进入管理员界面（暂时使用开发者界面）
+                stackView.push(developerView)
+            } else {
+                console.warn("[main.qml] 未知视图:", newView)
+            }
+        }
+    }
     
     // 主要内容区域
     StackView {
@@ -73,25 +107,9 @@ ApplicationWindow {
         id: loginView
         LoginView {
             onLoginSuccess: {
-                mainWindow.isLoggedIn = true
-                mainWindow.currentUser = username
-                
-                // 基于用户角色进行导航
-                console.log("用户登录成功，角色:", role)
-                
-                if (role === "operator" || role === "engineer") {
-                    // 操作员和工程师进入操作界面
-                    console.log("导航到操作员界面")
-                    stackView.push(operationView)
-                } else if (role === "developer") {
-                    // 开发人员进入开发者界面
-                    console.log("导航到开发者界面")
-                    stackView.push(developerView)
-                } else {
-                    // 未知角色默认进入操作界面（安全考虑）
-                    console.warn("未知用户角色:", role, "- 默认进入操作界面")
-                    stackView.push(operationView)
-                }
+                console.log("[main.qml] LoginView 登录成功信号已收到")
+                // 注意：实际的界面切换由 ApplicationBootstrap 通过 roleViewModelsReady 信号处理
+                // LoginView 只负责显示登录界面和处理登录逻辑
             }
         }
     }
@@ -101,9 +119,12 @@ ApplicationWindow {
         id: operationView
         OperationView {
             onBackRequested: {
-                mainWindow.isLoggedIn = false
-                mainWindow.currentUser = ""
-                stackView.pop()
+                if (loginViewModel) {
+                    loginViewModel.logout()
+                }
+            }
+            onSettingsRequested: {
+                stackView.push(settingsView)
             }
         }
     }
@@ -113,9 +134,9 @@ ApplicationWindow {
         id: developerView
         DeveloperView {
             onLogoutRequested: {
-                mainWindow.isLoggedIn = false
-                mainWindow.currentUser = ""
-                stackView.pop()
+                if (loginViewModel) {
+                    loginViewModel.logout()
+                }
             }
             onSettingsRequested: {
                 stackView.push(settingsView)
@@ -160,9 +181,18 @@ ApplicationWindow {
     // 设置视图
     Component {
         id: settingsView
-        SettingsView {
+        SettingsPage {
             onBackRequested: {
-                stackView.pop()
+                // 如果是工程师角色，返回意味着登出
+                if (viewModel && viewModel.currentUserRole === 1) {
+                    // 工程师角色，执行登出
+                    if (loginViewModel) {
+                        loginViewModel.logout()
+                    }
+                } else {
+                    // 其他角色，返回上一页
+                    stackView.pop()
+                }
             }
         }
     }
@@ -281,7 +311,7 @@ ApplicationWindow {
             anchors.margins: 5
             
             Text {
-                text: isLoggedIn ? "用户: " + currentUser : "未登录"
+                text: viewModel && viewModel.isLoggedIn ? "用户: " + viewModel.currentUsername : "未登录"
                 font.pixelSize: 12
                 color: "#333333"
             }
@@ -305,7 +335,7 @@ ApplicationWindow {
     
     // 窗口关闭确认
     onClosing: {
-        if (isLoggedIn) {
+        if (viewModel && viewModel.isLoggedIn) {
             close.accepted = false
             confirmDialog.open()
         }

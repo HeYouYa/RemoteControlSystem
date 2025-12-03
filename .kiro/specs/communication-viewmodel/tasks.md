@@ -1,0 +1,181 @@
+# Implementation Plan
+
+- [x] 1. 重构 SerialPortsViewModel（继承 BaseMultiDeviceViewModel）
+  - [x] 1.1 创建 SerialPortsViewModel.h 头文件
+    - 继承 BaseMultiDeviceViewModel
+    - 定义 availablePorts 属性
+    - 声明连接管理、控制、数据收发方法
+    - _Requirements: 1.1, 1.5, 1.6_
+  - [x] 1.2 实现构造函数和依赖注入
+    - 调用基类构造函数传入 maxConnections
+    - 实现 setCommunicationService() 方法
+    - 连接 CommunicationService 信号
+    - _Requirements: 1.1_
+  - [x] 1.3 实现 createDefaultDeviceState() 方法
+    - 返回串口默认状态 QVariantMap
+    - 包含 portName, baudRate, dataBits, stopBits, parity 等字段
+    - _Requirements: 1.4, 1.5_
+  - [x] 1.4 实现连接管理方法
+    - 实现 addConnection(config) 返回索引
+    - 实现 removeConnection(index)
+    - 实现 setConnectionConfig(index, config)
+    - 实现 getConnectionConfig(index)
+    - _Requirements: 3.1, 3.2, 3.4, 3.5_
+  - [x] 1.5 实现连接控制方法
+    - 实现 connectDevice(index)
+    - 实现 disconnectDevice(index)
+    - 实现 connectAll()
+    - 实现 disconnectAll()
+    - _Requirements: 2.1, 2.2, 2.3, 2.4_
+  - [x] 1.6 实现数据收发方法
+    - 实现 sendData(index, data)
+    - 实现 sendHexString(index, hexString)
+    - 实现 onMessageReceived 槽函数
+    - _Requirements: 2.5, 7.1, 7.2_
+  - [x] 1.7 实现统计和端口扫描
+    - 实现 resetStatistics(index)
+    - 实现 resetAllStatistics()
+    - 实现 refreshAvailablePorts()
+    - _Requirements: 7.4, 9.1, 9.2_
+  - [x] 1.8 实现配置序列化
+    - 实现 toJson() 方法
+    - 实现 fromJson(json) 方法
+    - _Requirements: 8.1, 8.2, 8.3_
+  - [ ]* 1.9 编写属性测试：设备状态列表一致性
+    - **Property 1: 设备状态列表一致性**
+    - **Validates: Requirements 1.1, 1.5**
+  - [ ]* 1.10 编写属性测试：连接计数一致性
+    - **Property 2: 连接计数一致性**
+    - **Validates: Requirements 1.6**
+
+- [x] 2. Checkpoint - 确保 SerialPortsViewModel 编译通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 3. 重构 UdpConnectionsViewModel（继承 BaseMultiDeviceViewModel）
+  - [x] 3.1 创建 UdpConnectionsViewModel.h 头文件
+    - 继承 BaseMultiDeviceViewModel
+    - 声明连接管理、控制、数据收发方法
+    - _Requirements: 4.1, 4.5, 4.6_
+  - [x] 3.2 实现构造函数和依赖注入
+    - 调用基类构造函数传入 maxConnections
+    - 实现 setCommunicationService() 方法
+    - 连接 CommunicationService 信号
+    - _Requirements: 4.1_
+  - [x] 3.3 实现 createDefaultDeviceState() 方法
+    - 返回 UDP 默认状态 QVariantMap
+    - 包含 localAddress, localPort, remoteAddress, remotePort 等字段
+    - _Requirements: 4.4, 4.5_
+  - [x] 3.4 实现连接管理方法
+    - 实现 addConnection(config) 返回索引
+    - 实现 removeConnection(index)
+    - 实现 setConnectionConfig(index, config)
+    - 实现 getConnectionConfig(index)
+    - _Requirements: 6.1, 6.2, 6.4, 6.5_
+  - [x] 3.5 实现连接控制方法
+    - 实现 connectDevice(index)
+    - 实现 disconnectDevice(index)
+    - 实现 connectAll()
+    - 实现 disconnectAll()
+    - _Requirements: 5.1, 5.2, 5.3, 5.4_
+  - [x] 3.6 实现数据收发方法
+    - 实现 sendDatagram(index, data)
+    - 实现 sendDatagram(index, data, address, port)
+    - 实现 onMessageReceived 槽函数
+    - _Requirements: 5.5, 5.6, 7.1, 7.2_
+  - [x] 3.7 实现统计管理
+    - 实现 resetStatistics(index)
+    - 实现 resetAllStatistics()
+    - _Requirements: 7.4_
+  - [x] 3.8 实现配置序列化
+    - 实现 toJson() 方法
+    - 实现 fromJson(json) 方法
+    - _Requirements: 8.1, 8.2, 8.3_
+  - [ ]* 3.9 编写属性测试：UDP 设备状态列表一致性
+    - **Property 1: 设备状态列表一致性**
+    - **Validates: Requirements 4.1, 4.5**
+
+- [x] 4. Checkpoint - 确保 UdpConnectionsViewModel 编译通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 5. 更新 CommunicationStatusViewModel（支持多连接）
+  - [x] 5.1 更新头文件添加多连接属性
+    - 添加 serialConnections, udpConnections 列表属性
+    - 添加 serialConnectedCount, udpConnectedCount 计数属性
+    - 添加 serialCount, udpCount 总数属性
+    - _Requirements: 10.1_
+  - [x] 5.2 实现串口多连接状态聚合
+    - 实现 serialConnections() 返回所有串口状态列表
+    - 实现 serialConnectedCount() 返回已连接数
+    - 更新 serialStatus() 显示格式为 "已连接 (2/3)"
+    - _Requirements: 10.2_
+  - [x] 5.3 实现 UDP 多连接状态聚合
+    - 实现 udpConnections() 返回所有 UDP 状态列表
+    - 实现 udpConnectedCount() 返回已连接数
+    - 更新 udpStatus() 显示格式为 "已连接 (1/2)"
+    - _Requirements: 10.3_
+  - [x] 5.4 更新 refresh() 方法
+    - 从 CommunicationService 获取所有连接
+    - 分类为串口和 UDP 连接
+    - 更新所有计数和状态
+    - _Requirements: 10.4_
+  - [ ]* 5.5 编写属性测试：状态总览计数一致性
+    - **Property 3: 状态总览计数一致性**
+    - **Validates: Requirements 10.1, 10.2, 10.3**
+
+- [ ] 6. Checkpoint - 确保 CommunicationStatusViewModel 更新完成
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 7. 更新 ConnectionManagerViewModel（支持多连接）
+  - [x] 7.1 更新头文件添加多连接属性
+    - 添加 serialConnectionIds, udpConnectionIds 列表属性
+    - 添加 serialConnectionCount, udpConnectionCount 计数属性
+    - _Requirements: 3.4, 6.4_
+  - [x] 7.2 实现多串口连接创建
+    - 更新 createSerialConnection() 支持多个连接
+    - 添加 createSerialConnection(config) 重载
+    - 更新 m_serialConnectionIds 列表
+    - _Requirements: 3.4_
+  - [x] 7.3 实现多 UDP 连接创建
+    - 更新 createUdpConnection() 支持多个连接
+    - 添加 createUdpConnection(config) 重载
+    - 更新 m_udpConnectionIds 列表
+    - _Requirements: 6.4_
+  - [x] 7.4 实现批量删除方法
+    - 实现 deleteAllSerialConnections()
+    - 实现 deleteAllUdpConnections()
+    - 实现 deleteAllConnections()
+    - _Requirements: 3.5, 6.5_
+  - [x] 7.5 实现连接列表查询
+    - 实现 allConnectionIds() 返回所有连接 ID
+    - 实现 getConnectionType(connectionId) 返回连接类型
+    - _Requirements: 3.4, 6.4_
+
+- [x] 8. Checkpoint - 确保 ConnectionManagerViewModel 更新完成
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 9. 删除旧文件和更新构建配置
+  - [x] 9.1 删除旧的 ViewModel 文件
+    - 删除 SerialPortViewModel.h/cpp
+    - 删除 UdpConnectionViewModel.h/cpp
+  - [x] 9.2 更新 CMakeLists.txt 或 .pro 文件
+    - 移除旧文件引用
+    - 添加新文件引用
+  - [x] 9.3 更新 ViewModelFactory
+    - 更新创建方法使用新的 ViewModel 类名
+    - 更新 QML 上下文注册名称
+
+- [x] 10. 更新 QML 界面
+  - [x] 10.1 更新 OperationView.qml 状态栏
+    - 使用 communicationStatusViewModel.serialConnectedCount
+    - 使用 communicationStatusViewModel.udpConnectedCount
+    - 更新状态显示格式
+    - _Requirements: 10.1, 10.2, 10.3_
+  - [x] 10.2 更新 SerialTestView.qml（如存在）
+    - 使用 serialPortsViewModel.deviceStates
+    - 更新控制方法调用添加 index 参数
+  - [x] 10.3 更新 UdpTestView.qml（如存在）
+    - 使用 udpConnectionsViewModel.deviceStates
+    - 更新控制方法调用添加 index 参数
+
+- [ ] 11. Final Checkpoint - 确保所有功能正常
+  - Ensure all tests pass, ask the user if questions arise.

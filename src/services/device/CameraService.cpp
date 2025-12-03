@@ -4,10 +4,7 @@
 #include "../../application/config/ConfigurationManager.h"
 #include "../../application/error/ErrorManager.h"
 #include "../../application/error/ErrorCode.h"
-#include "../../events/DeviceEvents.h"
-#include "../../events/CameraEvents.h"
-#include "../../events/UdpEvents.h"
-#include "../../core/event/EventBus.h"
+#include "../../events/ConfigEvents.h"
 #include "../../domain/devices/camera/codecs/CameraCodec.h"
 #include "workers/VideoDecoderWorker.h"
 #include "workers/VideoEncoderTask.h"
@@ -110,10 +107,10 @@ void CameraService::doStop()
     QMutexLocker locker(&m_mutex);
     logInfo(QString("停止相机服务，当前管理%1个相机").arg(m_cameras.size()));
     
-    // 停止所有相机的视频流
+    // 停止所有相机的视频流（使用内部版本，避免重复加锁）
     auto cameraIds = m_cameras.keys();
     for (quint8 cameraId : cameraIds) {
-        stopVideoStream(cameraId);
+        stopVideoStreamInternal(cameraId);
     }
 }
 
@@ -143,9 +140,9 @@ void CameraService::doShutdown()
             ctx.probeTimer = nullptr;
         }
         
-        // 2. 停止视频流和解码器
+        // 2. 停止视频流和解码器（使用内部版本，避免重复加锁）
         if (ctx.state.streamState != VideoStreamState::Idle) {
-            stopVideoStream(cameraId);
+            stopVideoStreamInternal(cameraId);
         }
         
         // 3. 停止录制
@@ -200,10 +197,6 @@ bool CameraService::registerCamera(quint8 cameraId, const CameraParams& params)
     // 启动心跳监测
     startCameraHeartbeat(cameraId);
     
-    if (eventBus()) {
-        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
-        eventBus()->publish(ev);
-    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -368,33 +361,12 @@ void CameraService::reloadCameraConfigs()
             }
 
             // 更新状态
-            if (eventBus()) {
-                auto ev = std::make_shared<CameraStateChangedEvent>(camId, ctx.state);
-                eventBus()->publish(ev);
-            }
             emit cameraStateChanged(camId, ctx.state);
         }
     }
     
     qDebug() << "[CameraService] 相机配置重载完成";
 }
-
-// ==================== 私有方法：状态更新 ====================
-void CameraService::publishCameraEvent(quint8 cameraId, const QString& eventType, const QVariantMap& data)
-{
-    if (!eventBus()) {
-        return;
-    }
-    
-    // 创建并发布相机事件
-    auto event = std::make_shared<CameraEvent>(cameraId, eventType, data);
-    eventBus()->publish(event);
-    
-    logDebug(QString("发布相机事件: %1, 相机ID: %2").arg(eventType).arg(cameraId));
-}
-
-// ==================== UDP连接管理 ====================
-
 
 // ==================== 视频解码器管理 ====================
 
@@ -443,11 +415,7 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
             m_cameras[cameraId].state.streamState = VideoStreamState::Streaming;
             qDebug() << "[CameraService] ✅ 设置streamState为Streaming，相机:" << cameraId;
             // 发出事件通知ViewModel
-            if (eventBus()) {
-                auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, m_cameras[cameraId].state);
-                eventBus()->publish(ev);
-                qDebug() << "[CameraService] ✅ 发出CAMERA_STATE_CHANGED事件";
-            }
+            qDebug() << "[CameraService] ✅ 发出CAMERA_STATE_CHANGED事件";
             
             if (logManager()) {
                 logManager()->logDevice(QString::number(cameraId), "camera", "video_stream_connected",
@@ -526,31 +494,26 @@ void CameraService::stopVideoDecoder(quint8 cameraId)
     qDebug() << "[CameraService] 停止视频解码器:" << cameraId;
     
     if (ctx.decoderWorker) {
-        // 停止Worker
-        QMetaObject::invokeMethod(ctx.decoderWorker, "stop", Qt::QueuedConnection);
+        // 直接调用stop()设置停止标志，这是线程安全的（atomic变量）
+        // 不使用invokeMethod，因为可能导致死锁
+        ctx.decoderWorker->stop();
         
         // 等待线程结束
         if (ctx.decoderThread && ctx.decoderThread->isRunning()) {
             qDebug() << "[CameraService] 等待解码器线程退出:" << cameraId;
             ctx.decoderThread->quit();
             
-            // 增加等待时间到5秒
-            if (!ctx.decoderThread->wait(5000)) {
-                qWarning() << "[CameraService] 解码器线程5秒内未退出，强制终止:" << cameraId;
+            // 等待2秒，因为中断回调已经设置，应该很快退出
+            if (!ctx.decoderThread->wait(2000)) {
+                qWarning() << "[CameraService] 解码器线程2秒内未退出，强制终止:" << cameraId;
                 ctx.decoderThread->terminate();
-                
-                // 再次等待，确保线程真正结束
-                if (!ctx.decoderThread->wait(2000)) {
-                    qCritical() << "[CameraService] 解码器线程强制终止后仍未退出:" << cameraId;
-                } else {
-                    qDebug() << "[CameraService] 解码器线程已强制终止:" << cameraId;
-                }
+                ctx.decoderThread->wait(1000);
             } else {
                 qDebug() << "[CameraService] 解码器线程正常退出:" << cameraId;
             }
         }
         
-        // 立即删除线程对象，不使用deleteLater
+        // 立即删除线程对象
         if (ctx.decoderThread) {
             delete ctx.decoderThread;
             ctx.decoderThread = nullptr;
@@ -587,7 +550,7 @@ bool CameraService::startVideoStream(quint8 cameraId)
         return true;
     }
     
-    // ✅ 检查连接状态
+    // 检查连接状态
     if (ctx.connectionState != CameraConnectionState::Online) {
         if (errorManager()) {
             reportError(ErrorCodes::CAMERA_NOT_CONNECTED,
@@ -615,10 +578,6 @@ bool CameraService::startVideoStream(quint8 cameraId)
     // 记录日志
     logInfo(QString("相机%1启动视频流: %2").arg(cameraId).arg(ctx.params.rtsp_url));
     
-    if (eventBus()) {
-        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
-        eventBus()->publish(ev);
-    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -627,7 +586,12 @@ bool CameraService::startVideoStream(quint8 cameraId)
 bool CameraService::stopVideoStream(quint8 cameraId)
 {
     QMutexLocker locker(&m_mutex);
-    
+    return stopVideoStreamInternal(cameraId);
+}
+
+// 内部版本，不加锁，供已持有锁的方法调用
+bool CameraService::stopVideoStreamInternal(quint8 cameraId)
+{
     if (!m_cameras.contains(cameraId)) {
         return false;
     }
@@ -645,10 +609,6 @@ bool CameraService::stopVideoStream(quint8 cameraId)
     // 记录日志
     logInfo(QString("相机%1停止视频流").arg(cameraId));
     
-    if (eventBus()) {
-        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
-        eventBus()->publish(ev);
-    }
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -679,10 +639,7 @@ bool CameraService::pauseVideoStream(quint8 cameraId)
     ctx.state.streamState = VideoStreamState::Paused;
     
     qDebug() << "[CameraService] 暂停视频流:" << cameraId;
-    if (eventBus()) {
-        auto ev = std::make_shared<CameraStateChangedEvent>(cameraId, ctx.state);
-        eventBus()->publish(ev);
-    }
+
     emit cameraStateChanged(cameraId, ctx.state);
     
     return true;
@@ -1382,11 +1339,8 @@ void CameraService::onDecoderError(const QString& errorMessage)
             // 更新状态
             ctx.state.errorMessage = errorMessage;
             
-            // 发布错误事件
-            QVariantMap eventData;
-            eventData["errorType"] = "decoder_error";
-            eventData["errorMessage"] = errorMessage;
-            publishCameraEvent(cameraId, "CAMERA_ERROR", eventData);
+            // 发布错误信号
+            emit cameraError(cameraId, errorMessage);
             
             // 记录日志
             if (logManager()) {
@@ -1630,62 +1584,8 @@ void CameraService::updateConnectionState(quint8 cameraId)
         }
     }
     
-    // 如果状态发生变化，更新StateStore并发布事件
+    // 如果状态发生变化，发布事件
     if (oldState != ctx.connectionState) {
-        
-        if (eventBus()) {
-            QVariantMap eventData;
-            eventData["connectionState"] = static_cast<int>(ctx.connectionState);
-            eventData["oldState"] = static_cast<int>(oldState);
-            publishCameraEvent(cameraId, "CONNECTION_STATE_CHANGED", eventData);
-        }
-        
-        emit cameraStateChanged(cameraId, ctx.state);
-    }
-}
-
-void CameraService::updateVideoState(quint8 cameraId)
-{
-    if (!m_cameras.contains(cameraId)) {
-        return;
-    }
-    
-    auto& ctx = m_cameras[cameraId];
-    VideoState oldState = ctx.videoState;
-    VideoState newState = VideoState::Stopped;
-    
-    // 判断视频状态
-    bool hasVideoFrames = !ctx.lastVideoFrameTime.isNull() &&
-                          ctx.lastVideoFrameTime.msecsTo(QDateTime::currentDateTime()) < VIDEO_FRAME_TIMEOUT_MS;
-    
-    bool isRecording = (ctx.state.recordingState == RecordingState::Recording);
-    
-    if (hasVideoFrames) {
-        if (isRecording) {
-            newState = VideoState::Recording;
-        } else {
-            newState = VideoState::Playing;
-        }
-    } else {
-        newState = VideoState::Stopped;
-    }
-    
-    ctx.videoState = newState;
-    
-    // 如果状态发生变化，更新并通知
-    if (oldState != newState) {
-        qCDebug(cameraService) << "[CameraService] 视频状态变化，相机:" << cameraId
-                               << "旧状态:" << static_cast<int>(oldState)
-                               << "新状态:" << static_cast<int>(newState);
-        
-        
-        if (eventBus()) {
-            QVariantMap eventData;
-            eventData["videoState"] = static_cast<int>(newState);
-            eventData["oldState"] = static_cast<int>(oldState);
-            publishCameraEvent(cameraId, "VIDEO_STATE_CHANGED", eventData);
-        }
-        
         emit cameraStateChanged(cameraId, ctx.state);
     }
 }
@@ -1698,28 +1598,29 @@ void CameraService::checkVideoFrameTimeout(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
+    // 如果视频流不在运行状态，不检查超时
+    if (ctx.state.streamState != VideoStreamState::Streaming) {
+        return;
+    }
+    
     // 检查视频帧超时
     if (!ctx.lastVideoFrameTime.isNull()) {
         qint64 msSinceLastFrame = ctx.lastVideoFrameTime.msecsTo(QDateTime::currentDateTime());
         
         if (msSinceLastFrame > VIDEO_FRAME_TIMEOUT_MS) {
-            // 视频帧超时
-            if (ctx.videoState != VideoState::Stopped) {
-                qCWarning(cameraService) << "[CameraService] 视频帧超时，相机:" << cameraId
-                                         << "最后帧:" << msSinceLastFrame << "ms前";
-                
-                if (logManager()) {
-                    logManager()->logDevice(QString::number(cameraId), "camera", "video_frame_timeout",
-                                           LogLevel::Warning,
-                                           QString("视频帧超时（%1ms无帧）").arg(msSinceLastFrame));
-                }
-                
-                // 更新视频状态
-                updateVideoState(cameraId);
+            qCWarning(cameraService) << "[CameraService] 视频帧超时，相机:" << cameraId
+                                     << "最后帧:" << msSinceLastFrame << "ms前";
+            
+            // 更新视频状态为停止（超时视为停止）
+            ctx.videoState = VideoState::Stopped;
+            
+            if (logManager()) {
+                logManager()->logDevice(QString::number(cameraId), "camera", "video_frame_timeout",
+                                       LogLevel::Warning,
+                                       QString("视频帧超时（%1ms无帧）").arg(msSinceLastFrame));
             }
         }
     }
 }
 
 } // namespace RCS
-

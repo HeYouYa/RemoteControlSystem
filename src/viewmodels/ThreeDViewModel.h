@@ -9,8 +9,6 @@
 
 namespace RCS {
 
-class IEventBus;
-
 /**
  * @brief 3D视图ViewModel
  * 
@@ -34,9 +32,6 @@ public:
     bool autoUpdate() const { return m_autoUpdate; }
     void setAutoUpdate(bool enabled);
     QString status() const { return m_status; }
-
-    // 依赖注入
-    void setEventBus(IEventBus *eventBus);
 
     // QML调用接口
     Q_INVOKABLE void initialize();
@@ -68,8 +63,6 @@ private:
     bool m_autoUpdate;
     QString m_status;
     QStringList m_subscriptionIds;
-
-    IEventBus* m_eventBus;
 
     // 双层节流/合并（3D侧）：事件合并成最新快照，按帧率批量刷新
     QTimer m_flushTimer;

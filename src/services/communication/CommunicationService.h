@@ -177,6 +177,12 @@ protected:
 private:
     // ========== 配置管理 ==========
     /**
+     * @brief 订阅配置重载事件
+     * @note 订阅 "config.reloaded.serialport" 事件，当串口配置更新时存储新配置用于下次连接
+     */
+    void subscribeToConfigEvents();
+    
+    /**
      * @brief 从 ConfigurationManager 加载配置
      * @return 加载是否成功
      */

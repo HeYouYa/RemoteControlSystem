@@ -375,29 +375,29 @@ QVariantList UserManagementViewModel::getPermissionList()
 {
     QVariantList permissions;
     
-    QVariantMap read;
-    read["value"] = static_cast<int>(Permission::Read);
-    read["name"] = "只读";
-    read["description"] = "查看信息";
-    permissions.append(read);
+//    QVariantMap read;
+//    read["value"] = static_cast<int>(Permission::Read);
+//    read["name"] = "只读";
+//    read["description"] = "查看信息";
+//    permissions.append(read);
     
-    QVariantMap write;
-    write["value"] = static_cast<int>(Permission::Write);
-    write["name"] = "写入";
-    write["description"] = "修改配置";
-    permissions.append(write);
+//    QVariantMap write;
+//    write["value"] = static_cast<int>(Permission::Write);
+//    write["name"] = "写入";
+//    write["description"] = "修改配置";
+//    permissions.append(write);
     
-    QVariantMap execute;
-    execute["value"] = static_cast<int>(Permission::Execute);
-    execute["name"] = "执行";
-    execute["description"] = "控制设备";
-    permissions.append(execute);
+//    QVariantMap execute;
+//    execute["value"] = static_cast<int>(Permission::Execute);
+//    execute["name"] = "执行";
+//    execute["description"] = "控制设备";
+//    permissions.append(execute);
     
-    QVariantMap admin;
-    admin["value"] = static_cast<int>(Permission::Admin);
-    admin["name"] = "管理";
-    admin["description"] = "系统管理";
-    permissions.append(admin);
+//    QVariantMap admin;
+//    admin["value"] = static_cast<int>(Permission::Admin);
+//    admin["name"] = "管理";
+//    admin["description"] = "系统管理";
+//    permissions.append(admin);
     
     return permissions;
 }
@@ -641,7 +641,7 @@ UserInfo UserManagementViewModel::variantToUserInfo(const QVariantMap& variant) 
     userInfo.email = variant.value("email").toString();
     userInfo.role = static_cast<UserRole>(variant.value("role").toInt());
     userInfo.permissions = static_cast<Permissions>(variant.value("permissions", 
-                          static_cast<int>(Permission::Read | Permission::Execute)).toInt());
+                          static_cast<int>(Permission::OperatorLevel)).toInt());
     userInfo.isActive = variant.value("isActive", true).toBool();
     userInfo.metadata = variant.value("metadata").toMap();
     
@@ -656,8 +656,6 @@ QVariantMap UserManagementViewModel::activityToVariant(const UserActivity& activ
     variant["activityType"] = activity.activityType;
     variant["description"] = activity.description;
     variant["timestamp"] = activity.timestamp.toString("yyyy-MM-dd HH:mm:ss");
-    variant["ipAddress"] = activity.ipAddress;
-    variant["userAgent"] = activity.userAgent;
     variant["details"] = activity.details;
     
     // 为QML界面添加需要的字段

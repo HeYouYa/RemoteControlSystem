@@ -1,0 +1,263 @@
+#ifndef RCS_CAMERAS_VIEWMODEL_H
+#define RCS_CAMERAS_VIEWMODEL_H
+
+#include "../base/BaseMultiDeviceViewModel.h"
+#include "../../common/types/CoreTypes.h"
+#include <QQuickImageProvider>
+#include <QImage>
+#include <QMutex>
+#include <QMap>
+
+class QQmlApplicationEngine;
+
+namespace RCS {
+
+// 前向声明
+class CameraService;
+
+/**
+ * @brief 相机图像提供器
+ * 
+ * 为 QML 提供相机视频帧的 ImageProvider
+ * 每个相机对应一个 ImageProvider 实例
+ */
+class CameraImageProvider : public QQuickImageProvider
+{
+public:
+    explicit CameraImageProvider();
+    ~CameraImageProvider() override = default;
+    
+    /**
+     * @brief 请求图像（QML 调用）
+     * @param id 图像ID（如 "frame"）
+     * @param size 返回的图像尺寸
+     * @param requestedSize 请求的尺寸
+     * @return 当前视频帧
+     */
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+    
+    /**
+     * @brief 更新视频帧
+     * @param frame 新的视频帧
+     */
+    void updateFrame(const QImage& frame);
+    
+    /**
+     * @brief 获取当前帧
+     * @return 当前视频帧的副本
+     */
+    QImage currentFrame() const;
+    
+private:
+    QImage m_currentFrame;      ///< 当前视频帧
+    mutable QMutex m_mutex;     ///< 线程安全互斥锁
+};
+
+
+/**
+ * @brief 多相机管理 ViewModel
+ * 
+ * 继承 BaseMultiDeviceViewModel，管理 2 个相机的状态和控制
+ * 提供统一的多相机管理接口：
+ * - 状态查询（单个/全部）
+ * - 视频流控制（启动/停止/暂停/恢复）
+ * - PTZ 云台控制
+ * - 录制控制
+ * - 视频帧更新
+ * 
+ * 与 DeviceStatusViewModel 的职责划分：
+ * - DeviceStatusViewModel: 聚合连接状态和计数
+ * - CamerasViewModel: 详细状态和控制
+ */
+class CamerasViewModel : public BaseMultiDeviceViewModel
+{
+    Q_OBJECT
+    
+    // ========== 兼容旧属性 ==========
+    Q_PROPERTY(QVariantList cameraStates READ cameraStates NOTIFY cameraStatesChanged)
+    
+public:
+    explicit CamerasViewModel(QObject* parent = nullptr);
+    ~CamerasViewModel() override;
+    
+    // ========== 常量 ==========
+    static constexpr int CAMERA_COUNT = 2;
+    
+    // ========== 依赖注入 ==========
+    
+    /**
+     * @brief 设置相机服务
+     * @param service 相机服务实例
+     */
+    void setCameraService(CameraService* service);
+
+    // ========== 重写基类方法 ==========
+    
+    /**
+     * @brief 初始化 ViewModel（特殊：需要 QML 引擎注册 ImageProvider）
+     * @param engine QML 引擎（用于注册 ImageProvider）
+     */
+    void initialize(QQmlApplicationEngine* engine = nullptr);
+    
+    void cleanup() override;
+    void refreshDevices() override;
+    
+    // ========== 兼容旧 API ==========
+
+    /**
+     * @brief 获取指定相机的状态 (兼容旧API)
+     * @param cameraId 相机ID (1-2)
+     * @return 相机状态对象，无效ID返回空 QVariantMap
+     */
+    Q_INVOKABLE QVariantMap getCameraState(int cameraId) const;
+    
+    /**
+     * @brief 获取所有相机状态列表 (兼容旧API)
+     * @return 包含 2 个相机状态的 QVariantList
+     */
+    QVariantList cameraStates() const { return deviceStates(); }
+    
+    // ========== 视频流控制 ==========
+    
+    /**
+     * @brief 启动视频流
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void startVideoStream(int cameraId);
+    
+    /**
+     * @brief 停止视频流
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void stopVideoStream(int cameraId);
+    
+    /**
+     * @brief 暂停视频流
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void pauseVideoStream(int cameraId);
+    
+    /**
+     * @brief 恢复视频流
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void resumeVideoStream(int cameraId);
+    
+    // ========== PTZ 云台控制 ==========
+    
+    /**
+     * @brief 控制云台
+     * @param cameraId 相机ID (1-2)
+     * @param pan 水平转速 (-100 到 100)
+     * @param tilt 垂直转速 (-100 到 100)
+     * @param zoom 缩放速度 (-100 到 100)
+     */
+    Q_INVOKABLE void controlPTZ(int cameraId, int pan, int tilt, int zoom);
+    
+    /**
+     * @brief 停止云台运动
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void stopPTZ(int cameraId);
+    
+    /**
+     * @brief 重置云台位置
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void resetPTZ(int cameraId);
+    
+    // ========== 录制控制 ==========
+    
+    /**
+     * @brief 开始录制
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void startRecording(int cameraId);
+    
+    /**
+     * @brief 停止录制
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void stopRecording(int cameraId);
+    
+signals:
+    // 兼容旧信号
+    void cameraStatesChanged();
+    void cameraStateChanged(int cameraId);
+    
+    /**
+     * @brief 视频帧更新信号
+     * @param cameraId 相机ID
+     */
+    void videoFrameUpdated(int cameraId);
+    
+protected:
+    /**
+     * @brief 创建默认相机状态
+     * @param deviceId 设备ID (0-1)
+     * @return 默认状态 QVariantMap
+     */
+    QVariantMap createDefaultDeviceState(int deviceId) const override;
+    
+private slots:
+    /**
+     * @brief 处理相机状态变化
+     * @param cameraId 相机ID
+     * @param info 相机状态信息
+     */
+    void onCameraStateChanged(quint8 cameraId, const CameraInfo& info);
+    
+    /**
+     * @brief 处理视频帧接收
+     * @param cameraId 相机ID
+     * @param frame 视频帧
+     */
+    void onVideoFrameReceived(quint8 cameraId, const QImage& frame);
+    
+private:
+    /**
+     * @brief 验证相机ID是否有效
+     * @param cameraId 相机ID (1-2)
+     * @return true 如果 ID 在 1-2 范围内
+     */
+    bool isValidCameraId(int cameraId) const;
+    
+    /**
+     * @brief 将相机ID转换为设备索引
+     * @param cameraId 相机ID (1-2)
+     * @return 设备索引 (0-1)
+     */
+    int cameraIdToDeviceIndex(int cameraId) const;
+    
+    /**
+     * @brief 将设备索引转换为相机ID
+     * @param deviceIndex 设备索引 (0-1)
+     * @return 相机ID (1-2)
+     */
+    int deviceIndexToCameraId(int deviceIndex) const;
+    
+    /**
+     * @brief 将连接状态枚举转换为字符串
+     * @param state 连接状态枚举值
+     * @return 状态字符串
+     */
+    QString connectionStateToString(CameraConnectionState state) const;
+    
+    /**
+     * @brief 将视频状态枚举转换为字符串
+     * @param state 视频状态枚举值
+     * @return 状态字符串
+     */
+    QString videoStateToString(VideoState state) const;
+    
+    // ========== 服务依赖 ==========
+    CameraService* m_cameraService;
+    
+    // ========== ImageProvider ==========
+    QMap<int, CameraImageProvider*> m_imageProviders;  ///< cameraId -> provider
+    QQmlApplicationEngine* m_engine;  ///< QML 引擎引用
+};
+
+} // namespace RCS
+
+#endif // RCS_CAMERAS_VIEWMODEL_H

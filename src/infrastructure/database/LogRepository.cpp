@@ -146,8 +146,8 @@ bool LogRepository::saveSystemLog(const LogEntry& entry)
     query.prepare(
         "INSERT INTO system_logs ("
         "  log_id, level, category, message, details, timestamp, "
-        "  source_file, source_line, source_function, user_id, session_id"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "  source_file, source_line, source_function, user_id"
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     
     query.addBindValue(entry.logId.isEmpty() ? generateUuid() : entry.logId);
@@ -160,7 +160,6 @@ bool LogRepository::saveSystemLog(const LogEntry& entry)
     query.addBindValue(entry.sourceLine);
     query.addBindValue(entry.sourceFunction);
     query.addBindValue(entry.userId);
-    query.addBindValue(entry.sessionId);
     
     if (!query.exec()) {
         QString error = query.lastError().text();
@@ -188,7 +187,7 @@ QList<LogEntry> LogRepository::querySystemLogs(LogCategory category,
     QSqlQuery query(m_database);
     query.prepare(
         "SELECT log_id, level, category, message, details, timestamp, "
-        "       source_file, source_line, source_function, user_id, session_id "
+        "       source_file, source_line, source_function, user_id "
         "FROM system_logs "
         "WHERE category = ? AND level >= ? AND timestamp >= ? AND timestamp <= ? "
         "ORDER BY timestamp DESC LIMIT ?"
@@ -217,7 +216,6 @@ QList<LogEntry> LogRepository::querySystemLogs(LogCategory category,
         entry.sourceLine = query.value(7).toInt();
         entry.sourceFunction = query.value(8).toString();
         entry.userId = query.value(9).toString();
-        entry.sessionId = query.value(10).toString();
         
         results.append(entry);
     }
@@ -240,7 +238,7 @@ QList<LogEntry> LogRepository::querySystemLogsByUser(const QString& userId,
     QSqlQuery query(m_database);
     query.prepare(
         "SELECT log_id, level, category, message, details, timestamp, "
-        "       source_file, source_line, source_function, user_id, session_id "
+        "       source_file, source_line, source_function, user_id "
         "FROM system_logs "
         "WHERE user_id = ? AND timestamp >= ? AND timestamp <= ? "
         "ORDER BY timestamp DESC LIMIT ?"
@@ -268,7 +266,6 @@ QList<LogEntry> LogRepository::querySystemLogsByUser(const QString& userId,
         entry.sourceLine = query.value(7).toInt();
         entry.sourceFunction = query.value(8).toString();
         entry.userId = query.value(9).toString();
-        entry.sessionId = query.value(10).toString();
         
         results.append(entry);
     }
@@ -290,8 +287,8 @@ bool LogRepository::saveOperationLog(const OperationLog& log)
     query.prepare(
         "INSERT INTO operation_logs ("
         "  log_id, user_id, operation_type, operation_target, operation_result, "
-        "  result_message, details, timestamp, ip_address, user_agent, duration_ms"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "  result_message, details, timestamp, duration_ms"
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     
     query.addBindValue(log.logId.isEmpty() ? generateUuid() : log.logId);
@@ -302,8 +299,6 @@ bool LogRepository::saveOperationLog(const OperationLog& log)
     query.addBindValue(log.resultMessage);
     query.addBindValue(log.details);
     query.addBindValue(log.timestamp.toString(Qt::ISODate));
-    query.addBindValue(log.ipAddress);
-    query.addBindValue(log.userAgent);
     query.addBindValue(log.durationMs);
     
     if (!query.exec()) {
@@ -334,7 +329,7 @@ QList<OperationLog> LogRepository::queryOperationLogs(const QString& userId,
         // 查询所有用户的操作日志
         query.prepare(
             "SELECT log_id, user_id, operation_type, operation_target, operation_result, "
-            "       result_message, details, timestamp, ip_address, user_agent, duration_ms "
+            "       result_message, details, timestamp, duration_ms "
             "FROM operation_logs "
             "WHERE timestamp >= ? AND timestamp <= ? "
             "ORDER BY timestamp DESC LIMIT ?"
@@ -346,7 +341,7 @@ QList<OperationLog> LogRepository::queryOperationLogs(const QString& userId,
         // 查询指定用户的操作日志
         query.prepare(
             "SELECT log_id, user_id, operation_type, operation_target, operation_result, "
-            "       result_message, details, timestamp, ip_address, user_agent, duration_ms "
+            "       result_message, details, timestamp, duration_ms "
             "FROM operation_logs "
             "WHERE user_id = ? AND timestamp >= ? AND timestamp <= ? "
             "ORDER BY timestamp DESC LIMIT ?"
@@ -372,9 +367,7 @@ QList<OperationLog> LogRepository::queryOperationLogs(const QString& userId,
         log.resultMessage = query.value(5).toString();
         log.details = query.value(6).toString();
         log.timestamp = QDateTime::fromString(query.value(7).toString(), Qt::ISODate);
-        log.ipAddress = query.value(8).toString();
-        log.userAgent = query.value(9).toString();
-        log.durationMs = query.value(10).toInt();
+        log.durationMs = query.value(8).toInt();
         
         results.append(log);
     }
@@ -397,7 +390,7 @@ QList<OperationLog> LogRepository::queryOperationLogsByType(const QString& opera
     QSqlQuery query(m_database);
     query.prepare(
         "SELECT log_id, user_id, operation_type, operation_target, operation_result, "
-        "       result_message, details, timestamp, ip_address, user_agent, duration_ms "
+        "       result_message, details, timestamp, duration_ms "
         "FROM operation_logs "
         "WHERE operation_type = ? AND timestamp >= ? AND timestamp <= ? "
         "ORDER BY timestamp DESC LIMIT ?"
@@ -423,9 +416,7 @@ QList<OperationLog> LogRepository::queryOperationLogsByType(const QString& opera
         log.resultMessage = query.value(5).toString();
         log.details = query.value(6).toString();
         log.timestamp = QDateTime::fromString(query.value(7).toString(), Qt::ISODate);
-        log.ipAddress = query.value(8).toString();
-        log.userAgent = query.value(9).toString();
-        log.durationMs = query.value(10).toInt();
+        log.durationMs = query.value(8).toInt();
         
         results.append(log);
     }
@@ -447,8 +438,8 @@ bool LogRepository::saveSecurityLog(const SecurityLog& log)
     query.prepare(
         "INSERT INTO security_logs ("
         "  log_id, event_type, severity, user_id, target_user_id, "
-        "  ip_address, user_agent, details, timestamp, resolved"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "  details, timestamp, resolved"
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     );
     
     query.addBindValue(log.logId.isEmpty() ? generateUuid() : log.logId);
@@ -456,8 +447,6 @@ bool LogRepository::saveSecurityLog(const SecurityLog& log)
     query.addBindValue(static_cast<int>(log.severity));
     query.addBindValue(log.userId);
     query.addBindValue(log.targetUserId);
-    query.addBindValue(log.ipAddress);
-    query.addBindValue(log.userAgent);
     query.addBindValue(log.details);
     query.addBindValue(log.timestamp.toString(Qt::ISODate));
     query.addBindValue(log.resolved ? 1 : 0);
@@ -489,7 +478,7 @@ QList<SecurityLog> LogRepository::querySecurityLogs(const QString& eventType,
     if (eventType.isEmpty()) {
         query.prepare(
             "SELECT log_id, event_type, severity, user_id, target_user_id, "
-            "       ip_address, user_agent, details, timestamp, resolved, "
+            "       details, timestamp, resolved, "
             "       resolved_by, resolved_at, resolution_note "
             "FROM security_logs "
             "WHERE timestamp >= ? AND timestamp <= ? "
@@ -501,7 +490,7 @@ QList<SecurityLog> LogRepository::querySecurityLogs(const QString& eventType,
     } else {
         query.prepare(
             "SELECT log_id, event_type, severity, user_id, target_user_id, "
-            "       ip_address, user_agent, details, timestamp, resolved, "
+            "       details, timestamp, resolved, "
             "       resolved_by, resolved_at, resolution_note "
             "FROM security_logs "
             "WHERE event_type = ? AND timestamp >= ? AND timestamp <= ? "
@@ -525,16 +514,14 @@ QList<SecurityLog> LogRepository::querySecurityLogs(const QString& eventType,
         log.severity = static_cast<LogLevel>(query.value(2).toInt());
         log.userId = query.value(3).toString();
         log.targetUserId = query.value(4).toString();
-        log.ipAddress = query.value(5).toString();
-        log.userAgent = query.value(6).toString();
-        log.details = query.value(7).toString();
-        log.timestamp = QDateTime::fromString(query.value(8).toString(), Qt::ISODate);
-        log.resolved = query.value(9).toInt() == 1;
-        log.resolvedBy = query.value(10).toString();
-        if (!query.value(11).isNull()) {
-            log.resolvedAt = QDateTime::fromString(query.value(11).toString(), Qt::ISODate);
+        log.details = query.value(5).toString();
+        log.timestamp = QDateTime::fromString(query.value(6).toString(), Qt::ISODate);
+        log.resolved = query.value(7).toInt() == 1;
+        log.resolvedBy = query.value(8).toString();
+        if (!query.value(9).isNull()) {
+            log.resolvedAt = QDateTime::fromString(query.value(9).toString(), Qt::ISODate);
         }
-        log.resolutionNote = query.value(12).toString();
+        log.resolutionNote = query.value(10).toString();
         
         results.append(log);
     }
@@ -554,7 +541,7 @@ QList<SecurityLog> LogRepository::queryUnresolvedSecurityLogs(int limit)
     QSqlQuery query(m_database);
     query.prepare(
         "SELECT log_id, event_type, severity, user_id, target_user_id, "
-        "       ip_address, user_agent, details, timestamp, resolved, "
+        "       details, timestamp, resolved, "
         "       resolved_by, resolved_at, resolution_note "
         "FROM security_logs "
         "WHERE resolved = 0 "
@@ -574,10 +561,8 @@ QList<SecurityLog> LogRepository::queryUnresolvedSecurityLogs(int limit)
         log.severity = static_cast<LogLevel>(query.value(2).toInt());
         log.userId = query.value(3).toString();
         log.targetUserId = query.value(4).toString();
-        log.ipAddress = query.value(5).toString();
-        log.userAgent = query.value(6).toString();
-        log.details = query.value(7).toString();
-        log.timestamp = QDateTime::fromString(query.value(8).toString(), Qt::ISODate);
+        log.details = query.value(5).toString();
+        log.timestamp = QDateTime::fromString(query.value(6).toString(), Qt::ISODate);
         log.resolved = false;
         
         results.append(log);

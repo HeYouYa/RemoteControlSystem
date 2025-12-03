@@ -96,26 +96,21 @@ void VideoDecoderWorker::start()
 
 void VideoDecoderWorker::stop()
 {
-    if (!m_running) {
-        return;
-    }
+    qDebug() << "[VideoDecoderWorker] 停止解码请求";
     
-    qDebug() << "[VideoDecoderWorker] 停止解码";
-    
+    // 先设置停止标志，中断回调会检查这个标志
+    // 这些是atomic变量，线程安全
     m_stopRequested = true;
     m_running = false;
     
     // 唤醒暂停状态
     if (m_paused) {
+        m_paused = false;
         m_pauseCondition.wakeAll();
     }
     
-    // 等待解码循环退出
-    QThread::msleep(100);
-    
-    cleanupFFmpeg();
-    
-    emit disconnected();
+    // 不需要等待，中断回调会让av_read_frame立即返回
+    // cleanupFFmpeg和disconnected信号会在decodeLoop结束时处理
 }
 
 void VideoDecoderWorker::pause()
@@ -230,6 +225,16 @@ void VideoDecoderWorker::cleanupFFmpeg()
 
 // ==================== RTSP流打开 ====================
 
+// FFmpeg中断回调，用于中断阻塞的av_read_frame
+int VideoDecoderWorker::interruptCallback(void* ctx)
+{
+    VideoDecoderWorker* worker = static_cast<VideoDecoderWorker*>(ctx);
+    if (worker && worker->m_stopRequested) {
+        return 1;  // 返回非0值中断阻塞操作
+    }
+    return 0;
+}
+
 bool VideoDecoderWorker::openStream()
 {
     qDebug() << "[VideoDecoderWorker] 打开RTSP流:" << m_rtspUrl;
@@ -240,6 +245,10 @@ bool VideoDecoderWorker::openStream()
         emit error("无法分配格式上下文");
         return false;
     }
+    
+    // 设置中断回调，用于在停止时中断阻塞的网络操作
+    m_formatContext->interrupt_callback.callback = interruptCallback;
+    m_formatContext->interrupt_callback.opaque = this;
     
     // 设置RTSP选项
     AVDictionary* options = nullptr;

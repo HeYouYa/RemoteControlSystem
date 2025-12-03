@@ -2,8 +2,11 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 
 /**
- * PTZ控制按钮（V1界面风格）
+ * PTZ控制按钮（使用新 ViewModel 架构）
  * 按下开始控制，释放停止
+ * 
+ * 数据源：
+ * - camerasVM: CamerasViewModel - 相机 PTZ 控制
  */
 Button {
     id: root
@@ -11,54 +14,40 @@ Button {
     // 属性
     property string commandType: ""  // tiltUp, tiltDown, panLeft, panRight, zoomIn, zoomOut
     property int cameraId: 1
-    property var cameraViewModel: null
+    property var camerasVM: null  // CamerasViewModel
+    
+    // PTZ 速度配置
+    property int panSpeed: 50
+    property int tiltSpeed: 50
+    property int zoomSpeed: 50
     
     // 按下时执行PTZ命令
     onPressed: {
-        if (cameraViewModel) {
-            // 设置选中的相机ID（使用属性赋值而不是函数调用）
-            cameraViewModel.selectedCameraId = cameraId
-            
-            // 使用ViewModel中配置的速度值
-            var panSpd = cameraViewModel.panSpeed || 50
-            var tiltSpd = cameraViewModel.tiltSpeed || 50
-            var zoomSpd = cameraViewModel.zoomSpeed || 50
-            
-            // 使用if-else代替switch
+        if (camerasVM) {
             if (commandType === "tiltUp") {
-                cameraViewModel.movePanTilt(0, tiltSpd)
+                camerasVM.controlPTZ(cameraId, 0, tiltSpeed, 0)
             } else if (commandType === "tiltDown") {
-                cameraViewModel.movePanTilt(0, -tiltSpd)
+                camerasVM.controlPTZ(cameraId, 0, -tiltSpeed, 0)
             } else if (commandType === "panLeft") {
-                cameraViewModel.movePanTilt(-panSpd, 0)
+                camerasVM.controlPTZ(cameraId, -panSpeed, 0, 0)
             } else if (commandType === "panRight") {
-                cameraViewModel.movePanTilt(panSpd, 0)
+                camerasVM.controlPTZ(cameraId, panSpeed, 0, 0)
             } else if (commandType === "zoomIn") {
-                cameraViewModel.controlZoom(zoomSpd)
+                camerasVM.controlPTZ(cameraId, 0, 0, zoomSpeed)
             } else if (commandType === "zoomOut") {
-                cameraViewModel.controlZoom(-zoomSpd)
+                camerasVM.controlPTZ(cameraId, 0, 0, -zoomSpeed)
             }
         }
     }
     
     // 释放时停止
     onReleased: {
-        // 只在相机在线且控制模式为Manual时才发送停止命令
-        if (cameraViewModel &&
-            cameraViewModel.cameraConnectionState === "Online" &&
-            cameraViewModel.controlMode === "Manual") {
-            
-            if (commandType === "tiltUp" || commandType === "tiltDown" ||
-                commandType === "panLeft" || commandType === "panRight") {
-                cameraViewModel.stopGimbal()
-            } else if (commandType === "zoomIn" || commandType === "zoomOut") {
-                cameraViewModel.controlZoom(0)
-            }
+        if (camerasVM) {
+            camerasVM.stopPTZ(cameraId)
         }
     }
     
     background: Rectangle {
-        id: btnBackground
         color: root.pressed ? "#e74c3c" : "#3498db"
         radius: 4
     }

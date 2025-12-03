@@ -1,0 +1,4 @@
+module styles
+
+singleton AppStyle 1.0 AppStyle.qml
+singleton SettingsStyle 1.0 SettingsStyle.qml

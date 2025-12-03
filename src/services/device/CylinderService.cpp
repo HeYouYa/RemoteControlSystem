@@ -1,8 +1,6 @@
 #include "CylinderService.h"
 #include "../../domain/devices/cylinder/codecs/CylinderCodec.h"
 #include "../../infrastructure/serialport/MessageProtocol.h"
-#include "../../events/DeviceEvents.h"
-#include "../../events/SerialEvents.h"
 #include "../../services/communication/CommunicationService.h"
 #include "../../application/error/ErrorCode.h"
 #include "../../application/config/ConfigurationManager.h"
@@ -56,12 +54,7 @@ bool CylinderService::doInitialize()
     logDebug(QString("油缸数据回调已注册: %1").arg(m_cylinderDataCallbackId));
     
     // 订阅配置重载事件
-    if (eventBus()) {
-        eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
-            Q_UNUSED(event);
-            reloadCylinderConfigs();
-        });
-    }
+    subscribeToConfigEvents();
     
     // 初始化时加载配置
     reloadCylinderConfigs();
@@ -150,7 +143,8 @@ bool CylinderService::registerCylinder(quint8 cylinderId, const CylinderParams& 
     state.params = params;
     state.currentState = CylinderStateEnum::IDLE;
     state.currentPosition = 0.0f;
-    state.lastUpdateTime = QDateTime::currentDateTime();
+    // 不设置 lastUpdateTime，保持为无效时间，表示未收到下位机数据
+    // state.lastUpdateTime = QDateTime::currentDateTime();  // 删除这行
     
     m_cylinders[cylinderId] = state;
     
@@ -406,7 +400,7 @@ bool CylinderService::reloadCylinderConfigs()
     // 对1..6进行对齐：不存在则注册，存在则更新参数
     int updatedCount = 0;
     for (quint8 i = 1; i <= 6; ++i) {
-        QString cylinderKey = QString("cylinder%1").arg(i);
+        QString cylinderKey = QString("cylinder_%1").arg(i);
         QJsonObject cylinderObj = cylindersConfig[cylinderKey].toObject();
         if (cylinderObj.isEmpty()) {
             // 配置中缺少该油缸：保留现状，仅告警
@@ -461,6 +455,30 @@ bool CylinderService::reloadCylinderConfigs()
     logInfo(QString("配置重载完成，已更新 %1 个油缸").arg(updatedCount));
     
     return true;
+}
+
+// ========== 配置事件订阅 ==========
+
+void CylinderService::subscribeToConfigEvents()
+{
+    if (!eventBus()) {
+        logWarning("EventBus 未注入，无法订阅配置事件");
+        return;
+    }
+    
+    // 订阅油缸配置重载事件（类型化事件）
+    eventBus()->subscribe("config.reloaded.cylinder", [this](std::shared_ptr<IEvent> event) {
+        logDebug("收到 config.reloaded.cylinder 事件，重新加载油缸配置");
+        reloadCylinderConfigs();
+    });
+    
+    // 同时订阅通用配置重载事件（向后兼容）
+    eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
+        logDebug("收到 CONFIG_RELOADED 事件，重新加载油缸配置");
+        reloadCylinderConfigs();
+    });
+    
+    logDebug("已订阅配置重载事件: config.reloaded.cylinder, CONFIG_RELOADED");
 }
 
 // ========== 内部方法 ==========
@@ -579,14 +597,8 @@ void CylinderService::publishCylinderStateChanged(quint8 cylinderId)
     
     locker.unlock();
     
-    // 发射Qt信号
+    // 只发射Qt信号（ViewModel通过信号槽连接）
     emit cylinderStateChanged(cylinderId, state);
-    
-    // 发布EventBus事件
-    if (eventBus()) {
-        auto event = std::make_shared<CylinderStateChangedEvent>(cylinderId, state);
-        eventBus()->publish(event);
-    }
     
     qCDebug(cylinderService) << "[CylinderService] 油缸" << cylinderId << "状态变化:" << state;
 }
@@ -620,14 +632,8 @@ void CylinderService::publishCylinderError(quint8 cylinderId, const QString& err
     
     locker.unlock();
     
-    // 发射Qt信号
+    // 只发射Qt信号（ViewModel通过信号槽连接）
     emit cylinderError(cylinderId, error);
-    
-    // 发布EventBus事件
-    if (eventBus()) {
-        auto event = std::make_shared<CylinderErrorEvent>(cylinderId, error);
-        eventBus()->publish(event);
-    }
     
     logWarning(QString("油缸%1错误: %2").arg(cylinderId).arg(error));
 }

@@ -14,13 +14,20 @@ Rectangle {
     
     // ==================== 信号定义 ====================
     signal backRequested()
+    signal settingsRequested()
+    
+    // ==================== 权限控制属性 ====================
+    // 用户角色枚举值: Operator=0, Engineer=1, Developer=2
+    // 只有 Engineer(1) 和 Developer(2) 可以访问设置
+    property bool canAccessSettings: rootViewModel && rootViewModel.currentUserRole >= 1
     
     // ==================== 属性定义 ====================
-    // 相机引用
-    property var cam1: cameraTestViewModel
-    property var cam2: cameraTestViewModel2  
+    // 相机 ID
     property int cam1Id: 1
     property int cam2Id: 2
+    // 相机状态（从 camerasViewModel 获取）
+    property var cam1State: camerasViewModel ? camerasViewModel.getCameraState(cam1Id) : ({})
+    property var cam2State: camerasViewModel ? camerasViewModel.getCameraState(cam2Id) : ({})
     
     // 手柄控制属性
     property string leftControlType: ""  // "motor", "cylinder", "camera"
@@ -33,94 +40,99 @@ Rectangle {
     property var rightButtonMappings: []
 
     function refreshMappings() {
-        if (typeof joystickViewModel === 'undefined' || typeof operationViewModel === 'undefined') {
-            return
-        }
-        if (operationViewModel.leftJoystickId >= 0) {
-            leftButtonMappings = joystickViewModel.getButtonMappingSnapshot(operationViewModel.leftJoystickId)
+        if (!joysticksViewModel) return
+        
+        if (joysticksViewModel.leftJoystickId >= 0) {
+            leftButtonMappings = joysticksViewModel.getButtonMappings(joysticksViewModel.leftJoystickId)
         } else {
             leftButtonMappings = []
         }
-        if (operationViewModel.rightJoystickId >= 0) {
-            rightButtonMappings = joystickViewModel.getButtonMappingSnapshot(operationViewModel.rightJoystickId)
+        if (joysticksViewModel.rightJoystickId >= 0) {
+            rightButtonMappings = joysticksViewModel.getButtonMappings(joysticksViewModel.rightJoystickId)
         } else {
             rightButtonMappings = []
         }
     }
 
-    Connections {
-        target: joystickViewModel
-        // 在自动模式下完全禁用手柄事件处理，避免访问不存在的UI对象
-        enabled: typeof joystickViewModel !== 'undefined' &&
-                 operationViewModel &&
-                 operationViewModel.controlMode !== "Auto"
+    // 手柄事件处理函数
+    function handleJoystickButtonPressed(joystickId, button) {
+        if (!joysticksViewModel) return
+        if (operationViewModel && operationViewModel.controlMode === "Auto") {
+            console.log("[手柄] 自动模式下忽略真实手柄输入", joystickId, button)
+            return
+        }
         
-        function onButtonPressed(joystickId, button) {
-            // 双重保护：即使enabled失效也要检查
-            if (!operationViewModel || operationViewModel.controlMode === "Auto") {
-                console.log("[手柄] 自动模式下忽略真实手柄输入", joystickId, button)
-                return
-            }
-            
-            // 将真实手柄按键映射到左右面板
-            var idx = button // 假设按钮索引从0开始
-            if (joystickId === operationViewModel.leftJoystickId) {
-                if (idx >= 0 && idx < leftButtonMappings.length) {
-                    var m = leftButtonMappings[idx]
-                    leftControlType = m.type
-                    leftControlId = m.id
-                    // 安全检查：确保leftPanel存在
-                    if (leftPanel) {
-                        leftPanel.controlType = m.type
-                        leftPanel.controlId = m.id
-                    }
-                    if (m.type === 'motor') motorTestViewModel.selectedMotorId = parseInt(m.id)
+        var idx = button
+        if (joystickId === joysticksViewModel.leftJoystickId) {
+            if (idx >= 0 && idx < leftButtonMappings.length) {
+                var m = leftButtonMappings[idx]
+                leftControlType = m.type
+                leftControlId = m.id
+                if (leftPanel) {
+                    leftPanel.controlType = m.type
+                    leftPanel.controlId = m.id
                 }
-            } else if (joystickId === operationViewModel.rightJoystickId) {
-                if (idx >= 0 && idx < rightButtonMappings.length) {
-                    var r = rightButtonMappings[idx]
-                    rightControlType = r.type
-                    rightControlId = r.id
-                    // 安全检查：确保rightPanel存在
-                    if (rightPanel) {
-                        rightPanel.controlType = r.type
-                        rightPanel.controlId = r.id
-                    }
+            }
+        } else if (joystickId === joysticksViewModel.rightJoystickId) {
+            if (idx >= 0 && idx < rightButtonMappings.length) {
+                var r = rightButtonMappings[idx]
+                rightControlType = r.type
+                rightControlId = r.id
+                if (rightPanel) {
+                    rightPanel.controlType = r.type
+                    rightPanel.controlId = r.id
                 }
             }
         }
-        function onJoysticksChanged() { root.refreshMappings() }
-        function onConnectedCountChanged() { root.refreshMappings() }
     }
 
+    // 连接 joysticksViewModel
     Connections {
-        target: operationViewModel
-        enabled: typeof operationViewModel !== 'undefined'
+        target: joysticksViewModel
+        enabled: joysticksViewModel !== null && (!operationViewModel || operationViewModel.controlMode !== "Auto")
+        
+        function onButtonPressed(joystickId, button) {
+            root.handleJoystickButtonPressed(joystickId, button)
+        }
+        function onJoystickStatesChanged() { root.refreshMappings() }
+        function onConnectedCountChanged() { root.refreshMappings() }
         function onJoystickAssignmentsChanged() { root.refreshMappings() }
+    }
+    
+    // 连接 camerasViewModel 更新相机状态
+    Connections {
+        target: camerasViewModel
+        enabled: camerasViewModel !== null
+        function onCameraStatesChanged() {
+            cam1State = camerasViewModel.getCameraState(cam1Id)
+            cam2State = camerasViewModel.getCameraState(cam2Id)
+        }
+        function onCameraStateChanged(cameraId) {
+            if (cameraId === cam1Id) cam1State = camerasViewModel.getCameraState(cam1Id)
+            if (cameraId === cam2Id) cam2State = camerasViewModel.getCameraState(cam2Id)
+        }
     }
     
     // ==================== 生命周期 ====================
     Component.onCompleted: {
         console.log("[OperationView] 初始化")
         if (operationViewModel) {
-            operationViewModel.setCameraIds(cam1Id, cam2Id)
             operationViewModel.initialize()
             root.refreshMappings()
         }
         
-        // 使用函数调用方式绑定joystickViewModel
-        if (typeof joystickViewModel !== 'undefined' && joystickViewModel) {
-            console.log("[OperationView] 绑定joystickViewModel到GamepadButton")
+        if (joysticksViewModel) {
+            console.log("[OperationView] 绑定 joysticksViewModel 到 GamepadButton")
             if (leftGamepad) {
-                leftGamepad.bindToJoystickViewModel(joystickViewModel)
+                leftGamepad.bindToJoystickViewModel(joysticksViewModel)
                 console.log("[OperationView] 左手柄已绑定")
             }
             if (rightGamepad) {
-                rightGamepad.bindToJoystickViewModel(joystickViewModel)
+                rightGamepad.bindToJoystickViewModel(joysticksViewModel)
                 console.log("[OperationView] 右手柄已绑定")
             }
         } else {
-            console.log("[OperationView] ⚠️ joystickViewModel未定义或为null")
+            console.log("[OperationView] ⚠️ joysticksViewModel 未定义")
         }
     }
     
@@ -172,7 +184,6 @@ Rectangle {
             }
             
             Button {
-                Layout.rightMargin: 15
                 text: operationViewModel && operationViewModel.controlMode === "Auto"
                       ? "切换到手动模式"
                       : "切换到自动模式"
@@ -194,10 +205,30 @@ Rectangle {
                               ? "当前为自动模式，点击切回手动模式"
                               : "当前为手动模式，点击切换为自动模式"
             }
+            
+            // 设置按钮 - 仅 Engineer 和 Developer 角色可见
+            // Requirements: 6.1, 6.2
+            Button {
+                Layout.rightMargin: 15
+                text: "⚙️ 设置"
+                flat: true
+                visible: root.canAccessSettings
+                onClicked: {
+                    console.log("[OperationView] 打开设置界面")
+                    root.settingsRequested()
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "white"
+                    font.bold: true
+                }
+                ToolTip.visible: hovered
+                ToolTip.text: "打开参数设置界面"
+            }
         }
     }
     
-    // ==================== 2. 状态栏（移到标题栏下方）====================
+    // ==================== 2. 状态栏 ====================
     Rectangle {
         id: statusBar
         anchors.top: titleBar.bottom
@@ -230,7 +261,7 @@ Rectangle {
             anchors.margins: 8
             spacing: 15
             
-            // 模式指示器 - 增强版
+            // 模式指示器
             Rectangle {
                 Layout.preferredWidth: modeRow.implicitWidth + 20
                 Layout.preferredHeight: 32
@@ -289,13 +320,13 @@ Rectangle {
                 color: "#bdc3c7"
             }
             
-            // 串口状态卡片
+            // 串口状态卡片 - 使用 CommunicationStatusViewModel
             Rectangle {
                 Layout.preferredWidth: serialCard.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: serialTestViewModel && serialTestViewModel.isConnected ? "#d5f4e6" : "#fadbd8"
+                color: communicationStatusViewModel && communicationStatusViewModel.serialConnected ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: serialTestViewModel && serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
+                border.color: communicationStatusViewModel && communicationStatusViewModel.serialConnected ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -318,8 +349,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: serialTestViewModel && serialTestViewModel.isConnected ? "已连接" : "未连接"
-                        color: serialTestViewModel && serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
+                        text: communicationStatusViewModel ? communicationStatusViewModel.serialStatus : "未连接"
+                        color: communicationStatusViewModel && communicationStatusViewModel.serialConnected ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -327,13 +358,51 @@ Rectangle {
                 }
             }
             
-            // 电机连接数
+            // UDP 状态卡片 - 使用 CommunicationStatusViewModel
+            Rectangle {
+                Layout.preferredWidth: udpCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: communicationStatusViewModel && communicationStatusViewModel.udpConnected ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: communicationStatusViewModel && communicationStatusViewModel.udpConnected ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: udpCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "📡"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "UDP"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: communicationStatusViewModel ? communicationStatusViewModel.udpStatus : "未连接"
+                        color: communicationStatusViewModel && communicationStatusViewModel.udpConnected ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            // 电机连接数 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: motorCard.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#d5f4e6" : "#fadbd8"
+                color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                border.color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -356,8 +425,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: motorTestViewModel ? motorTestViewModel.connectedMotorCount + "/6" : "0/6"
-                        color: motorTestViewModel && motorTestViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                        text: deviceStatusViewModel ? deviceStatusViewModel.connectedMotorCount + "/6" : "0/6"
+                        color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -365,13 +434,13 @@ Rectangle {
                 }
             }
             
-            // 油缸连接数
+            // 油缸连接数 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: cylinderCard.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#d5f4e6" : "#fadbd8"
+                color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
+                border.color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -394,8 +463,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: cylinderTestViewModel ? cylinderTestViewModel.connectedCylinderCount + "/6" : "0/6"
-                        color: cylinderTestViewModel && cylinderTestViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
+                        text: deviceStatusViewModel ? deviceStatusViewModel.connectedCylinderCount + "/6" : "0/6"
+                        color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -412,13 +481,13 @@ Rectangle {
                 color: "#bdc3c7"
             }
             
-            // 左手柄状态
+            // 左手柄状态 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: leftJoyCard.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "#d5f4e6" : "#fadbd8"
+                color: deviceStatusViewModel && deviceStatusViewModel.leftJoystickConnected ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                border.color: deviceStatusViewModel && deviceStatusViewModel.leftJoystickConnected ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -441,8 +510,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "在线" : "离线"
-                        color: joystickViewModel && operationViewModel && operationViewModel.leftJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                        text: deviceStatusViewModel && deviceStatusViewModel.leftJoystickConnected ? "在线" : "离线"
+                        color: deviceStatusViewModel && deviceStatusViewModel.leftJoystickConnected ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -450,13 +519,13 @@ Rectangle {
                 }
             }
             
-            // 右手柄状态
+            // 右手柄状态 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: rightJoyCard.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "#d5f4e6" : "#fadbd8"
+                color: deviceStatusViewModel && deviceStatusViewModel.rightJoystickConnected ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                border.color: deviceStatusViewModel && deviceStatusViewModel.rightJoystickConnected ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -479,8 +548,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "在线" : "离线"
-                        color: joystickViewModel && operationViewModel && operationViewModel.rightJoystickId >= 0 ? "#27ae60" : "#e74c3c"
+                        text: deviceStatusViewModel && deviceStatusViewModel.rightJoystickConnected ? "在线" : "离线"
+                        color: deviceStatusViewModel && deviceStatusViewModel.rightJoystickConnected ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -497,13 +566,13 @@ Rectangle {
                 color: "#bdc3c7"
             }
             
-            // 相机1状态
+            // 相机1状态 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: cam1Card.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: cam1 && cam1.cameraConnectionState === "Online" ? "#d5f4e6" : "#fadbd8"
+                color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: cam1 && cam1.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
+                border.color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -526,8 +595,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: cam1 && cam1.cameraConnectionState === "Online" ? "在线" : "离线"
-                        color: cam1 && cam1.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
+                        text: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "在线" : "离线"
+                        color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -535,13 +604,13 @@ Rectangle {
                 }
             }
             
-            // 相机2状态
+            // 相机2状态 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: cam2Card.implicitWidth + 16
                 Layout.preferredHeight: 32
-                color: cam2 && cam2.cameraConnectionState === "Online" ? "#d5f4e6" : "#fadbd8"
+                color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "#d5f4e6" : "#fadbd8"
                 radius: 6
-                border.color: cam2 && cam2.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
+                border.color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "#27ae60" : "#e74c3c"
                 border.width: 2
                 
                 Row {
@@ -564,8 +633,8 @@ Rectangle {
                     }
                     
                     Text {
-                        text: cam2 && cam2.cameraConnectionState === "Online" ? "在线" : "离线"
-                        color: cam2 && cam2.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
+                        text: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "在线" : "离线"
+                        color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "#27ae60" : "#e74c3c"
                         font.pixelSize: 12
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -649,20 +718,20 @@ Rectangle {
                         ColorAnimation { duration: 300 }
                     }
                     
-                    // 视频显示
+                    // 视频显示 - 使用 CamerasViewModel 的 ImageProvider
                     Image {
                         id: videoImage1
                         anchors.fill: parent
                         anchors.margins: 5
-                        source: cam1 ? "image://videoframe/frame?ts=" + Date.now() : ""
+                        source: camerasViewModel ? "image://camera1/frame?ts=" + Date.now() : ""
                         fillMode: Image.PreserveAspectFit
                         cache: false
                         
                         Timer {
                             interval: 33  // 约30fps
-                            running: cam1 && cam1.isStreaming
+                            running: cam1State.isStreaming || false
                             repeat: true
-                            onTriggered: videoImage1.source = "image://videoframe/frame?ts=" + Date.now()
+                            onTriggered: videoImage1.source = "image://camera1/frame?ts=" + Date.now()
                         }
                         
                         // 相机ID标签
@@ -677,14 +746,14 @@ Rectangle {
                                 width: 12
                                 height: 12
                                 radius: 6
-                                color: cam1 && cam1.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
+                                color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "#27ae60" : "#e74c3c"
                                 border.width: 1
                                 border.color: "#999"
                             }
                             
                             Text {
                                 Layout.fillWidth: true
-                                text: "📷 相机1" + (cam1 && cam1.isRecording ? " 🔴录制中" : "")
+                                text: "📷 相机1" + (cam1State.isRecording ? " 🔴录制中" : "")
                                 color: "#ffffff"
                                 font.pixelSize: 12
                                 font.bold: true
@@ -697,10 +766,11 @@ Rectangle {
                             anchors.left: parent.left
                             anchors.margins: 8
                             anchors.topMargin: 35
-                            cameraViewModel: cam1
+                            camerasVM: camerasViewModel
+                            cameraId: cam1Id
                             cameraTitle: "相机1"
                             position: "topLeft"
-                            visible: cam1 !== null
+                            visible: camerasViewModel !== null
                         }
                     }
                 }
@@ -711,7 +781,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 60
                     visible: true
-                    cameraViewModel: cam1
+                    camerasVM: camerasViewModel
                     cameraId: cam1Id
                     
                     Behavior on Layout.preferredHeight {
@@ -739,21 +809,23 @@ Rectangle {
                         ColorAnimation { duration: 300 }
                     }
                     
+                    // 视频显示 - 使用 CamerasViewModel 的 ImageProvider
                     Image {
                         id: videoImage2
                         anchors.fill: parent
                         anchors.margins: 5
-                        source: cam2 ? "image://videoframe2/frame?ts=" + Date.now() : ""
+                        source: camerasViewModel ? "image://camera2/frame?ts=" + Date.now() : ""
                         fillMode: Image.PreserveAspectFit
                         cache: false
                         
                         Timer {
                             interval: 33  // 约30fps
-                            running: cam2 && cam2.isStreaming
+                            running: cam2State.isStreaming || false
                             repeat: true
-                            onTriggered: videoImage2.source = "image://videoframe2/frame?ts=" + Date.now()
+                            onTriggered: videoImage2.source = "image://camera2/frame?ts=" + Date.now()
                         }
                         
+                        // 相机ID标签
                         RowLayout {
                             anchors.top: parent.top
                             anchors.right: parent.right
@@ -762,7 +834,7 @@ Rectangle {
                             
                             Text {
                                 Layout.fillWidth: true
-                                text: "📷 相机2" + (cam2 && cam2.isRecording ? " 🔴录制中" : "")
+                                text: "📷 相机2" + (cam2State.isRecording ? " 🔴录制中" : "")
                                 color: "#ffffff"
                                 font.pixelSize: 12
                                 font.bold: true
@@ -773,7 +845,7 @@ Rectangle {
                                 width: 12
                                 height: 12
                                 radius: 6
-                                color: cam2 && cam2.cameraConnectionState === "Online" ? "#27ae60" : "#e74c3c"
+                                color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "#27ae60" : "#e74c3c"
                                 border.width: 1
                                 border.color: "#999"
                             }
@@ -784,10 +856,11 @@ Rectangle {
                             anchors.right: parent.right
                             anchors.margins: 8
                             anchors.topMargin: 35
-                            cameraViewModel: cam2
+                            camerasVM: camerasViewModel
+                            cameraId: cam2Id
                             cameraTitle: "相机2"
                             position: "topRight"
-                            visible: cam2 !== null
+                            visible: camerasViewModel !== null
                         }
                     }
                 }
@@ -798,7 +871,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 60
                     visible: true
-                    cameraViewModel: cam2
+                    camerasVM: camerasViewModel
                     cameraId: cam2Id
                     
                     Behavior on Layout.preferredHeight {
@@ -836,7 +909,7 @@ Rectangle {
                         id: leftGamepad
                         Layout.preferredWidth: Math.min(paramArea.height - 24, paramArea.width/4)
                         Layout.fillHeight: true
-                        joystickId: operationViewModel ? operationViewModel.leftJoystickId : -1
+                        joystickId: joysticksViewModel ? joysticksViewModel.leftJoystickId : -1
                         useRealJoystick: true
                         
                         onButtonPressed: {
@@ -863,9 +936,8 @@ Rectangle {
                         handSide: "L"
                         controlType: root.leftControlType
                         controlId: root.leftControlId
-                        // 绑定真实数据源
-                        motorViewModel: motorTestViewModel
-                        cylinderViewModel: cylinderTestViewModel
+                        motorsVM: motorsViewModel
+                        cylindersVM: cylindersViewModel
                     }
                     
                     // 中间3D显示区域
@@ -906,9 +978,8 @@ Rectangle {
                         handSide: "R"
                         controlType: root.rightControlType
                         controlId: root.rightControlId
-                        // 绑定真实数据源
-                        motorViewModel: motorTestViewModel
-                        cylinderViewModel: cylinderTestViewModel
+                        motorsVM: motorsViewModel
+                        cylindersVM: cylindersViewModel
                     }
                     
                     // 右手柄
@@ -916,7 +987,7 @@ Rectangle {
                         id: rightGamepad
                         Layout.preferredWidth: Math.min(paramArea.height - 24, paramArea.width/4)
                         Layout.fillHeight: true
-                        joystickId: operationViewModel ? operationViewModel.rightJoystickId : -1
+                        joystickId: joysticksViewModel ? joysticksViewModel.rightJoystickId : -1
                         useRealJoystick: true
                         
                         onButtonPressed: {
@@ -949,18 +1020,19 @@ Rectangle {
             }
             
             // ========== 自动模式区域 ==========
-            AutoControlPanel {
-                id: autoControlPanel
-                visible: operationViewModel && operationViewModel.controlMode === "Auto"
+            Loader {
+                id: autoControlPanelLoader
+                active: operationViewModel && operationViewModel.controlMode === "Auto"
+                visible: active
                 anchors.fill: parent
                 anchors.margins: 10
                 
-                // 传递AutoModeViewModel
-                property var autoModeVM: typeof autoModeViewModel !== 'undefined' ? autoModeViewModel : null
-                
-                // 从 ViewModel 获取设备状态列表
-                motorViewModels: motorTestViewModel ? motorTestViewModel.getMotorViewModels() : []
-                cylinderViewModels: cylinderTestViewModel ? cylinderTestViewModel.getCylinderViewModels() : []
+                sourceComponent: AutoControlPanel {
+                    // 传递 ViewModel（使用全局上下文属性名称）
+                    autoModeViewModel: typeof autoModeViewModel !== 'undefined' ? autoModeViewModel : null
+                    motorsViewModel: typeof motorsViewModel !== 'undefined' ? motorsViewModel : null
+                    cylindersViewModel: typeof cylindersViewModel !== 'undefined' ? cylindersViewModel : null
+                }
             }
         }
     }

@@ -1,0 +1,143 @@
+# Implementation Plan
+
+- [ ] 1. 重构 MotorsViewModel（继承 BaseMultiDeviceViewModel）
+  - [x] 1.1 更新头文件继承关系
+    - 修改继承自 `QObject` 为 `BaseMultiDeviceViewModel`
+    - 添加 `motorStates` 属性作为 `deviceStates()` 别名
+    - 保留所有现有控制方法签名
+    - _Requirements: 1.1, 1.4, 7.1, 7.4_
+  - [x] 1.2 更新构造函数和基类调用
+    - 调用 `BaseMultiDeviceViewModel(MOTOR_COUNT, parent)`
+    - 移除手动状态列表初始化（由基类处理）
+    - _Requirements: 1.1_
+  - [x] 1.3 实现 createDefaultDeviceState() 方法
+    - 返回电机默认状态 QVariantMap
+    - 包含 deviceId, isConnected, name, speed, position, torque 等字段
+    - _Requirements: 1.3, 1.4_
+  - [x] 1.4 重写 initialize() 和 cleanup() 方法
+    - 调用基类方法
+    - 连接 MotorService 信号
+    - _Requirements: 1.1_
+  - [x] 1.5 更新状态变化处理
+    - 使用基类 `updateDeviceState()` 方法
+    - 发出 `deviceStateChanged` 和兼容信号 `motorStateChanged`
+    - _Requirements: 1.2_
+  - [x] 1.6 添加兼容方法
+    - `getMotorState()` 调用 `getDeviceState()`
+    - `motorStates()` 返回 `deviceStates()`
+    - _Requirements: 7.1, 7.4_
+  - [ ]* 1.7 编写属性测试：电机状态列表长度一致性
+    - **Property 1: 设备状态列表长度一致性**
+    - **Validates: Requirements 1.1**
+
+- [x] 2. Checkpoint - 确保 MotorsViewModel 编译通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 3. 重构 CylindersViewModel（继承 BaseMultiDeviceViewModel）
+  - [x] 3.1 更新头文件继承关系
+    - 修改继承自 `QObject` 为 `BaseMultiDeviceViewModel`
+    - 添加 `cylinderStates` 属性作为 `deviceStates()` 别名
+    - 保留所有现有控制方法签名
+    - _Requirements: 3.1, 3.4, 7.2, 7.5_
+  - [x] 3.2 更新构造函数和基类调用
+    - 调用 `BaseMultiDeviceViewModel(CYLINDER_COUNT, parent)`
+    - 移除手动状态列表初始化
+    - _Requirements: 3.1_
+  - [x] 3.3 实现 createDefaultDeviceState() 方法
+    - 返回油缸默认状态 QVariantMap
+    - 包含 deviceId, isConnected, name, state, stateText 等字段
+    - _Requirements: 3.3, 3.4_
+  - [x] 3.4 重写 initialize() 和 cleanup() 方法
+    - 调用基类方法
+    - 连接 CylinderService 信号
+    - _Requirements: 3.1_
+  - [x] 3.5 更新状态变化处理
+    - 使用基类 `updateDeviceState()` 方法
+    - 发出 `deviceStateChanged` 和兼容信号 `cylinderStateChanged`
+    - _Requirements: 3.2_
+  - [x] 3.6 添加兼容方法
+    - `getCylinderState()` 调用 `getDeviceState()`
+    - `cylinderStates()` 返回 `deviceStates()`
+    - _Requirements: 7.2, 7.5_
+  - [ ]* 3.7 编写属性测试：油缸连接计数一致性
+    - **Property 2: 连接计数一致性**
+    - **Validates: Requirements 3.5**
+
+- [x] 4. Checkpoint - 确保 CylindersViewModel 编译通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 5. 重构 CamerasViewModel（继承 BaseMultiDeviceViewModel + ImageProvider）
+  - [x] 5.1 更新头文件继承关系
+    - 修改继承自 `QObject` 为 `BaseMultiDeviceViewModel`
+    - 保留 `CameraImageProvider` 类定义
+    - 添加 `cameraStates` 属性作为 `deviceStates()` 别名
+    - _Requirements: 5.1, 5.4, 7.3, 7.6_
+  - [x] 5.2 更新构造函数和基类调用
+    - 调用 `BaseMultiDeviceViewModel(CAMERA_COUNT, parent)`
+    - 保留 ImageProvider 相关成员初始化
+    - _Requirements: 5.1_
+  - [x] 5.3 实现 createDefaultDeviceState() 方法
+    - 返回相机默认状态 QVariantMap
+    - 包含 deviceId, isConnected, name, connectionState, videoState, isStreaming 等字段
+    - _Requirements: 5.3, 5.4_
+  - [x] 5.4 重写 initialize() 方法（保留 QQmlApplicationEngine 参数）
+    - 调用基类 `initialize()` 方法
+    - 注册 ImageProvider 到 QML 引擎
+    - 连接 CameraService 信号
+    - _Requirements: 5.1, 6.1.1, 6.1.2_
+  - [x] 5.5 更新状态变化和视频帧处理
+    - 使用基类 `updateDeviceState()` 方法
+    - 保留 `onVideoFrameReceived()` 更新 ImageProvider
+    - 发出 `videoFrameUpdated` 信号
+    - _Requirements: 5.2, 6.1.2, 6.1.5_
+  - [x] 5.6 添加兼容方法
+    - `getCameraState()` 调用 `getDeviceState()`
+    - `cameraStates()` 返回 `deviceStates()`
+    - _Requirements: 7.3, 7.6_
+  - [ ]* 5.7 编写属性测试：向后兼容 API 等价性
+    - **Property 4: 向后兼容 API 等价性**
+    - **Validates: Requirements 7.3, 7.6**
+
+- [x] 6. Checkpoint - 确保 CamerasViewModel 编译通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 7. 重构 DeviceStatusViewModel（继承 BaseViewModel）
+  - [x] 7.1 更新头文件继承关系
+    - 修改继承自 `QObject` 为 `BaseViewModel`
+    - 保留所有现有属性和方法签名
+    - _Requirements: 8.1, 8.4, 8.5_
+  - [x] 7.2 更新构造函数
+    - 调用 `BaseViewModel(parent)`
+    - _Requirements: 8.1_
+  - [x] 7.3 重写 initialize() 方法
+    - 调用基类 `BaseViewModel::initialize()`
+    - 保留现有的服务信号连接逻辑
+    - _Requirements: 8.1_
+  - [x] 7.4 重写 cleanup() 方法
+    - 调用基类 `BaseViewModel::cleanup()`
+    - 断开服务信号连接
+    - _Requirements: 8.2_
+  - [x] 7.5 使用基类错误处理
+    - 在错误发生时调用 `setError()` 方法
+    - _Requirements: 8.3_
+
+- [x] 8. Checkpoint - 确保 DeviceStatusViewModel 编译通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 9. 更新 ViewModelFactory
+  - [x] 9.1 确认 MotorsViewModel 创建和初始化
+    - 验证 `createMotorsViewModel()` 正确调用 `initialize()`
+    - _Requirements: 1.1_
+  - [x] 9.2 确认 CylindersViewModel 创建和初始化
+    - 验证 `createCylindersViewModel()` 正确调用 `initialize()`
+    - _Requirements: 3.1_
+  - [x] 9.3 确认 CamerasViewModel 创建和初始化
+    - 验证 `createCamerasViewModel()` 正确调用 `initialize(engine)`
+    - _Requirements: 5.1, 6.1.1_
+  - [x] 9.4 确认 DeviceStatusViewModel 创建和初始化
+    - 验证 `createDeviceStatusViewModel()` 正确调用 `initialize()`
+    - _Requirements: 8.1_
+
+- [x] 10. Final Checkpoint - 确保所有功能正常
+  - Ensure all tests pass, ask the user if questions arise.
+

@@ -41,8 +41,6 @@ CREATE TABLE IF NOT EXISTS user_activities (
     description TEXT,                       -- 活动描述
     details TEXT,                           -- JSON格式的详细信息
     timestamp TEXT NOT NULL,                -- 时间戳(ISO 8601格式)
-    ip_address TEXT,                        -- IP地址
-    user_agent TEXT,                        -- 用户代理信息
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
@@ -52,25 +50,6 @@ CREATE INDEX IF NOT EXISTS idx_activities_user_id ON user_activities(user_id);
 CREATE INDEX IF NOT EXISTS idx_activities_type ON user_activities(activity_type);
 -- 时间戳索引(用于时间范围查询)
 CREATE INDEX IF NOT EXISTS idx_activities_timestamp ON user_activities(timestamp DESC);
-
--- ================================================
--- 会话表
--- ================================================
-CREATE TABLE IF NOT EXISTS user_sessions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_token TEXT UNIQUE NOT NULL,     -- 会话令牌
-    user_id INTEGER NOT NULL,               -- 用户ID (关联users表的id)
-    created_at TEXT NOT NULL,               -- 创建时间
-    expires_at TEXT NOT NULL,               -- 过期时间
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
--- Token索引(用于快速验证)
-CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON user_sessions(session_token);
--- 用户ID索引(用于查询用户的所有会话)
-CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id);
--- 过期时间索引(用于清理过期会话)
-CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
 
 -- ================================================
 -- 密码历史表(防止重复使用旧密码)
@@ -155,18 +134,5 @@ BEGIN
         'User ' || OLD.username || ' was deleted',
         datetime('now')
     );
-END;
-
--- ================================================
--- 触发器: 自动更新最后登录时间
--- ================================================
--- 注意: 这个触发器在user_sessions表插入新记录时更新users表
-CREATE TRIGGER IF NOT EXISTS trg_update_last_login
-AFTER INSERT ON user_sessions
-FOR EACH ROW
-BEGIN
-    UPDATE users 
-    SET last_login_at = datetime('now')
-    WHERE id = NEW.user_id;
 END;
 

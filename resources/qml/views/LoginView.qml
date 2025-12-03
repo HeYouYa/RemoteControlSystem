@@ -10,21 +10,22 @@ Rectangle {
     // 绑定LoginViewModel
     property var viewModel: loginViewModel
     
-    // 信号定义
-    signal loginSuccess(string username, string role)
+    // 信号定义 - 注意：登录成功后由ApplicationBootstrap处理角色跳转
+    // LoginView不再需要知道用户名和角色
+    signal loginSuccess()
     
     // 监听ViewModel的登录状态
     Connections {
         target: viewModel
         
         function onLoginSucceeded() {
-            loginSuccess(
-                viewModel ? viewModel.currentUsername : "",
-                viewModel ? viewModel.currentRole : ""
-            )
+            console.log("[LoginView] 登录成功信号已收到")
+            // 发出简化的登录成功信号
+            loginSuccess()
         }
         
         function onLoginFailed(error) {
+            console.log("[LoginView] 登录失败:", error)
             showMessage(error, true)
         }
         
@@ -35,13 +36,18 @@ Rectangle {
         }
     }
     
-    // 组件加载时检查自动登录
+    // 组件加载时初始化ViewModel并加载保存的用户名
     Component.onCompleted: {
-        // 注意：不要在这里重复连接信号，Connections块已经处理了
-        // 这里只检查自动登录
-        
-        if (viewModel && viewModel.checkAutoLogin()) {
-            loginSuccess(viewModel.currentUsername, viewModel.currentRole)
+        console.log("[LoginView] 组件加载完成")
+        if (viewModel) {
+            // 初始化ViewModel
+            viewModel.initialize()
+            
+            // 如果有保存的用户名，自动填充
+            if (viewModel.savedUsername !== "") {
+                usernameField.text = viewModel.savedUsername
+                console.log("[LoginView] 已加载保存的用户名:", viewModel.savedUsername)
+            }
         }
     }
     
@@ -180,6 +186,37 @@ Rectangle {
                             enabled: !viewModel || !viewModel.isLoggingIn
                             
                             Keys.onReturnPressed: loginButton.clicked()
+                        }
+                    }
+                    
+                    // 权限选择
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+                        
+                        Label {
+                            text: "登录模式:"
+                            font.pixelSize: 14
+                        }
+                        
+                        ComboBox {
+                            id: roleComboBox
+                            Layout.fillWidth: true
+                            model: ["操作人员", "工程师", "开发人员"]
+                            currentIndex: 0
+                            enabled: !viewModel || !viewModel.isLoggingIn
+                            
+                            // 角色说明提示
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            ToolTip.text: {
+                                switch (currentIndex) {
+                                    case 0: return "操作模式：设备实时控制，手柄操作"
+                                    case 1: return "配置模式：参数设置，日志查看"
+                                    case 2: return "开发模式：系统管理，调试工具"
+                                    default: return ""
+                                }
+                            }
                         }
                     }
                     
@@ -352,8 +389,8 @@ Rectangle {
         // 清除之前的错误提示
         errorMessageBox.visible = false
         
-        // 调用ViewModel的login方法
-        viewModel.login(usernameField.text, passwordField.text)
+        // 调用ViewModel的login方法，传递用户名、密码和选择的角色
+        viewModel.login(usernameField.text, passwordField.text, roleComboBox.currentIndex)
         
         // 延迟检查登录结果（给ViewModel时间处理）
         Qt.callLater(function() {

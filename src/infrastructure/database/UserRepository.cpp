@@ -488,8 +488,8 @@ bool UserRepository::saveActivity(const UserActivity& activity)
     query.prepare(
         "INSERT INTO user_activities ("
         "  activity_id, user_id, activity_type, description, details, "
-        "  timestamp, ip_address, user_agent"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "  timestamp"
+        ") VALUES (?, ?, ?, ?, ?, ?)"
     );
     
     query.addBindValue(activity.activityId);
@@ -500,8 +500,6 @@ bool UserRepository::saveActivity(const UserActivity& activity)
     QJsonDocument doc = QJsonDocument::fromVariant(activity.details);
     query.addBindValue(doc.toJson(QJsonDocument::Compact));
     query.addBindValue(activity.timestamp.toString(Qt::ISODate));
-    query.addBindValue(activity.ipAddress);
-    query.addBindValue(activity.userAgent);
     
     return query.exec();
 }
@@ -605,132 +603,6 @@ int UserRepository::cleanupOldActivities(int daysToKeep)
     return 0;
 }
 
-// ==================== 会话管理 ====================
-
-bool UserRepository::createSession(
-    const QString& sessionId,
-    const QString& userId,
-    const QString& token,
-    const QString& refreshToken,
-    const QDateTime& expiresAt,
-    const QString& ipAddress,
-    const QString& userAgent)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare(
-        "INSERT INTO user_sessions ("
-        "  session_token, user_id, created_at, expires_at"
-        ") VALUES (?, ?, ?, ?)"
-    );
-    
-    QDateTime now = QDateTime::currentDateTime();
-    query.addBindValue(token);
-    query.addBindValue(userId);
-    query.addBindValue(now);
-    query.addBindValue(expiresAt);
-    
-    if (!query.exec()) {
-        qWarning() << "创建会话失败:" << query.lastError().text();
-        return false;
-    }
-    
-    qDebug() << "会话创建成功:" << sessionId;
-    return true;
-}
-
-QString UserRepository::validateToken(const QString& token) const
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare(
-        "SELECT user_id FROM user_sessions "
-        "WHERE session_token = ? AND expires_at > ?"
-    );
-    query.addBindValue(token);
-    query.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    
-    if (query.exec() && query.next()) {
-        return query.value(0).toString();
-    }
-    
-    return QString();
-}
-
-bool UserRepository::updateSessionActivity(const QString& token)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare("UPDATE sessions SET last_activity = ? WHERE token = ?");
-    query.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    query.addBindValue(token);
-    
-    return query.exec();
-}
-
-bool UserRepository::invalidateSession(const QString& token)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare("UPDATE sessions SET is_valid = 0 WHERE token = ?");
-    query.addBindValue(token);
-    
-    return query.exec();
-}
-
-int UserRepository::invalidateUserSessions(const QString& userId)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare("UPDATE sessions SET is_valid = 0 WHERE user_id = ?");
-    query.addBindValue(userId);
-    
-    if (query.exec()) {
-        return query.numRowsAffected();
-    }
-    
-    return 0;
-}
-
-int UserRepository::cleanupExpiredSessions()
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare("DELETE FROM sessions WHERE expires_at < ? OR is_valid = 0");
-    query.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    
-    if (query.exec()) {
-        return query.numRowsAffected();
-    }
-    
-    return 0;
-}
-
-int UserRepository::getActiveSessionCount(const QString& userId) const
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QSqlQuery query(m_db);
-    query.prepare(
-        "SELECT COUNT(*) FROM sessions "
-        "WHERE user_id = ? AND is_valid = 1 AND expires_at > ?"
-    );
-    query.addBindValue(userId);
-    query.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    
-    if (query.exec() && query.next()) {
-        return query.value(0).toInt();
-    }
-    
-    return 0;
-}
-
 // ==================== 统计信息 ====================
 
 QVariantMap UserRepository::getUserStatistics() const
@@ -822,8 +694,6 @@ UserActivity UserRepository::buildUserActivityFromQuery(const QSqlQuery& query) 
     activity.activityType = query.value("activity_type").toString();
     activity.description = query.value("description").toString();
     activity.timestamp = QDateTime::fromString(query.value("timestamp").toString(), Qt::ISODate);
-    activity.ipAddress = query.value("ip_address").toString();
-    activity.userAgent = query.value("user_agent").toString();
     
     // 解析JSON details
     QString detailsJson = query.value("details").toString();

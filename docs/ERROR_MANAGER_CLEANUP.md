@@ -242,3 +242,6 @@ qDebug() << "通信错误数:" << stats.errorsByCategory[ErrorCategory::Communic
 这符合 YAGNI（You Aren't Gonna Need It）原则：不要过度设计，只实现当前需要的功能。
 
 
+
+
+

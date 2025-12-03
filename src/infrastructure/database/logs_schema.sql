@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS system_logs (
     source_line INTEGER,                     -- 源文件行号
     source_function TEXT,                    -- 源函数名
     user_id TEXT,                            -- 操作用户ID(如果有)
-    session_id TEXT,                         -- 会话ID(如果有)
     CONSTRAINT chk_level CHECK (level >= 0 AND level <= 5),
     CONSTRAINT chk_category CHECK (category >= 0 AND category <= 7)
 );
@@ -46,8 +45,6 @@ CREATE TABLE IF NOT EXISTS operation_logs (
     result_message TEXT,                    -- 结果消息
     details TEXT,                           -- JSON格式详细信息
     timestamp TEXT NOT NULL,                -- 时间戳(ISO 8601格式)
-    ip_address TEXT,                        -- IP地址
-    user_agent TEXT,                        -- 用户代理信息
     duration_ms INTEGER,                    -- 操作耗时(毫秒)
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
@@ -73,8 +70,6 @@ CREATE TABLE IF NOT EXISTS security_logs (
     severity INTEGER NOT NULL,              -- 严重程度: 0=Info, 1=Warning, 2=Error, 3=Critical, 4=Fatal
     user_id TEXT,                           -- 相关用户ID
     target_user_id TEXT,                    -- 目标用户ID(如修改其他用户)
-    ip_address TEXT,                        -- IP地址
-    user_agent TEXT,                        -- 用户代理信息
     details TEXT,                           -- JSON格式详细信息
     timestamp TEXT NOT NULL,                -- 时间戳(ISO 8601格式)
     resolved INTEGER DEFAULT 0,             -- 是否已处理: 0=未处理, 1=已处理

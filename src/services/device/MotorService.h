@@ -110,6 +110,12 @@ protected:
     
 private:
     /**
+     * @brief 订阅配置重载事件
+     * @note 订阅 "config.reloaded.motor" 事件，当电机配置更新时自动重载
+     */
+    void subscribeToConfigEvents();
+    
+    /**
      * @brief 电机状态信息
      */
     struct MotorState {

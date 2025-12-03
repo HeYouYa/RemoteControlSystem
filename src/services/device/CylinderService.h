@@ -100,6 +100,13 @@ public:
      */
     bool hasSensor(quint8 cylinderId) const;
     
+    /**
+     * @brief 检查油缸是否连接（基于数据接收超时判断）
+     * @param cylinderId 油缸ID
+     * @return 如果在超时时间内收到过数据则返回true
+     */
+    bool isCylinderConnected(quint8 cylinderId) const;
+    
     // ========== 配置管理 ==========
     /**
      * @brief 重新加载油缸配置（用于 UI 保存配置后同步）
@@ -168,11 +175,16 @@ protected:
     
 private:
     /**
+     * @brief 订阅配置重载事件
+     * @note 订阅 "config.reloaded.cylinder" 事件，当油缸配置更新时自动重载
+     */
+    void subscribeToConfigEvents();
+    
+    /**
      * @brief 处理油缸数据接收（直接回调）
      */
     void onCylinderDataReceived(const QString& connectionId, const QList<ProtocolDataUnit>& units);
     
-private:
     /**
      * @brief 油缸运行时状态
      */
@@ -191,7 +203,7 @@ private:
             currentState = CylinderStateEnum::IDLE;
             cylinderStatus = CylinderStatus::Disconnected;
             currentPosition = 0.0f;
-            lastUpdateTime = QDateTime::currentDateTime();
+            lastUpdateTime = QDateTime();  // 初始为无效时间，表示未收到数据
             operationStartTime = QDateTime();
             consecutiveErrors = 0;
             isOperating = false;
@@ -228,11 +240,6 @@ private:
      * @brief 更新油缸状态（CylinderStatus）
      */
     void updateCylinderStatus(quint8 cylinderId);
-    
-    /**
-     * @brief 检查油缸是否连接
-     */
-    bool isCylinderConnected(quint8 cylinderId) const;
     
     /**
      * @brief 获取油缸状态（CylinderStatus）

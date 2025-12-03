@@ -2,8 +2,6 @@
 #include "../../services/communication/CommunicationService.h"
 #include "../../domain/devices/motor/codecs/MotorCodec.h"
 #include "../../infrastructure/serialport/MessageProtocol.h"
-#include "../../events/DeviceEvents.h"
-#include "../../events/SerialEvents.h"
 #include "../../events/ConfigEvents.h"
 #include "../../application/error/ErrorCode.h"
 #include "../../application/error/ErrorManager.h"
@@ -64,12 +62,7 @@ bool MotorService::doInitialize()
     logDebug(QString("电机数据回调已注册: %1").arg(m_motorDataCallbackId));
     
     // 订阅配置重载事件
-    if (eventBus()) {
-        eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
-            Q_UNUSED(event);
-            reloadMotorConfigs();
-        });
-    }
+    subscribeToConfigEvents();
     
     // 初始化时加载配置
     reloadMotorConfigs();
@@ -452,27 +445,13 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
 
 void MotorService::publishMotorStateChanged(quint8 motorId, const MotorInfo& info)
 {
-    if (!eventBus()) {
-        return;
-    }
-    
-    auto event = std::make_shared<MotorStateChangedEvent>(motorId, info);
-    eventBus()->publish(event);
-    
-    // 同时发射Qt信号
+    // 只发射Qt信号（ViewModel通过信号槽连接）
     emit motorStateChanged(motorId, info);
 }
 
 void MotorService::publishMotorError(quint8 motorId, const QString& error)
 {
-    if (!eventBus()) {
-        return;
-    }
-    
-    auto event = std::make_shared<MotorErrorEvent>(motorId, error);
-    eventBus()->publish(event);
-    
-    // 同时发射Qt信号
+    // 只发射Qt信号（ViewModel通过信号槽连接）
     emit motorError(motorId, error);
 }
 
@@ -720,7 +699,7 @@ bool MotorService::reloadMotorConfigs()
     // 对1..6进行对齐：不存在则注册，存在则更新参数
     int updatedCount = 0;
     for (quint8 i = 1; i <= 6; ++i) {
-        QString motorKey = QString("motor%1").arg(i);
+        QString motorKey = QString("motor_%1").arg(i);
         QJsonObject motorObj = motorsConfig[motorKey].toObject();
         if (motorObj.isEmpty()) {
             // 配置中缺少该电机：保留现状，仅告警
@@ -784,6 +763,28 @@ bool MotorService::reloadMotorConfigs()
     logInfo(QString("配置重载完成，已更新 %1 个电机").arg(updatedCount));
     
     return true;
+}
+
+void MotorService::subscribeToConfigEvents()
+{
+    if (!eventBus()) {
+        logWarning("EventBus 未注入，无法订阅配置事件");
+        return;
+    }
+    
+    // 订阅电机配置重载事件（类型化事件）
+    eventBus()->subscribe("config.reloaded.motor", [this](std::shared_ptr<IEvent> event) {
+        logDebug("收到 config.reloaded.motor 事件，重新加载电机配置");
+        reloadMotorConfigs();
+    });
+    
+    // 同时订阅通用配置重载事件（向后兼容）
+    eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
+        logDebug("收到 CONFIG_RELOADED 事件，重新加载电机配置");
+        reloadMotorConfigs();
+    });
+    
+    logDebug("已订阅配置重载事件: config.reloaded.motor, CONFIG_RELOADED");
 }
 
 MotorStatus MotorService::updateMotorStatus(quint8 motorId, const MotorInfo& info)

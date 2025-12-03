@@ -140,7 +140,7 @@ bool SerialConnectionInstance::connect()
 
 void SerialConnectionInstance::onPortOpened(bool success, const QString& errorMessage)
 {
-    qCDebug(serialConnection) << "收到连接结果:" << m_config.connectionId
+    qCInfo(serialConnection) << "收到连接结果:" << m_config.connectionId
                               << "成功:" << success << "错误:" << errorMessage;
     
     if (success) {
@@ -149,10 +149,14 @@ void SerialConnectionInstance::onPortOpened(bool success, const QString& errorMe
         
         setState(ConnectionState::Connected);
         m_reconnectAttempts = 0;
+        // 连接成功后，如果启用了自动重连，设置标志以便断开时能自动重连
+        if (m_config.autoReconnect) {
+            m_shouldReconnect = true;
+        }
         
         locker.unlock();
         
-        qCDebug(serialConnection) << "串口连接成功:" << m_config.connectionId;
+        qCInfo(serialConnection) << "✓ 串口连接成功:" << m_config.connectionId;
     } else {
         // 连接失败
         QMutexLocker locker(&m_mutex);
@@ -160,7 +164,7 @@ void SerialConnectionInstance::onPortOpened(bool success, const QString& errorMe
         setState(ConnectionState::Disconnected);
         
         QString error = QString("串口连接失败: %1").arg(errorMessage);
-        qCWarning(serialConnection) << error;
+        qCCritical(serialConnection) << "❌" << error;
         
         locker.unlock();
         
@@ -249,13 +253,15 @@ void SerialConnectionInstance::onSerialErrorOccurred(QSerialPort::SerialPortErro
         
         errorMsg = QString("串口错误: %1").arg(static_cast<int>(error));
         
-        qCWarning(serialConnection) << errorMsg << "连接:" << m_config.connectionId;
+        qCWarning(serialConnection) << "❌" << errorMsg << "连接:" << m_config.connectionId;
         
         // 如果是严重错误，断开连接并尝试重连
         if (error != QSerialPort::NoError && error != QSerialPort::TimeoutError) {
+            qCInfo(serialConnection) << "串口断开，设置状态为 Disconnected:" << m_config.connectionId;
             setState(ConnectionState::Disconnected);
             
             if (m_config.autoReconnect) {
+                qCInfo(serialConnection) << "启用了自动重连，将尝试重连:" << m_config.connectionId;
                 shouldReconnect = true;
             }
         }
@@ -327,8 +333,8 @@ void SerialConnectionInstance::onReconnectTimer()
         return;
     }
     
-    qCDebug(serialConnection) << "尝试重连:" << m_config.connectionId
-                             << "第" << m_reconnectAttempts << "次";
+    qCInfo(serialConnection) << "🔄 尝试重连:" << m_config.connectionId
+                             << "第" << m_reconnectAttempts << "/" << m_config.maxReconnectAttempts << "次";
     
     locker.unlock();
     
@@ -350,11 +356,8 @@ void SerialConnectionInstance::setState(ConnectionState newState)
         qCDebug(serialConnection) << "连接状态变化:" << m_config.connectionId
                                  << stateToString(oldState) << "->" << stateToString(newState);
         
-        qDebug() << "[DEBUG] 使用定时器延迟发射信号";
-        
         // 使用定时器延迟发射信号，避免在同一调用栈中的死锁
         QTimer::singleShot(0, this, [this, newState]() {
-            qDebug() << "[DEBUG] 延迟发射stateChanged信号:" << static_cast<int>(newState);
             emit stateChanged(newState);
         });
     }
@@ -365,7 +368,8 @@ void SerialConnectionInstance::startReconnect()
     if (m_config.autoReconnect && !m_reconnectTimer->isActive()) {
         m_shouldReconnect = true;
         m_reconnectTimer->start(m_config.reconnectInterval);
-        qCDebug(serialConnection) << "启动重连定时器:" << m_config.connectionId;
+        qCInfo(serialConnection) << "🔄 启动重连定时器:" << m_config.connectionId 
+                                 << "间隔:" << m_config.reconnectInterval << "ms";
     }
 }
 

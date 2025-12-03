@@ -267,10 +267,11 @@ private:
     bool startVideoDecoder(quint8 cameraId);
     void stopVideoDecoder(quint8 cameraId);
     
+    // 内部版本（不加锁，供已持有锁的方法调用）
+    bool stopVideoStreamInternal(quint8 cameraId);
+    
     bool sendPtzCommand(quint8 cameraId, const QByteArray& command);
     QByteArray buildPtzControlPacket(quint8 cameraId, const GimbalControl& control);
-
-    void publishCameraEvent(quint8 cameraId, const QString& eventType, const QVariantMap& data);
     
     QString generateRecordingFilename(quint8 cameraId);
     

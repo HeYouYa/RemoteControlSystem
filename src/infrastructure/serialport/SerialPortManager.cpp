@@ -1,6 +1,7 @@
 #include "SerialPortManager.h"
 #include <QDebug>
 #include <QThread>
+#include <QFileInfo>
 
 Q_LOGGING_CATEGORY(serialPortManager, "RCS.SerialPortManager")
 
@@ -151,36 +152,44 @@ void SerialPortManager::openPortAsync(const SerialPortConfig& config)
             return;
         }
         
+        // 如果串口已经打开，先关闭它（支持重连场景）
         if (m_serialPort->isOpen()) {
-            errorMessage = QString("串口已经打开: %1").arg(m_serialPort->portName());
-            qCWarning(serialPortManager) << errorMessage;
-            emit portOpened(false, errorMessage);
-            return;
+            qCInfo(serialPortManager) << "串口已打开，先关闭以便重连:" << m_serialPort->portName();
+            m_serialPort->close();
         }
         
-        // 设置串口参数
-        m_serialPort->setPortName(config.portName);
-        m_serialPort->setBaudRate(config.baudRate);
-        m_serialPort->setDataBits(config.dataBits);
-        m_serialPort->setParity(config.parity);
-        m_serialPort->setStopBits(config.stopBits);
-        m_serialPort->setFlowControl(config.flowControl);
-        qCDebug(serialPortManager) << "串口参数设置完成";
-        
-        // 尝试打开串口
-        if (!m_serialPort->open(QIODevice::ReadWrite)) {
-            errorMessage = QString("无法打开串口 %1: %2")
-                          .arg(config.portName)
-                          .arg(m_serialPort->errorString());
-            m_lastError = errorMessage;
-            qCWarning(serialPortManager) << errorMessage;
+        // 检查设备文件是否存在（热插拔支持）
+        QFileInfo deviceFile(config.portName);
+        if (!deviceFile.exists()) {
+            errorMessage = QString("串口设备不存在: %1").arg(config.portName);
+            qCWarning(serialPortManager) << "❌" << errorMessage;
+            // 不在锁内发射信号
         } else {
-            qCDebug(serialPortManager) << "串口打开成功:" << config.portName;
+            // 设置串口参数
+            m_serialPort->setPortName(config.portName);
+            m_serialPort->setBaudRate(config.baudRate);
+            m_serialPort->setDataBits(config.dataBits);
+            m_serialPort->setParity(config.parity);
+            m_serialPort->setStopBits(config.stopBits);
+            m_serialPort->setFlowControl(config.flowControl);
+            qCDebug(serialPortManager) << "串口参数设置完成";
             
-            // 保存配置
-            m_config = config;
-            
-            success = true;
+            // 尝试打开串口
+            qCInfo(serialPortManager) << "尝试打开串口:" << config.portName;
+            if (!m_serialPort->open(QIODevice::ReadWrite)) {
+                errorMessage = QString("无法打开串口 %1: %2")
+                              .arg(config.portName)
+                              .arg(m_serialPort->errorString());
+                m_lastError = errorMessage;
+                qCCritical(serialPortManager) << "❌" << errorMessage;
+            } else {
+                qCInfo(serialPortManager) << "✓ 串口打开成功:" << config.portName;
+                
+                // 保存配置
+                m_config = config;
+                
+                success = true;
+            }
         }
     } // mutex 锁在这里释放
     

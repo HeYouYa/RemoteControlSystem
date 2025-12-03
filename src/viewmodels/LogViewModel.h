@@ -11,9 +11,9 @@
 namespace RCS {
 
 // 前向声明
-class LogService;
 class PermissionManager;
 class UserService;
+class LogRepository;
 
 /**
  * @brief 日志查看ViewModel
@@ -44,9 +44,9 @@ public:
     /**
      * @brief 设置依赖
      */
-    void setLogService(LogService* logService);
     void setPermissionManager(PermissionManager* permissionManager);
     void setUserService(UserService* userService);
+    void setLogRepository(LogRepository* logRepository);
     
     // 属性访问器
     QVariantList logEntries() const { return m_logEntries; }
@@ -82,7 +82,102 @@ public slots:
     void queryDeviceLogs(const QString& deviceId);
     
     /**
-     * @brief 导出日志到文件
+     * @brief 查询系统日志（包含权限检查）
+     * @param category 日志类别
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @param minLevel 最小日志级别
+     * @param limit 最大返回数量
+     */
+    void querySystemLogs(LogCategory category,
+                        const QDateTime& startTime,
+                        const QDateTime& endTime,
+                        LogLevel minLevel = LogLevel::Info,
+                        int limit = 1000);
+    
+    /**
+     * @brief 查询操作日志（包含权限检查）
+     * @param targetUserId 目标用户ID（为空则查询所有）
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @param limit 最大返回数量
+     */
+    void queryOperationLogs(const QString& targetUserId,
+                           const QDateTime& startTime,
+                           const QDateTime& endTime,
+                           int limit = 1000);
+    
+    /**
+     * @brief 查询安全日志（包含权限检查 - 仅Developer角色）
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @param limit 最大返回数量
+     */
+    void querySecurityLogs(const QDateTime& startTime,
+                          const QDateTime& endTime,
+                          int limit = 1000);
+    
+    /**
+     * @brief 查询网络日志（包含权限检查）
+     * @param connectionType 连接类型（为空则查询所有）
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @param limit 最大返回数量
+     */
+    void queryNetworkLogs(const QString& connectionType,
+                         const QDateTime& startTime,
+                         const QDateTime& endTime,
+                         int limit = 1000);
+    
+    /**
+     * @brief 查询性能日志（包含权限检查）
+     * @param metricType 指标类型（为空则查询所有）
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @param limit 最大返回数量
+     */
+    void queryPerformanceLogs(const QString& metricType,
+                             const QDateTime& startTime,
+                             const QDateTime& endTime,
+                             int limit = 1000);
+    
+    /**
+     * @brief 获取日志统计信息（包含权限检查）
+     * @param logType 日志类型（system/operation/security/device/network/performance）
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @return 日志统计信息（QVariantMap格式）
+     */
+    QVariantMap getLogStatistics(const QString& logType,
+                                const QDateTime& startTime,
+                                const QDateTime& endTime);
+    
+    /**
+     * @brief 获取用户操作统计（包含权限检查）
+     * @param targetUserId 目标用户ID
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @return 统计信息（QVariantMap格式）
+     */
+    QVariantMap getUserOperationStatistics(const QString& targetUserId,
+                                          const QDateTime& startTime,
+                                          const QDateTime& endTime);
+    
+    /**
+     * @brief 导出日志到文件（包含权限检查）
+     * @param logType 日志类型
+     * @param filePath 导出文件路径
+     * @param startTime 开始时间
+     * @param endTime 结束时间
+     * @return 导出是否成功
+     */
+    bool exportLogsToFile(const QString& logType,
+                         const QString& filePath,
+                         const QDateTime& startTime,
+                         const QDateTime& endTime);
+    
+    /**
+     * @brief 导出日志到文件（使用当前筛选条件）
      * @param filePath 文件路径
      * @return 是否成功
      */
@@ -156,6 +251,16 @@ private:
     QVariantMap deviceLogToVariant(const DeviceLog& log);
     
     /**
+     * @brief 转换NetworkLog为QVariantMap
+     */
+    QVariantMap networkLogToVariant(const NetworkLog& log);
+    
+    /**
+     * @brief 转换PerformanceLog为QVariantMap
+     */
+    QVariantMap performanceLogToVariant(const PerformanceLog& log);
+    
+    /**
      * @brief 获取日志级别文本
      */
     QString getLevelText(LogLevel level);
@@ -170,9 +275,22 @@ private:
      */
     QString getUsernameById(const QString& userId);
     
-    LogService* m_logService;
+    /**
+     * @brief 检查查询权限
+     * @param logType 日志类型
+     * @return 是否有权限
+     */
+    bool checkQueryPermission(const QString& logType);
+    
+    /**
+     * @brief 检查导出权限
+     * @return 是否有权限
+     */
+    bool checkExportPermission();
+    
     PermissionManager* m_permissionManager;
     UserService* m_userService;
+    LogRepository* m_logRepository;
     
     QVariantList m_logEntries;
     QString m_currentLogType;        // "system", "operation", "security", "device", "network", "performance"

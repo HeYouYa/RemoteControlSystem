@@ -52,16 +52,16 @@ SOURCES += \
     $$PWD/src/core/CoreArchitecture.cpp \
     # 通用基类
     $$PWD/src/common/base/BaseService.cpp \
+    $$PWD/src/viewmodels/base/BaseViewModel.cpp \
+    $$PWD/src/viewmodels/base/BaseMultiDeviceViewModel.cpp \
     # 应用层
-    $$PWD/src/application/ApplicationBootstrap.cpp \
+    $$PWD/src/application/bootstrap/ApplicationBootstrap.cpp \
+    $$PWD/src/application/lifecycle/ServiceLifecycleManager.cpp \
     $$PWD/src/application/config/ConfigurationManager.cpp \
     $$PWD/src/application/log/LogFormatter.cpp \
     $$PWD/src/application/log/LogManager.cpp \
     $$PWD/src/application/error/ErrorCode.cpp \
     $$PWD/src/application/error/ErrorManager.cpp \
-    $$PWD/src/application/security/SecurityPolicy.cpp \
-    $$PWD/src/application/security/AccessControl.cpp \
-    $$PWD/src/application/security/SecurityManager.cpp \
     $$PWD/src/application/security/PermissionManager.cpp \
     # 服务层 - 通信服务
     $$PWD/src/services/communication/CommunicationService.cpp \
@@ -75,8 +75,6 @@ SOURCES += \
     $$PWD/src/services/device/workers/VideoEncoderTask.cpp \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.cpp \
-    # 服务层 - 日志服务
-    $$PWD/src/services/log/LogService.cpp \
     # 服务层 - 手柄服务
     $$PWD/src/services/input/JoystickService.cpp \
     # 基础设施层 - 串口
@@ -93,23 +91,39 @@ SOURCES += \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.cpp \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
     # 视图模型层
-    $$PWD/src/viewmodels/SerialTestViewModel.cpp \
-    $$PWD/src/viewmodels/MotorTestViewModel.cpp \
-    $$PWD/src/viewmodels/CylinderTestViewModel.cpp \
-    $$PWD/src/viewmodels/CameraTestViewModel.cpp \
-    $$PWD/src/viewmodels/DeviceConfigTestViewModel.cpp \
-    $$PWD/src/viewmodels/LoginViewModel.cpp \
+    $$PWD/src/viewmodels/testing/SerialTestViewModel.cpp \
+    $$PWD/src/viewmodels/testing/MotorTestViewModel.cpp \
+    $$PWD/src/viewmodels/testing/CylinderTestViewModel.cpp \
+    $$PWD/src/viewmodels/testing/CameraTestViewModel.cpp \
+    $$PWD/src/viewmodels/testing/DeviceConfigTestViewModel.cpp \
+    $$PWD/src/viewmodels/testing/UdpTestViewModel.cpp \
+    $$PWD/src/viewmodels/auth/LoginViewModel.cpp \
+    $$PWD/src/viewmodels/root/RootViewModel.cpp \
+    $$PWD/src/viewmodels/factory/ViewModelFactory.cpp \
     $$PWD/src/viewmodels/UserManagementViewModel.cpp \
     $$PWD/src/viewmodels/LogViewModel.cpp \
-    $$PWD/src/viewmodels/JoystickViewModel.cpp \
-    $$PWD/src/viewmodels/UdpTestViewModel.cpp \
     $$PWD/src/viewmodels/SystemStateViewModel.cpp \
     $$PWD/src/viewmodels/ThreeDSceneAdapter.cpp \
     $$PWD/src/viewmodels/ThreeDViewModel.cpp \
     $$PWD/src/viewmodels/VideoImageProvider.cpp \
     $$PWD/src/viewmodels/OperationViewModel.cpp \
     $$PWD/src/viewmodels/AutoModeViewModel.cpp \
-    $$PWD/src/infrastructure/input/JoystickHardware.cpp
+    $$PWD/src/infrastructure/input/JoystickHardware.cpp \
+    # 通信 ViewModel
+    $$PWD/src/viewmodels/communication/SerialPortsViewModel.cpp \
+    $$PWD/src/viewmodels/communication/UdpConnectionsViewModel.cpp \
+    $$PWD/src/viewmodels/communication/CommunicationStatusViewModel.cpp \
+    $$PWD/src/viewmodels/communication/ConnectionManagerViewModel.cpp \
+    # 设备状态 ViewModel
+    $$PWD/src/viewmodels/devices/DeviceStatusViewModel.cpp \
+    $$PWD/src/viewmodels/devices/MotorsViewModel.cpp \
+    $$PWD/src/viewmodels/devices/CylindersViewModel.cpp \
+    $$PWD/src/viewmodels/devices/CamerasViewModel.cpp \
+    $$PWD/src/viewmodels/devices/JoysticksViewModel.cpp \
+    # 配置 ViewModel
+    $$PWD/src/viewmodels/configuration/DeviceConfigViewModel.cpp \
+    # 操作 ViewModel
+    $$PWD/src/viewmodels/operation/ManualModeViewModel.cpp
 
 # 头文件
 HEADERS += \
@@ -118,7 +132,8 @@ HEADERS += \
     $$PWD/src/core/event/EventBus.h \
     $$PWD/src/core/CoreArchitecture.h \
     # 应用层
-    $$PWD/src/application/ApplicationBootstrap.h \
+    $$PWD/src/application/bootstrap/ApplicationBootstrap.h \
+    $$PWD/src/application/lifecycle/ServiceLifecycleManager.h \
     $$PWD/src/application/config/ConfigurationManager.h \
     $$PWD/src/application/config/DefaultConfigs.h \
     $$PWD/src/application/log/LogLevel.h \
@@ -126,19 +141,16 @@ HEADERS += \
     $$PWD/src/application/log/LogManager.h \
     $$PWD/src/application/error/ErrorCode.h \
     $$PWD/src/application/error/ErrorManager.h \
-    $$PWD/src/application/security/SecurityPolicy.h \
-    $$PWD/src/application/security/AccessControl.h \
-    $$PWD/src/application/security/SecurityManager.h \
     $$PWD/src/application/security/PermissionManager.h \
     # 通用类型和接口
     $$PWD/src/common/types/CoreTypes.h \
     # 基础类
     $$PWD/src/common/base/BaseEvent.h \
     $$PWD/src/common/base/BaseService.h \
+    $$PWD/src/viewmodels/base/BaseViewModel.h \
+    $$PWD/src/viewmodels/base/BaseMultiDeviceViewModel.h \
     # 接口定义
-    $$PWD/src/common/interfaces/IService.h \
     $$PWD/src/common/interfaces/IEvent.h \
-    $$PWD/src/common/interfaces/IUserService.h \
     # 服务层 - 通信服务
     $$PWD/src/services/communication/CommunicationService.h \
     $$PWD/src/services/communication/SerialConnectionInstance.h \
@@ -151,8 +163,6 @@ HEADERS += \
     $$PWD/src/services/device/workers/VideoEncoderTask.h \
     # 服务层 - 用户服务
     $$PWD/src/services/user/UserService.h \
-    # 服务层 - 日志服务
-    $$PWD/src/services/log/LogService.h \
     # 服务层 - 手柄服务
     $$PWD/src/services/input/JoystickService.h \
     # 基础设施层 - 串口
@@ -169,33 +179,43 @@ HEADERS += \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.h \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.h \
     # 事件
-    $$PWD/src/events/SerialEvents.h \
     $$PWD/src/events/ConfigEvents.h \
-    $$PWD/src/events/ErrorEvents.h \
     $$PWD/src/events/UserEvents.h \
-    $$PWD/src/events/DeviceEvents.h \
-    $$PWD/src/events/JoystickEvents.h \
-    $$PWD/src/events/CameraEvents.h \
-    $$PWD/src/events/UdpEvents.h \
     $$PWD/src/events/LogEvents.h \
     # 视图模型层
-    $$PWD/src/viewmodels/SerialTestViewModel.h \
-    $$PWD/src/viewmodels/MotorTestViewModel.h \
-    $$PWD/src/viewmodels/CylinderTestViewModel.h \
-    $$PWD/src/viewmodels/CameraTestViewModel.h \
-    $$PWD/src/viewmodels/DeviceConfigTestViewModel.h \
-    $$PWD/src/viewmodels/LoginViewModel.h \
+    $$PWD/src/viewmodels/testing/SerialTestViewModel.h \
+    $$PWD/src/viewmodels/testing/MotorTestViewModel.h \
+    $$PWD/src/viewmodels/testing/CylinderTestViewModel.h \
+    $$PWD/src/viewmodels/testing/CameraTestViewModel.h \
+    $$PWD/src/viewmodels/testing/DeviceConfigTestViewModel.h \
+    $$PWD/src/viewmodels/testing/UdpTestViewModel.h \
+    $$PWD/src/viewmodels/auth/LoginViewModel.h \
+    $$PWD/src/viewmodels/root/RootViewModel.h \
+    $$PWD/src/viewmodels/factory/ViewModelFactory.h \
     $$PWD/src/viewmodels/UserManagementViewModel.h \
     $$PWD/src/viewmodels/LogViewModel.h \
-    $$PWD/src/viewmodels/JoystickViewModel.h \
-    $$PWD/src/viewmodels/UdpTestViewModel.h \
     $$PWD/src/viewmodels/SystemStateViewModel.h \
     $$PWD/src/viewmodels/ThreeDSceneAdapter.h \
     $$PWD/src/viewmodels/ThreeDViewModel.h \
     $$PWD/src/viewmodels/VideoImageProvider.h \
     $$PWD/src/viewmodels/OperationViewModel.h \
     $$PWD/src/viewmodels/AutoModeViewModel.h \
-    $$PWD/src/infrastructure/input/JoystickHardware.h
+    $$PWD/src/infrastructure/input/JoystickHardware.h \
+    # 通信 ViewModel
+    $$PWD/src/viewmodels/communication/SerialPortsViewModel.h \
+    $$PWD/src/viewmodels/communication/UdpConnectionsViewModel.h \
+    $$PWD/src/viewmodels/communication/CommunicationStatusViewModel.h \
+    $$PWD/src/viewmodels/communication/ConnectionManagerViewModel.h \
+    # 设备状态 ViewModel
+    $$PWD/src/viewmodels/devices/DeviceStatusViewModel.h \
+    $$PWD/src/viewmodels/devices/MotorsViewModel.h \
+    $$PWD/src/viewmodels/devices/CylindersViewModel.h \
+    $$PWD/src/viewmodels/devices/CamerasViewModel.h \
+    $$PWD/src/viewmodels/devices/JoysticksViewModel.h \
+    # 配置 ViewModel
+    $$PWD/src/viewmodels/configuration/DeviceConfigViewModel.h \
+    # 操作 ViewModel
+    $$PWD/src/viewmodels/operation/ManualModeViewModel.h
 
 # 资源文件
 RESOURCES += \

@@ -1,6 +1,6 @@
 #include "JoystickService.h"
-#include "../../events/JoystickEvents.h"
 #include "../../application/config/ConfigurationManager.h"
+#include "../../common/interfaces/IEvent.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -44,12 +44,7 @@ bool JoystickService::doInitialize()
             this, &JoystickService::onAxisChanged);
     
     // 订阅配置重载事件
-    if (eventBus()) {
-        eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
-            Q_UNUSED(event);
-            reloadMappingConfig();
-        });
-    }
+    subscribeToConfigEvents();
     
     // 初始化时加载配置
     loadMappingConfig();
@@ -100,13 +95,15 @@ QList<JoystickInfo> JoystickService::getAvailableJoysticks() const
     }
     
     int count = m_hardware->getConnectedCount();
+    
+    // 返回所有已连接的手柄信息
     for (int i = 0; i < count; ++i) {
         JoystickInfo info;
         info.id = i;
-        info.name = QString("Hand %1").arg(i == 0 ? "Left" : "Right");
+        info.name = QString("手柄%1 (%2)").arg(i).arg(i == 0 ? "左" : "右");
         info.serial = m_hardware->getJoystickSerial(i);
-        info.connected = m_hardware->isConnected();
-        info.buttonCount = 24;  // CGDK手柄
+        info.connected = true;  // 如果在列表中，说明已连接
+        info.buttonCount = 7;   // 实际手柄按钮数量
         info.axisCount = 3;
         result.append(info);
     }
@@ -156,6 +153,16 @@ bool JoystickService::loadMappingConfig()
         // 读取手柄层级的 control_type
         QString controlType = jsConfig["control_type"].toString("motor");
         
+        // 读取手柄参数（新增）
+        JoystickParams params;
+        params.deadzone = jsConfig["deadzone"].toDouble(0.1);
+        params.longPressTime = jsConfig["long_press_time"].toInt(500);
+        params.requireLongPress = jsConfig["require_long_press"].toBool(false);
+        m_joystickParams[jsId] = params;
+        
+        logDebug(QString("  手柄%1 参数: 死区=%2, 长按时间=%3ms, 需要长按=%4")
+            .arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress));
+        
         // 按钮映射
         QJsonObject btnMappings = jsConfig["button_mappings"].toObject();
         for (const QString& btnStr : btnMappings.keys()) {
@@ -169,31 +176,71 @@ bool JoystickService::loadMappingConfig()
                                ? DeviceMapping::Motor : DeviceMapping::Cylinder;
             
             // 根据目标类型解析 ID
-            if (devMap.targetType == DeviceMapping::Motor) {
-                // 兼容 motor_id 或 device_id
-                if (mapping.contains("motor_id")) {
-                    devMap.targetId = mapping["motor_id"].toInt();
-                } else if (mapping.contains("device_id")) {
-                    devMap.targetId = mapping["device_id"].toInt();
+            // 解析 control_axis（-1=无，0=X轴，1=Y轴）
+            devMap.controlAxis = mapping["control_axis"].toInt(-1);
+            
+            // 解析 target（新格式：motor_1, cylinder_1, all）
+            QString target = mapping["target"].toString();
+            if (!target.isEmpty()) {
+                if (target == "all") {
+                    devMap.targetType = DeviceMapping::All;
+                    devMap.targetId = 0;
+                } else if (target.startsWith("motor_")) {
+                    devMap.targetType = DeviceMapping::Motor;
+                    devMap.targetId = target.mid(6).toInt();
+                } else if (target.startsWith("cylinder_")) {
+                    devMap.targetType = DeviceMapping::Cylinder;
+                    devMap.targetId = target.mid(9).toInt();
+                }
+            }
+            
+            // 解析 action（forward/reverse/extend/retract/stop）
+            QString actionStr = mapping["action"].toString();
+            if (!actionStr.isEmpty()) {
+                if (actionStr == "forward") {
+                    devMap.action = DeviceMapping::Forward;
+                } else if (actionStr == "reverse") {
+                    devMap.action = DeviceMapping::Reverse;
+                } else if (actionStr == "extend") {
+                    devMap.action = DeviceMapping::Extend;
+                } else if (actionStr == "retract") {
+                    devMap.action = DeviceMapping::Retract;
+                } else if (actionStr == "stop") {
+                    devMap.action = DeviceMapping::Stop;
+                }
+            }
+            
+            // 兼容旧格式
+            if (target.isEmpty()) {
+                if (devMap.targetType == DeviceMapping::Motor) {
+                    // 兼容 motor_id 或 device_id
+                    if (mapping.contains("motor_id")) {
+                        devMap.targetId = mapping["motor_id"].toInt();
+                    } else if (mapping.contains("device_id")) {
+                        devMap.targetId = mapping["device_id"].toInt();
+                    } else {
+                        logWarning(QString("电机按钮映射缺少 motor_id 或 device_id，跳过按钮%1").arg(button));
+                        continue;
+                    }
+                    devMap.useFixed = mapping["use_fixed"].toBool(true);
+                    devMap.action = DeviceMapping::Forward; // 默认正转
                 } else {
-                    logWarning(QString("电机按钮映射缺少 motor_id 或 device_id，跳过按钮%1").arg(button));
-                    continue;
+                    // 油缸模式
+                    if (!mapping.contains("cylinder_id")) {
+                        logWarning(QString("油缸按钮映射缺少 cylinder_id，跳过按钮%1").arg(button));
+                        continue;
+                    }
+                    devMap.targetId = mapping["cylinder_id"].toInt();
+                    
+                    // 解析 action (extend/retract) - 旧格式
+                    QString action = mapping["action"].toString("extend");
+                    devMap.action = (action == "retract") 
+                                   ? DeviceMapping::Retract : DeviceMapping::Extend;
+                    
+                    devMap.useFixed = true;  // 油缸始终使用固定值模式
                 }
-                devMap.useFixed = mapping["use_fixed"].toBool(true);
             } else {
-                // 油缸模式
-                if (!mapping.contains("cylinder_id")) {
-                    logWarning(QString("油缸按钮映射缺少 cylinder_id，跳过按钮%1").arg(button));
-                    continue;
-                }
-                devMap.targetId = mapping["cylinder_id"].toInt();
-                
-                // 解析 action (extend/retract)
-                QString action = mapping["action"].toString("extend");
-                devMap.action = (action == "retract") 
-                               ? DeviceMapping::Retract : DeviceMapping::Extend;
-                
-                devMap.useFixed = true;  // 油缸始终使用固定值模式
+                devMap.useFixed = mapping["use_fixed"].toBool(true);
             }
             
             QString mapKey = QString("js%1_btn%2").arg(jsId).arg(button);
@@ -263,6 +310,28 @@ bool JoystickService::reloadMappingConfig()
     return loadMappingConfig();
 }
 
+void JoystickService::subscribeToConfigEvents()
+{
+    if (!eventBus()) {
+        logWarning("EventBus 未注入，无法订阅配置事件");
+        return;
+    }
+    
+    // 订阅手柄配置重载事件（类型化事件）
+    eventBus()->subscribe("config.reloaded.joystick", [this](std::shared_ptr<IEvent> event) {
+        logDebug("收到 config.reloaded.joystick 事件，重新加载手柄配置");
+        reloadMappingConfig();
+    });
+    
+    // 同时订阅通用配置重载事件（向后兼容）
+    eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
+        logDebug("收到 CONFIG_RELOADED 事件，重新加载手柄配置");
+        reloadMappingConfig();
+    });
+    
+    logDebug("已订阅配置重载事件: config.reloaded.joystick, CONFIG_RELOADED");
+}
+
 bool JoystickService::saveMappingConfig(const QString& filePath)
 {
     // 注意：此函数不推荐直接调用！
@@ -319,6 +388,18 @@ double JoystickService::getAxisValue(int joystickId, int axis) const
     return m_axisValues.value(key, 0.0);
 }
 
+JoystickParams JoystickService::getJoystickParams(int joystickId) const
+{
+    return m_joystickParams.value(joystickId, JoystickParams());
+}
+
+void JoystickService::setJoystickParams(int joystickId, const JoystickParams& params)
+{
+    m_joystickParams[joystickId] = params;
+    logDebug(QString("设置手柄%1参数: 死区=%2, 长按时间=%3ms, 需要长按=%4")
+            .arg(joystickId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress));
+}
+
 void JoystickService::clearMappings()
 {
     m_buttonMappings.clear();
@@ -332,16 +413,8 @@ void JoystickService::onJoystickConnected(int joystickId)
 {
     logDebug(QString("手柄连接: %1").arg(joystickId));
     
-    // 发送信号
+    // 发送信号（ViewModel 通过信号槽连接）
     emit joystickConnected(joystickId);
-    
-    // 发布事件
-    if (eventBus()) {
-        QString jsName = joystickId == 0 ? "左手柄" : "右手柄";
-        auto event = std::make_shared<JoystickConnectedEvent>(joystickId, jsName);
-        eventBus()->publish(event);
-        logDebug(QString("发布事件: JOYSTICK_CONNECTED, ID=%1").arg(joystickId));
-    }
     
     logInfo(QString("手柄%1已连接").arg(joystickId));
 }
@@ -350,39 +423,19 @@ void JoystickService::onJoystickDisconnected(int joystickId)
 {
     logDebug(QString("手柄断开: %1").arg(joystickId));
     
-    // 发送信号
+    // 发送信号（ViewModel 通过信号槽连接）
     emit joystickDisconnected(joystickId);
-    
-    // 发布事件
-    if (eventBus()) {
-        QString jsName = joystickId == 0 ? "左手柄" : "右手柄";
-        auto event = std::make_shared<JoystickDisconnectedEvent>(joystickId, jsName);
-        eventBus()->publish(event);
-        logDebug(QString("发布事件: JOYSTICK_DISCONNECTED, ID=%1").arg(joystickId));
-    }
     
     logWarning(QString("手柄%1已断开").arg(joystickId));
 }
 
 void JoystickService::onButtonChanged(int joystickId, int button, int state)
 {
-    // 发送信号
+    // 发送信号（ViewModel 通过信号槽连接）
     if (state == 1) {
         emit buttonPressed(joystickId, button);
-        
-        // 发布按钮按下事件
-        if (eventBus()) {
-            auto event = std::make_shared<JoystickButtonPressedEvent>(joystickId, button);
-            eventBus()->publish(event);
-        }
     } else if (state == 0) {
         emit buttonReleased(joystickId, button);
-        
-        // 发布按钮释放事件
-        if (eventBus()) {
-            auto event = std::make_shared<JoystickButtonReleasedEvent>(joystickId, button);
-            eventBus()->publish(event);
-        }
     } else if (state == 2) {
         emit buttonLongPressed(joystickId, button);
     }

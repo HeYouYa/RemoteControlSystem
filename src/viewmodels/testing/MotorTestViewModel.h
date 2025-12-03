@@ -1,7 +1,7 @@
 #ifndef RCS_MOTOR_TEST_VIEWMODEL_H
 #define RCS_MOTOR_TEST_VIEWMODEL_H
 
-#include "../devices/MotorViewModel.h"
+#include "../devices/MotorsViewModel.h"
 #include <QString>
 #include <QDateTime>
 #include <QTimer>
@@ -11,11 +11,11 @@ namespace RCS {
 /**
  * @brief 电机测试 ViewModel
  * 
- * ⭐ 继承自 MotorViewModel，在电机基础功能上增加测试辅助功能
+ * ⭐ 继承自 MotorsViewModel，在多电机管理基础上增加测试辅助功能
  * 
- * 继承的功能（来自 MotorViewModel）：
- * - motorId, targetSpeed, currentSpeed 等属性
- * - start(), stop(), emergencyStop() 等方法
+ * 继承的功能（来自 MotorsViewModel）：
+ * - 多电机状态管理
+ * - setMotorSpeed(), setMotorPosition(), stopMotor() 等方法
  * - 设备连接状态管理
  * 
  * 新增的测试功能：
@@ -24,9 +24,26 @@ namespace RCS {
  * - 数据监控和可视化
  * - 测试场景保存/加载
  */
-class MotorTestViewModel : public MotorViewModel
+class MotorTestViewModel : public MotorsViewModel
 {
     Q_OBJECT
+    
+    // ========== 当前测试电机 ==========
+    
+    /// 当前测试的电机ID (1-6)
+    Q_PROPERTY(int motorId READ motorId WRITE setMotorId NOTIFY motorIdChanged)
+    
+    /// 目标速度
+    Q_PROPERTY(int targetSpeed READ targetSpeed WRITE setTargetSpeed NOTIFY targetSpeedChanged)
+    
+    /// 目标位置
+    Q_PROPERTY(int targetPosition READ targetPosition WRITE setTargetPosition NOTIFY targetPositionChanged)
+    
+    /// 目标力矩
+    Q_PROPERTY(int targetTorque READ targetTorque WRITE setTargetTorque NOTIFY targetTorqueChanged)
+    
+    /// 控制模式 ("speed", "position", "torque")
+    Q_PROPERTY(QString controlMode READ controlMode WRITE setControlMode NOTIFY controlModeChanged)
     
     // ========== 测试日志 ==========
     
@@ -70,7 +87,24 @@ public:
     explicit MotorTestViewModel(quint8 motorId = 1, QObject* parent = nullptr);
     virtual ~MotorTestViewModel();
     
-    // ========== 属性访问器 ==========
+    // ========== 电机控制属性访问器 ==========
+    
+    int motorId() const { return m_motorId; }
+    void setMotorId(int motorId);
+    
+    int targetSpeed() const { return m_targetSpeed; }
+    void setTargetSpeed(int speed);
+    
+    int targetPosition() const { return m_targetPosition; }
+    void setTargetPosition(int position);
+    
+    int targetTorque() const { return m_targetTorque; }
+    void setTargetTorque(int torque);
+    
+    QString controlMode() const { return m_controlMode; }
+    void setControlMode(const QString& mode);
+    
+    // ========== 测试属性访问器 ==========
     
     QString motorDataLog() const { return m_motorDataLog; }
     
@@ -87,28 +121,28 @@ public:
     int testProgress() const { return m_testProgress; }
     
 public slots:
-    // ========== 重写父类方法（增加日志记录） ==========
+    // ========== 电机控制方法 ==========
     
     /**
-     * @brief 启动电机（重写）
+     * @brief 启动当前电机
      * 
-     * 在父类功能基础上增加日志记录
+     * 根据控制模式启动电机并记录日志
      */
-    void start() override;
+    void start();
     
     /**
-     * @brief 停止电机（重写）
+     * @brief 停止当前电机
      * 
-     * 在父类功能基础上增加日志记录
+     * 停止电机并记录日志
      */
-    void stop() override;
+    void stop();
     
     /**
-     * @brief 急停电机（重写）
+     * @brief 急停当前电机
      * 
-     * 在父类功能基础上增加日志记录
+     * 紧急停止电机并记录日志
      */
-    void emergencyStop() override;
+    void emergencyStop();
     
     // ========== 日志管理 ==========
     
@@ -215,6 +249,13 @@ public slots:
     void applyTestPreset(const QString& presetName);
     
 signals:
+    // ========== 电机控制信号 ==========
+    void motorIdChanged();
+    void targetSpeedChanged();
+    void targetPositionChanged();
+    void targetTorqueChanged();
+    void controlModeChanged();
+    
     // ========== 测试日志信号 ==========
     void motorDataLogChanged();
     void autoScrollChanged();
@@ -287,6 +328,13 @@ protected:
     void executePositionTestStep();
     
 private:
+    // ========== 电机控制状态 ==========
+    int m_motorId;                  ///< 当前测试的电机ID (1-6)
+    int m_targetSpeed;              ///< 目标速度
+    int m_targetPosition;           ///< 目标位置
+    int m_targetTorque;             ///< 目标力矩
+    QString m_controlMode;          ///< 控制模式 ("speed", "position", "torque")
+    
     // ========== 测试日志 ==========
     QString m_motorDataLog;         ///< 测试日志内容
     bool m_autoScroll;              ///< 是否自动滚动日志

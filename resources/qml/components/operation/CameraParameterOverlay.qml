@@ -3,12 +3,21 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 
 /**
- * 相机参数覆盖显示组件（简化版）
+ * 相机参数覆盖显示组件（使用新 ViewModel 架构）
+ * 
+ * 数据源：
+ * - camerasVM: CamerasViewModel - 相机状态
  */
 Rectangle {
-    property var cameraViewModel: null
+    id: root
+    
+    property var camerasVM: null  // CamerasViewModel
+    property int cameraId: 1
     property string cameraTitle: "相机"
     property string position: "topLeft"  // topLeft, topRight
+    
+    // 从 ViewModel 获取的状态
+    property var cameraState: camerasVM ? camerasVM.getCameraState(cameraId) : ({})
     
     width: contentColumn.width + 16
     height: contentColumn.height + 12
@@ -28,39 +37,54 @@ Rectangle {
         }
         
         Text {
-            text: cameraViewModel ? "连接: " + (cameraViewModel.cameraConnectionState === "Online" ? "已连接" : "未连接") : ""
+            text: "连接: " + (cameraState.connectionState === "Online" ? "已连接" : "未连接")
             color: "#FFFFFF"
             font.pixelSize: 10
-            visible: cameraViewModel !== null
+            visible: camerasVM !== null
         }
         
         Text {
-            text: cameraViewModel ? "视频: " + (cameraViewModel.isStreaming ? "播放中" : "已停止") : ""
+            text: "视频: " + (cameraState.isStreaming ? "播放中" : "已停止")
             color: "#FFFFFF"
             font.pixelSize: 10
-            visible: cameraViewModel !== null
+            visible: camerasVM !== null
         }
         
         Text {
-            text: cameraViewModel ? ("偏航(Yaw): " + cameraViewModel.currentPan.toFixed(1) + "°") : ""
+            text: "偏航(Yaw): " + (cameraState.pan !== undefined ? cameraState.pan.toFixed(1) : "0.0") + "°"
             color: "#FFFFFF"
             font.pixelSize: 10
-            visible: cameraViewModel !== null
+            visible: camerasVM !== null
         }
 
         Text {
-            text: cameraViewModel ? ("俯仰(Pitch): " + cameraViewModel.currentTilt.toFixed(1) + "°") : ""
+            text: "俯仰(Pitch): " + (cameraState.tilt !== undefined ? cameraState.tilt.toFixed(1) : "0.0") + "°"
             color: "#FFFFFF"
             font.pixelSize: 10
-            visible: cameraViewModel !== null
+            visible: camerasVM !== null
         }
 
         Text {
-            text: cameraViewModel && cameraViewModel.isRecording ? "🔴 录制中" : ""
+            text: "🔴 录制中"
             color: "#FF4444"
             font.pixelSize: 10
             font.bold: true
-            visible: cameraViewModel !== null && cameraViewModel.isRecording
+            visible: camerasVM !== null && cameraState.isRecording
+        }
+    }
+    
+    // 状态更新连接
+    Connections {
+        target: camerasVM
+        enabled: camerasVM !== null
+        
+        function onCameraStateChanged(camId) {
+            if (camId === root.cameraId) {
+                root.cameraState = camerasVM.getCameraState(root.cameraId)
+            }
+        }
+        function onCameraStatesChanged() {
+            root.cameraState = camerasVM.getCameraState(root.cameraId)
         }
     }
 }

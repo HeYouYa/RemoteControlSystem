@@ -1,269 +1,293 @@
 {
     "cameras": [
         {
-            "id": "cam01",
             "camera_id": 1,
-            "name": "相机1",
-            "ip": "192.168.144.26",
-            "port": 37260,
-            "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
-            "username": "",
-            "password": "",
-            "resolution": "1920x1080",
-            "frameRate": 25,
             "codec": "h264",
+            "flip_vertical": false,
+            "frameRate": 25,
+            "id": "cam01",
+            "ip": "192.168.144.26",
             "max_retry": 5,
-            "retry_interval_ms": 300,
-            "recording_path": "/home/vip/视频/cam01",
+            "name": "相机1",
             "panSpeed": 50,
+            "password": "",
+            "port": 37260,
+            "recording_path": "/home/vip/视频/cam01",
+            "resolution": "1920x1080",
+            "retry_interval_ms": 300,
+            "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
             "tiltSpeed": 50,
-            "flip_vertical": false
+            "username": ""
         },
         {
-            "id": "cam02",
             "camera_id": 2,
-            "name": "相机2",
-            "ip": "192.168.144.25",
-            "port": 37260,
-            "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
-            "username": "",
-            "password": "",
-            "resolution": "1920x1080",
-            "frameRate": 25,
             "codec": "h264",
+            "flip_vertical": false,
+            "frameRate": 25,
+            "id": "cam02",
+            "ip": "192.168.144.25",
             "max_retry": 5,
-            "retry_interval_ms": 300,
-            "recording_path": "/home/vip/视频/cam02",
+            "name": "相机2",
             "panSpeed": 50,
+            "password": "",
+            "port": 37260,
+            "recording_path": "/home/vip/视频/cam02",
+            "resolution": "1920x1080",
+            "retry_interval_ms": 300,
+            "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
             "tiltSpeed": 50,
-            "flip_vertical": false
+            "username": ""
         }
     ],
     "cylinders": {
-        "cylinder1": {
+        "cylinder_1": {
             "device_id": 1,
             "has_position_sensor": true,
-            "id": "Cylinder_1",
-            "max_position": 150.0,
-            "min_position": 0.0,
-            "safety_margin": 5.0
+            "max_position": 150,
+            "min_position": 0,
+            "name": "油缸1",
+            "safety_margin": 5
         },
-        "cylinder2": {
+        "cylinder_2": {
             "device_id": 2,
             "has_position_sensor": true,
-            "id": "Cylinder_2",
-            "max_position": 150.0,
-            "min_position": 0.0,
-            "safety_margin": 5.0
+            "max_position": 150,
+            "min_position": 0,
+            "name": "油缸2",
+            "safety_margin": 5
         },
-        "cylinder3": {
+        "cylinder_3": {
             "device_id": 3,
             "has_position_sensor": true,
-            "id": "Cylinder_3",
-            "max_position": 150.0,
-            "min_position": 0.0,
-            "safety_margin": 5.0
+            "max_position": 150,
+            "min_position": 0,
+            "name": "油缸3",
+            "safety_margin": 5
         },
-        "cylinder4": {
+        "cylinder_4": {
             "device_id": 4,
             "has_position_sensor": false,
-            "id": "Cylinder_4",
-            "max_position": 150.0,
-            "min_position": 0.0,
-            "safety_margin": 5.0
+            "max_position": 150,
+            "min_position": 0,
+            "name": "油缸4",
+            "safety_margin": 5
         },
-        "cylinder5": {
+        "cylinder_5": {
             "device_id": 5,
             "has_position_sensor": false,
-            "id": "Cylinder_5",
-            "max_position": 150.0,
-            "min_position": 0.0,
-            "safety_margin": 5.0
+            "max_position": 150,
+            "min_position": 0,
+            "name": "油缸5",
+            "safety_margin": 5
         },
-        "cylinder6": {
+        "cylinder_6": {
             "device_id": 6,
             "has_position_sensor": false,
-            "id": "Cylinder_6",
-            "max_position": 150.0,
-            "min_position": 0.0,
-            "safety_margin": 5.0
+            "max_position": 150,
+            "min_position": 0,
+            "name": "油缸6",
+            "safety_margin": 5
         }
     },
     "joysticks": {
         "left": {
             "button_mappings": {
                 "0": {
-                    "device_id": 1,
+                    "action": "forward",
+                    "control_axis": 1,
+                    "target": "motor_1",
                     "use_fixed": true
                 },
                 "1": {
-                    "motor_id": 2,
+                    "action": "forward",
+                    "control_axis": 1,
+                    "target": "motor_2",
                     "use_fixed": true
                 },
                 "2": {
-                    "motor_id": 3,
+                    "action": "forward",
+                    "control_axis": 1,
+                    "target": "motor_3",
                     "use_fixed": true
                 },
                 "3": {
-                    "motor_id": 4,
+                    "action": "forward",
+                    "control_axis": 1,
+                    "target": "motor_4",
                     "use_fixed": true
                 },
                 "4": {
-                    "motor_id": 5,
+                    "action": "forward",
+                    "control_axis": 1,
+                    "target": "motor_5",
                     "use_fixed": true
                 },
                 "5": {
-                    "motor_id": 6,
+                    "action": "forward",
+                    "control_axis": 1,
+                    "target": "motor_6",
+                    "use_fixed": true
+                },
+                "6": {
+                    "action": "stop",
+                    "control_axis": -1,
+                    "target": "all",
                     "use_fixed": true
                 }
             },
             "control_type": "motor",
+            "deadzone": 0.1,
             "id": 0,
+            "long_press_time": 500,
             "name": "左手柄",
-            "usb_port": "3-2"
+            "require_long_press": false,
+            "usb_port": "3-3"
         },
         "right": {
             "button_mappings": {
                 "0": {
-                    "cylinder_id": 1,
-                    "action": "extend"
+                    "action": "extend",
+                    "control_axis": 1,
+                    "target": "cylinder_1",
+                    "use_fixed": true
                 },
                 "1": {
-                    "cylinder_id": 2,
-                    "action": "extend"
+                    "action": "extend",
+                    "control_axis": 1,
+                    "target": "cylinder_2",
+                    "use_fixed": true
                 },
                 "2": {
-                    "cylinder_id": 3,
-                    "action": "extend"
+                    "action": "extend",
+                    "control_axis": 1,
+                    "target": "cylinder_3",
+                    "use_fixed": true
                 },
                 "3": {
-                    "cylinder_id": 4,
-                    "action": "extend"
+                    "action": "extend",
+                    "control_axis": 1,
+                    "target": "cylinder_4",
+                    "use_fixed": true
                 },
                 "4": {
-                    "cylinder_id": 5,
-                    "action": "extend"
+                    "action": "extend",
+                    "control_axis": 1,
+                    "target": "cylinder_5",
+                    "use_fixed": true
                 },
                 "5": {
-                    "cylinder_id": 6,
-                    "action": "extend"
+                    "action": "extend",
+                    "control_axis": 1,
+                    "target": "cylinder_6",
+                    "use_fixed": true
                 },
                 "6": {
-                    "cylinder_id": 1,
-                    "action": "retract"
-                },
-                "7": {
-                    "cylinder_id": 2,
-                    "action": "retract"
-                },
-                "8": {
-                    "cylinder_id": 3,
-                    "action": "retract"
-                },
-                "9": {
-                    "cylinder_id": 4,
-                    "action": "retract"
-                },
-                "10": {
-                    "cylinder_id": 5,
-                    "action": "retract"
-                },
-                "11": {
-                    "cylinder_id": 6,
-                    "action": "retract"
+                    "action": "stop",
+                    "control_axis": -1,
+                    "target": "all",
+                    "use_fixed": true
                 }
             },
             "control_type": "cylinder",
+            "deadzone": 0.1,
             "id": 1,
+            "long_press_time": 500,
             "name": "右手柄",
-            "usb_port": "3-3"
+            "require_long_press": false,
+            "usb_port": "3-2"
         }
     },
     "motors": {
-        "motor1": {
+        "motor_1": {
             "control_mode": 0,
             "device_id": 1,
-            "id": "motor1",
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
             "min_speed": -20,
+            "name": "电机1",
             "position_value": 0,
-            "speed_value": 0,
+            "speed_value": 1,
             "torque_value": 0
         },
-        "motor2": {
+        "motor_2": {
             "control_mode": 0,
             "device_id": 2,
-            "id": "motor2",
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
             "min_speed": -20,
+            "name": "电机2",
             "position_value": 0,
-            "speed_value": 0,
+            "speed_value": 1,
             "torque_value": 0
         },
-        "motor3": {
+        "motor_3": {
             "control_mode": 0,
             "device_id": 3,
-            "id": "motor3",
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
             "min_speed": -20,
+            "name": "电机3",
             "position_value": 0,
-            "speed_value": 0,
+            "speed_value": 1,
             "torque_value": 0
         },
-        "motor4": {
+        "motor_4": {
             "control_mode": 0,
             "device_id": 4,
-            "id": "motor4",
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
             "min_speed": -20,
+            "name": "电机4",
             "position_value": 0,
-            "speed_value": 0,
+            "speed_value": 1,
             "torque_value": 0
         },
-        "motor5": {
+        "motor_5": {
             "control_mode": 0,
             "device_id": 5,
-            "id": "motor5",
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
             "min_speed": -20,
+            "name": "电机5",
             "position_value": 0,
-            "speed_value": 0,
+            "speed_value": 1,
             "torque_value": 0
         },
-        "motor6": {
+        "motor_6": {
             "control_mode": 0,
             "device_id": 6,
-            "id": "motor6",
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
             "min_speed": -20,
+            "name": "电机6",
             "position_value": 0,
-            "speed_value": 0,
+            "speed_value": 17,
             "torque_value": 0
         }
+    },
+    "paths": {
+        "config": "/home/vip/Qt_project/RemoteControlSystem_V2/config",
+        "logs": "",
+        "model": "/home/vip/Qt_project/RemoteControlSystem_V2/resources/models/MainAssembly_fixed.fbx",
+        "recording": "/home/vip/Qt_project/RemoteControlSystem_V2/video"
     },
     "serialport": {
         "baudrate": 115200,

@@ -57,12 +57,22 @@ enum class ConnectionState {
 
 /**
  * @brief 用户角色
- * 操作人员 < 工程师 < 开发人员
+ * 每个角色对应一种工作模式，不是权限继承关系
  */
 enum class UserRole {
-    Operator = 0,       // 操作人员 - 基础操作权限
-    Engineer = 1,       // 工程师 - 中级权限
-    Developer = 2       // 开发人员 - 完全权限
+    Operator = 0,       // 操作人员 - 操作模式（实时控制）
+    Engineer = 1,       // 工程师 - 配置模式（参数设置）
+    Developer = 2       // 开发人员 - 开发模式（系统管理）
+};
+
+/**
+ * @brief 工作模式
+ * 与用户角色对应，但支持模式切换
+ */
+enum class WorkMode {
+    Operation = 0,      // 操作模式 - 实时设备控制（手柄启用）
+    Configuration = 1,  // 配置模式 - 参数设置（手柄禁用）
+    Development = 2     // 开发模式 - 系统管理和调试
 };
 
 /**
@@ -260,22 +270,6 @@ struct ConnectionInfo {
     QVariantMap parameters;     // 连接参数
     
     ConnectionInfo() = default;
-};
-
-/**
- * @brief 用户会话
- */
-struct UserSession {
-    QString userId;
-    QString username;
-    UserRole role = UserRole::Operator;
-    QDateTime loginTime;
-    QDateTime lastActivity;
-    QStringList permissions;
-    QVariantMap preferences;
-    bool isActive = false;
-    
-    UserSession() = default;
 };
 
 /**
@@ -784,11 +778,11 @@ Q_DECLARE_METATYPE(RCS::DeviceType)
 Q_DECLARE_METATYPE(RCS::DeviceStatus)
 Q_DECLARE_METATYPE(RCS::ConnectionState)
 Q_DECLARE_METATYPE(RCS::UserRole)
+Q_DECLARE_METATYPE(RCS::WorkMode)
 Q_DECLARE_METATYPE(RCS::ErrorLevel)
 Q_DECLARE_METATYPE(RCS::LogLevel)
 Q_DECLARE_METATYPE(RCS::DeviceInfo)
 Q_DECLARE_METATYPE(RCS::ConnectionInfo)
-Q_DECLARE_METATYPE(RCS::UserSession)
 Q_DECLARE_METATYPE(RCS::SystemConfig)
 Q_DECLARE_METATYPE(RCS::UIState)
 Q_DECLARE_METATYPE(RCS::Scene3DState)

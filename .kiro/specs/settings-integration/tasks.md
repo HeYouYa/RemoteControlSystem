@@ -1,0 +1,113 @@
+# Implementation Plan
+
+- [x] 1. 扩展 ViewModel 接口
+  - [x] 1.1 为 MotorsViewModel 添加 getMotorParams 方法
+    - 在 MotorsViewModel.h 中声明 `MotorParams getMotorParams(int motorId) const` 方法
+    - 在 MotorsViewModel.cpp 中实现，调用 `m_motorService->getMotorParams()`
+    - 处理无效 motorId 返回默认 MotorParams（motorId = 0）
+    - _Requirements: 7.1, 7.2, 7.4_
+  - [ ]* 1.2 编写 MotorsViewModel.getMotorParams 属性测试
+    - **Property 5: MotorsViewModel getMotorParams returns correct data**
+    - **Validates: Requirements 7.1, 7.2**
+  - [x] 1.3 为 JoysticksViewModel 添加 getButtonMapping 方法
+    - 在 JoysticksViewModel.h 中声明 `DeviceMapping getButtonMapping(int joystickId, int button) const` 方法
+    - 在 JoysticksViewModel.cpp 中实现，调用 `m_joystickService->getButtonMapping()`
+    - 处理未映射按钮返回默认 DeviceMapping（targetId = 0）
+    - _Requirements: 8.1, 8.2, 8.4_
+  - [ ]* 1.4 编写 JoysticksViewModel.getButtonMapping 属性测试
+    - **Property 6: JoysticksViewModel getButtonMapping returns correct data**
+    - **Validates: Requirements 8.1, 8.2**
+
+- [x] 2. 重构 ManualModeViewModel
+  - [x] 2.1 移动 ManualModeViewModel 到 operation 目录
+    - 将 src/viewmodels/ManualModeViewModel.h 移动到 src/viewmodels/operation/ManualModeViewModel.h
+    - 将 src/viewmodels/ManualModeViewModel.cpp 移动到 src/viewmodels/operation/ManualModeViewModel.cpp
+    - 更新 CMakeLists.txt 中的文件路径
+    - 更新所有引用该文件的 #include 语句
+    - _Requirements: 6.1_
+  - [x] 2.2 更新 ManualModeViewModel 依赖注入
+    - 替换 `setMotorViewModel(MotorTestViewModel*)` 为 `setMotorsViewModel(MotorsViewModel*)`
+    - 替换 `setCylinderViewModel(CylinderTestViewModel*)` 为 `setCylindersViewModel(CylindersViewModel*)`
+    - 替换 `setJoystickViewModel(JoystickViewModel*)` 为 `setJoysticksViewModel(JoysticksViewModel*)`
+    - 移除 `setJoystickService(JoystickService*)` 方法
+    - 更新成员变量类型
+    - _Requirements: 6.2, 6.3, 6.4, 6.6_
+  - [x] 2.3 更新 ManualModeViewModel 信号连接
+    - 修改 `connectJoystickSignals()` 连接到 JoysticksViewModel 的信号
+    - 修改 `disconnectJoystickSignals()` 断开 JoysticksViewModel 的信号
+    - _Requirements: 6.7_
+  - [x] 2.4 更新 ManualModeViewModel 控制逻辑
+    - 修改 `handleButtonPress()` 使用 `m_joysticksViewModel->getButtonMapping()`
+    - 修改 `controlMotor()` 使用 `m_motorsViewModel->getMotorParams()` 和 `m_motorsViewModel->setMotorSpeed/Position/Torque()`
+    - 修改 `controlCylinder()` 使用 `m_cylindersViewModel->extendCylinder/retractCylinder/stopCylinder()`
+    - _Requirements: 6.5, 9.1, 9.3, 9.4_
+  - [ ]* 2.5 编写 ManualModeViewModel 控制路由属性测试
+    - **Property 7: ManualModeViewModel control routing correctness**
+    - **Validates: Requirements 6.5**
+  - [ ]* 2.6 编写电机控制值计算属性测试
+    - **Property 8: Motor control value calculation correctness**
+    - **Validates: Requirements 9.3, 9.4**
+
+- [x] 3. Checkpoint - 确保所有测试通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 4. 实现配置热加载事件机制
+  - [x] 4.1 定义 CONFIG_RELOADED 事件结构
+    - 在 src/events/ConfigEvents.h 中定义 ConfigType 枚举
+    - 定义 ConfigReloadedEventData 结构体
+    - _Requirements: 10.2_
+  - [x] 4.2 扩展 DeviceConfigViewModel 发布配置事件
+    - 在 saveConfig() 成功后调用 publishConfigReloadedEvent()
+    - 实现 publishConfigReloadedEvent() 方法，为每种配置类型发布单独事件
+    - _Requirements: 1.1, 2.1, 3.1, 4.1, 10.1, 10.4_
+  - [ ]* 4.3 编写配置保存事件发布属性测试
+    - **Property 1: Configuration save triggers event publication**
+    - **Validates: Requirements 1.1, 2.1, 3.1, 4.1, 10.1**
+
+- [x] 5. 实现服务层配置热加载
+  - [x] 5.1 实现 MotorService 配置热加载
+    - 添加 subscribeToConfigEvents() 方法订阅 "config.reloaded.motor" 事件
+    - 在 doInitialize() 中调用 subscribeToConfigEvents()
+    - 在事件回调中调用 reloadMotorConfigs()
+    - _Requirements: 1.2, 1.3, 1.4_
+  - [ ]* 5.2 编写 MotorService 热加载属性测试
+    - **Property 2: Motor parameter hot reload consistency**
+    - **Validates: Requirements 1.2, 1.3**
+  - [x] 5.3 实现 CylinderService 配置热加载
+    - 添加 subscribeToConfigEvents() 方法订阅 "config.reloaded.cylinder" 事件
+    - 添加 reloadCylinderConfigs() 方法更新油缸参数
+    - 在 doInitialize() 中调用 subscribeToConfigEvents()
+    - _Requirements: 2.2, 2.3, 2.4_
+  - [ ]* 5.4 编写 CylinderService 热加载属性测试
+    - **Property 3: Cylinder parameter hot reload consistency**
+    - **Validates: Requirements 2.2, 2.3**
+  - [x] 5.5 实现 JoystickService 配置热加载
+    - 添加 subscribeToConfigEvents() 方法订阅 "config.reloaded.joystick" 事件
+    - 在事件回调中调用 reloadMappingConfig()
+    - 更新手柄参数（deadzone, long_press_time, require_long_press）
+    - _Requirements: 3.2, 3.3, 3.4, 3.5_
+  - [ ]* 5.6 编写 JoystickService 热加载属性测试
+    - **Property 4: Joystick mapping hot reload consistency**
+    - **Validates: Requirements 3.2, 3.3, 3.4**
+  - [x] 5.7 实现 CommunicationService 串口配置更新
+    - 添加 subscribeToConfigEvents() 方法订阅 "config.reloaded.serialport" 事件
+    - 存储新配置用于下次连接
+    - _Requirements: 4.2_
+  - [ ]* 5.8 编写服务事件过滤属性测试
+    - **Property 10: Service event filtering correctness**
+    - **Validates: Requirements 10.3**
+
+- [ ] 6. Checkpoint - 确保所有测试通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 7. 更新依赖注入和初始化
+  - [x] 7.1 更新 ApplicationBootstrap 中的 ManualModeViewModel 初始化
+    - 修改依赖注入，使用 MotorsViewModel、CylindersViewModel、JoysticksViewModel
+    - 移除 MotorTestViewModel、CylinderTestViewModel、JoystickService 的注入
+    - _Requirements: 6.2, 6.3, 6.4, 6.6_
+  - [x] 7.2 更新 ServiceContainer 中的 ManualModeViewModel 注册
+    - 如果使用 ServiceContainer，更新相关注册代码
+    - _Requirements: 6.2, 6.3, 6.4_
+
+- [ ] 8. Final Checkpoint - 确保所有测试通过
+  - Ensure all tests pass, ask the user if questions arise.

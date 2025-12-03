@@ -8,7 +8,12 @@ namespace RCS {
 // ========== 构造函数/析构函数 ==========
 
 MotorTestViewModel::MotorTestViewModel(quint8 motorId, QObject* parent)
-    : MotorViewModel(motorId, parent)  // ⭐ 调用父类构造函数
+    : MotorsViewModel(parent)  // ⭐ 调用父类构造函数
+    , m_motorId(motorId)
+    , m_targetSpeed(0)
+    , m_targetPosition(0)
+    , m_targetTorque(0)
+    , m_controlMode("speed")
     , m_autoScroll(true)
     , m_operationCount(0)
     , m_errorCount(0)
@@ -36,7 +41,50 @@ MotorTestViewModel::~MotorTestViewModel()
     }
 }
 
-// ========== 属性设置器 ==========
+// ========== 电机控制属性设置器 ==========
+
+void MotorTestViewModel::setMotorId(int motorId)
+{
+    if (m_motorId != motorId && motorId >= 1 && motorId <= MOTOR_COUNT) {
+        m_motorId = motorId;
+        emit motorIdChanged();
+        appendLog(QString("切换到电机 %1").arg(motorId));
+    }
+}
+
+void MotorTestViewModel::setTargetSpeed(int speed)
+{
+    if (m_targetSpeed != speed) {
+        m_targetSpeed = speed;
+        emit targetSpeedChanged();
+    }
+}
+
+void MotorTestViewModel::setTargetPosition(int position)
+{
+    if (m_targetPosition != position) {
+        m_targetPosition = position;
+        emit targetPositionChanged();
+    }
+}
+
+void MotorTestViewModel::setTargetTorque(int torque)
+{
+    if (m_targetTorque != torque) {
+        m_targetTorque = torque;
+        emit targetTorqueChanged();
+    }
+}
+
+void MotorTestViewModel::setControlMode(const QString& mode)
+{
+    if (m_controlMode != mode) {
+        m_controlMode = mode;
+        emit controlModeChanged();
+    }
+}
+
+// ========== 测试属性设置器 ==========
 
 void MotorTestViewModel::setAutoScroll(bool autoScroll)
 {
@@ -54,18 +102,24 @@ int MotorTestViewModel::testDuration() const
     return m_testStartTime.secsTo(QDateTime::currentDateTime());
 }
 
-// ========== 重写父类方法（增加日志记录） ==========
+// ========== 电机控制方法 ==========
 
 void MotorTestViewModel::start()
 {
     // 记录日志
     appendLog(QString("启动电机 %1，目标速度: %2 RPM，控制模式: %3")
-              .arg(motorId())
-              .arg(targetSpeed())
-              .arg(controlMode()));
+              .arg(m_motorId)
+              .arg(m_targetSpeed)
+              .arg(m_controlMode));
     
-    // 调用父类方法
-    MotorViewModel::start();
+    // 根据控制模式调用父类方法
+    if (m_controlMode == "speed") {
+        setMotorSpeed(m_motorId, m_targetSpeed);
+    } else if (m_controlMode == "position") {
+        setMotorPosition(m_motorId, m_targetPosition);
+    } else if (m_controlMode == "torque") {
+        setMotorTorque(m_motorId, m_targetTorque);
+    }
     
     // 增加操作计数
     incrementOperationCount();
@@ -74,10 +128,10 @@ void MotorTestViewModel::start()
 void MotorTestViewModel::stop()
 {
     // 记录日志
-    appendLog(QString("停止电机 %1").arg(motorId()));
+    appendLog(QString("停止电机 %1").arg(m_motorId));
     
     // 调用父类方法
-    MotorViewModel::stop();
+    stopMotor(m_motorId);
     
     // 增加操作计数
     incrementOperationCount();
@@ -86,10 +140,10 @@ void MotorTestViewModel::stop()
 void MotorTestViewModel::emergencyStop()
 {
     // 记录日志
-    appendLog(QString("急停电机 %1").arg(motorId()), "WARNING");
+    appendLog(QString("急停电机 %1").arg(m_motorId), "WARNING");
     
-    // 调用父类方法
-    MotorViewModel::emergencyStop();
+    // 调用父类方法停止所有电机
+    stopAllMotors();
     
     // 增加操作计数
     incrementOperationCount();
@@ -110,7 +164,7 @@ void MotorTestViewModel::exportLog()
     // TODO: 实现文件选择对话框
     // 这里先使用默认文件名
     QString fileName = QString("motor_%1_test_log_%2.txt")
-                       .arg(motorId())
+                       .arg(m_motorId)
                        .arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss"));
     
     if (exportLogToFile(fileName)) {
@@ -130,7 +184,7 @@ bool MotorTestViewModel::exportLogToFile(const QString& filePath)
     
     QTextStream out(&file);
     out << "========== 电机测试日志 ==========\n";
-    out << "电机ID: " << motorId() << "\n";
+    out << "电机ID: " << m_motorId << "\n";
     out << "导出时间: " << QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss") << "\n";
     out << "测试开始时间: " << m_testStartTime.toString("yyyy-MM-dd HH:mm:ss") << "\n";
     out << "测试持续时间: " << testDuration() << " 秒\n";
@@ -255,8 +309,10 @@ void MotorTestViewModel::runTorqueTest(int torque, int duration)
               .arg(torque).arg(duration));
     
     // 设置力矩并启动
-    setTargetTorque(torque);
-    setControlMode("torque");
+    m_targetTorque = torque;
+    emit targetTorqueChanged();
+    m_controlMode = "torque";
+    emit controlModeChanged();
     start();
     
     // 定时停止
@@ -292,8 +348,10 @@ void MotorTestViewModel::quickStartWithSpeed(int speed)
 {
     appendLog(QString("快速启动: 速度 %1 RPM").arg(speed));
     
-    setControlMode("speed");
-    setTargetSpeed(speed);
+    m_controlMode = "speed";
+    emit controlModeChanged();
+    m_targetSpeed = speed;
+    emit targetSpeedChanged();
     start();
 }
 
@@ -301,8 +359,10 @@ void MotorTestViewModel::quickMoveToPosition(int position)
 {
     appendLog(QString("快速移动: 位置 %1 度").arg(position));
     
-    setControlMode("position");
-    setTargetPosition(position);
+    m_controlMode = "position";
+    emit controlModeChanged();
+    m_targetPosition = position;
+    emit targetPositionChanged();
     start();
 }
 
@@ -311,14 +371,20 @@ void MotorTestViewModel::applyTestPreset(const QString& presetName)
     appendLog(QString("应用测试预设: %1").arg(presetName));
     
     if (presetName == "low_speed") {
-        setControlMode("speed");
-        setTargetSpeed(500);
+        m_controlMode = "speed";
+        emit controlModeChanged();
+        m_targetSpeed = 500;
+        emit targetSpeedChanged();
     } else if (presetName == "high_speed") {
-        setControlMode("speed");
-        setTargetSpeed(3000);
+        m_controlMode = "speed";
+        emit controlModeChanged();
+        m_targetSpeed = 3000;
+        emit targetSpeedChanged();
     } else if (presetName == "position_test") {
-        setControlMode("position");
-        setTargetPosition(90);
+        m_controlMode = "position";
+        emit controlModeChanged();
+        m_targetPosition = 90;
+        emit targetPositionChanged();
     } else {
         appendLog(QString("未知的预设: %1").arg(presetName), "WARNING");
     }
@@ -379,8 +445,10 @@ void MotorTestViewModel::updateTestProgress(int progress)
 void MotorTestViewModel::executeSpeedTestStep()
 {
     // 设置当前速度
-    setTargetSpeed(m_speedTestParams.currentSpeed);
-    setControlMode("speed");
+    m_targetSpeed = m_speedTestParams.currentSpeed;
+    emit targetSpeedChanged();
+    m_controlMode = "speed";
+    emit controlModeChanged();
     start();
     
     appendLog(QString("速度测试步骤 %1/%2: %3 RPM")
@@ -416,8 +484,10 @@ void MotorTestViewModel::executePositionTestStep()
                     ? m_positionTestParams.endPos 
                     : m_positionTestParams.startPos;
     
-    setTargetPosition(targetPos);
-    setControlMode("position");
+    m_targetPosition = targetPos;
+    emit targetPositionChanged();
+    m_controlMode = "position";
+    emit controlModeChanged();
     start();
     
     appendLog(QString("位置测试循环 %1/%2: 移动到 %3 度")

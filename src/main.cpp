@@ -3,7 +3,7 @@
 #include <QLoggingCategory>
 
 // 应用程序启动器
-#include "application/ApplicationBootstrap.h"
+#include "application/bootstrap/ApplicationBootstrap.h"
 
 Q_LOGGING_CATEGORY(mainLog, "RCS.Main")
 
@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
     // 创建应用程序启动器
     RCS::ApplicationBootstrap bootstrap;
     
-    // 初始化应用程序
+    // 初始化应用程序核心服务
     if (!bootstrap.initialize()) {
         qCCritical(mainLog) << "应用程序初始化失败";
         return -1;
@@ -29,7 +29,7 @@ int main(int argc, char *argv[])
     // 创建QML引擎
     QQmlApplicationEngine engine;
     
-    // 配置QML引擎
+    // 配置QML引擎（登录前的基础配置）
     bootstrap.configureQmlEngine(&engine);
     
     // 加载主QML文件
@@ -51,12 +51,15 @@ int main(int argc, char *argv[])
         return -1;
     }
     
-    qCInfo(mainLog) << "应用程序启动完成";
+    qCInfo(mainLog) << "应用程序启动完成，等待用户登录";
     
     // 运行应用程序主循环
     int result = app.exec();
     
     qCInfo(mainLog) << "应用程序退出，返回代码:" << result;
+    
+    // 关闭应用程序
+    bootstrap.shutdown();
     
     return result;
 }

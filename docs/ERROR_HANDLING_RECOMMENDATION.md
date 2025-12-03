@@ -366,3 +366,6 @@ bool SerialPortErrorHandler::handleError(...) {
 - `docs/examples/SimplifiedErrorHandlerExample.cpp` - 简化的错误处理示例
 
 
+
+
+

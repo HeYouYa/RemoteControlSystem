@@ -34,7 +34,6 @@ struct LogEntry {
     int sourceLine;             // 源行号
     QString sourceFunction;     // 源函数
     QString userId;             // 用户ID
-    QString sessionId;          // 会话ID
     
     LogEntry() : level(LogLevel::Info), category(LogCategory::System), sourceLine(0) {}
 };
@@ -51,8 +50,6 @@ struct OperationLog {
     QString resultMessage;      // 结果消息
     QString details;            // JSON格式详细信息
     QDateTime timestamp;
-    QString ipAddress;
-    QString userAgent;
     int durationMs;             // 操作耗时
     
     OperationLog() : durationMs(0) {}
@@ -67,8 +64,6 @@ struct SecurityLog {
     LogLevel severity;          // 严重程度
     QString userId;             // 相关用户ID
     QString targetUserId;       // 目标用户ID
-    QString ipAddress;
-    QString userAgent;
     QString details;            // JSON格式详细信息
     QDateTime timestamp;
     bool resolved;              // 是否已处理

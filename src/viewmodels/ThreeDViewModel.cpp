@@ -1,6 +1,4 @@
 #include "ThreeDViewModel.h"
-#include "../core/event/EventBus.h"
-#include "../events/DeviceEvents.h"
 #include <QDebug>
 
 namespace RCS {
@@ -9,7 +7,6 @@ ThreeDViewModel::ThreeDViewModel(QObject *parent)
     : QObject(parent)
     , m_sceneAdapter(new ThreeDSceneAdapter(this))
 
-    , m_eventBus(nullptr)
     , m_autoUpdate(true)
 {
     setStatus("未初始化");
@@ -57,12 +54,6 @@ void ThreeDViewModel::setAutoUpdate(bool enabled)
 
 
 
-void ThreeDViewModel::setEventBus(IEventBus *eventBus)
-{
-    m_eventBus = eventBus;
-    qDebug() << "[ThreeDViewModel] EventBus已注入";
-}
-
 void ThreeDViewModel::initialize()
 {
     setStatus("正在初始化3D视图...");
@@ -85,11 +76,6 @@ void ThreeDViewModel::initialize()
 
 void ThreeDViewModel::startMonitoring()
 {
-    if (!m_eventBus) {
-        qWarning() << "[ThreeDViewModel] EventBus未注入，无法开始监听";
-        return;
-    }
-
     subscribeToEvents();
     setStatus("正在监听设备状态...");
     qDebug() << "[ThreeDViewModel] 开始监听设备状态";
@@ -103,43 +89,14 @@ void ThreeDViewModel::stopMonitoring()
 
 void ThreeDViewModel::subscribeToEvents()
 {
-    if (!m_eventBus) return;
-    
-    // 订阅电机状态变化事件
-    QString motorSubId = m_eventBus->subscribe("MOTOR_STATE_CHANGED", 
-        [this](std::shared_ptr<IEvent> event) {
-            auto motorEvent = std::dynamic_pointer_cast<MotorStateChangedEvent>(event);
-            if (motorEvent && m_autoUpdate) {
-                int motorId = motorEvent->motorId();
-                // TODO: 从事件中直接获取位置数据，或通过其他方式获取
-                // 暂时注释掉 StateStore 读取逻辑
-            }
-        });
-    m_subscriptionIds.append(motorSubId);
-    
-    // 订阅油缸状态变化事件
-    QString cylinderSubId = m_eventBus->subscribe("CYLINDER_STATE_CHANGED",
-        [this](std::shared_ptr<IEvent> event) {
-            auto cylinderEvent = std::dynamic_pointer_cast<CylinderStateChangedEvent>(event);
-            if (cylinderEvent && m_autoUpdate) {
-                int cylinderId = cylinderEvent->cylinderId();
-                // TODO: 从事件中直接获取位置数据，或通过其他方式获取
-                // 暂时注释掉 StateStore 读取逻辑
-            }
-        });
-    m_subscriptionIds.append(cylinderSubId);
-    
-    qDebug() << "[ThreeDViewModel] 已订阅" << m_subscriptionIds.size() << "个事件";
+    // TODO: 改用信号槽连接 MotorService/CylinderService
+    qDebug() << "[ThreeDViewModel] subscribeToEvents - 待实现信号槽连接";
 }
 
 void ThreeDViewModel::unsubscribeFromEvents()
 {
-    if (!m_eventBus) return;
-    
-    for (const QString &subId : m_subscriptionIds) {
-        m_eventBus->unsubscribe(subId);
-    }
-    m_subscriptionIds.clear();
+    // TODO: 断开信号槽连接
+    qDebug() << "[ThreeDViewModel] unsubscribeFromEvents";
 }
 
 void ThreeDViewModel::onStateChanged(const QString &key, const QVariant &value)

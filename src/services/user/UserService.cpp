@@ -1,7 +1,10 @@
 #include "UserService.h"
 #include "../../infrastructure/database/UserRepository.h"
 #include "../../events/UserEvents.h"
-#include "../log/LogService.h"
+#include "../../application/log/LogManager.h"
+#include "../../application/error/ErrorManager.h"
+#include "../../application/error/ErrorCode.h"
+#include "../../application/config/ConfigurationManager.h"
 #include <QCryptographicHash>
 #include <QUuid>
 #include <QDateTime>
@@ -12,53 +15,38 @@
 namespace RCS {
 
 UserService::UserService(QObject* parent)
-    : IUserService(parent)
+    : BaseService("UserService", parent)
     , m_repository(nullptr)
-    , m_eventBus(nullptr)
-    , m_logService(nullptr)
     , m_cleanupTimer(nullptr)
-    , m_initialized(false)
-    , m_tokenExpiryHours(24)
-    , m_refreshTokenExpiryDays(30)
     , m_cleanupIntervalMinutes(60)
     , m_passwordHistoryCount(5)
     , m_minPasswordLength(6)
     , m_maxPasswordLength(32)
 {
+    logDebug("创建用户服务");
 }
 
 UserService::~UserService()
 {
-    shutdown();
-}
-
-void UserService::setEventBus(IEventBus* eventBus)
-{
-    m_eventBus = eventBus;
+    logDebug("销毁用户服务");
 }
 
 void UserService::setUserRepository(UserRepository* repository)
 {
     m_repository = repository;
+    logDebug("UserRepository 已注入");
 }
 
-void UserService::setLogService(LogService* logService)
-{
-    m_logService = logService;
-    qDebug() << "UserService: LogService已注入";
-}
+// ========== 实现 BaseService 的虚函数 ==========
 
-bool UserService::initialize()
+bool UserService::doInitialize()
 {
+    logInfo("初始化用户服务");
+    
     QMutexLocker locker(&m_mutex);
     
-    if (m_initialized) {
-        qWarning() << "UserService已经初始化";
-        return true;
-    }
-    
     if (!m_repository) {
-        qCritical() << "UserRepository未设置";
+        logError("UserRepository 未设置，无法初始化");
         return false;
     }
     
@@ -67,53 +55,56 @@ bool UserService::initialize()
     connect(m_cleanupTimer, &QTimer::timeout, this, &UserService::onCleanupTimer);
     m_cleanupTimer->start(m_cleanupIntervalMinutes * 60 * 1000); // 转换为毫秒
     
-    m_initialized = true;
-    qInfo() << "UserService初始化成功";
+    logInfo("用户服务初始化完成");
     return true;
 }
 
-QVariantMap UserService::getStatus() const
+void UserService::doStop()
 {
+    logInfo("停止用户服务");
+    
     QMutexLocker locker(&m_mutex);
-    
-    QVariantMap status;
-    status["initialized"] = m_initialized;
-    status["name"] = "UserService";
-    status["version"] = "1.0.0";
-    
-    if (m_repository) {
-        QVariantMap stats = m_repository->getUserStatistics();
-        status["userStatistics"] = stats;
-    }
-    
-    return status;
 }
 
-bool UserService::reloadUserConfigs()
+void UserService::doShutdown()
 {
-    QMutexLocker locker(&m_mutex);
-    if (!m_initialized) return false;
-    qDebug() << "[UserService] reloadUserConfigs";
-    // 用户配置重载逻辑已简化，不再依赖 StateStore
-    return true;
-}
-
-void UserService::shutdown()
-{
+    logInfo("关闭用户服务");
+    
     QMutexLocker locker(&m_mutex);
     
+    // 停止定时器
     if (m_cleanupTimer) {
         m_cleanupTimer->stop();
         delete m_cleanupTimer;
         m_cleanupTimer = nullptr;
     }
     
+    // 关闭数据库连接
     if (m_repository) {
         m_repository->close();
     }
     
-    m_initialized = false;
-    qInfo() << "UserService已关闭";
+    logInfo("用户服务已关闭");
+}
+
+bool UserService::reloadUserConfigs()
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!isInitialized()) {
+        logWarning("用户服务未初始化，无法重载配置");
+        return false;
+    }
+    
+    logDebug("重新加载用户配置");
+    
+    // TODO: 从 ConfigurationManager 加载配置
+    // if (configManager()) {
+    //     m_cleanupIntervalMinutes = configManager()->getValue("user.cleanupIntervalMinutes", 60).toInt();
+    //     // ...
+    // }
+    
+    return true;
 }
 
 // ==================== 认证相关 ====================
@@ -164,30 +155,84 @@ LoginResult UserService::login(const QString& username, const QString& password)
         logLoginActivity(userInfo.userId, false);
         
         // 记录安全日志：登录失败
-        if (m_logService) {
-            m_logService->logSecurity("auth_failure", LogLevel::Warning, userInfo.userId,
+        if (logManager()) {
+            logManager()->logSecurity("auth_failure", LogLevel::Warning, userInfo.userId,
                                      QString("用户 %1 登录失败：密码错误").arg(username));
         }
         
         return result;
     }
     
-    // 生成Token
-    QString token = generateToken(userInfo.userId);
-    QString refreshToken = generateRefreshToken(userInfo.userId);
-    QDateTime expiryTime = QDateTime::currentDateTime().addSecs(m_tokenExpiryHours * 3600);
     
-    // 创建会话
-    QString sessionId = generateUuid();
-    if (!m_repository->createSession(sessionId, userInfo.userId, token, refreshToken, expiryTime)) {
+    // 更新最后登录时间
+    m_repository->updateLastLoginTime(userInfo.userId);
+    
+    // 记录登录活动
+    logLoginActivity(userInfo.userId, true);
+    
+    // 记录安全日志：登录成功
+    if (logManager()) {
+        logManager()->logSecurity("auth_success", LogLevel::Info, userInfo.userId,
+                                 QString("用户 %1 登录成功").arg(username));
+    }
+    
+    // 构建成功结果
+    result.success = true;
+    result.userInfo = userInfo;
+    
+    // 发布事件
+    publishUserLoggedIn(userInfo);
+    
+    qInfo() << "用户登录成功:" << username;
+    return result;
+}
+
+LoginResult UserService::loginWithoutEvent(const QString& username, const QString& password)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    LoginResult result;
+    
+    // 验证输入
+    if (username.trimmed().isEmpty() || password.isEmpty()) {
         result.success = false;
-        result.errorMessage = "创建会话失败";
+        result.errorMessage = "用户名或密码不能为空";
+        return result;
+    }
+    
+    // 获取用户信息
+    UserInfo userInfo = m_repository->getUserByUsername(username);
+    if (userInfo.userId.isEmpty()) {
+        result.success = false;
+        result.errorMessage = "用户名或密码错误";
+        return result;
+    }
+    
+    // 检查用户是否激活
+    if (!userInfo.isActive) {
+        result.success = false;
+        result.errorMessage = "用户已被停用,请联系管理员";
+        logLoginActivity(userInfo.userId, false);
+        return result;
+    }
+    
+    // 验证密码
+    QString storedHash, salt;
+    if (!m_repository->getPasswordInfo(username, storedHash, salt)) {
+        result.success = false;
+        result.errorMessage = "系统错误,无法验证密码";
+        logLoginActivity(userInfo.userId, false);
+        return result;
+    }
+    
+    if (!verifyPassword(password, storedHash, salt)) {
+        result.success = false;
+        result.errorMessage = "用户名或密码错误";
         logLoginActivity(userInfo.userId, false);
         
-        // 记录安全日志：会话创建失败
-        if (m_logService) {
-            m_logService->logSecurity("session_creation_failed", LogLevel::Critical, userInfo.userId,
-                                     QString("用户 %1 创建会话失败").arg(username));
+        if (logManager()) {
+            logManager()->logSecurity("auth_failure", LogLevel::Warning, userInfo.userId,
+                                     QString("用户 %1 登录失败：密码错误").arg(username));
         }
         
         return result;
@@ -200,48 +245,40 @@ LoginResult UserService::login(const QString& username, const QString& password)
     logLoginActivity(userInfo.userId, true);
     
     // 记录安全日志：登录成功
-    if (m_logService) {
-        m_logService->logSecurity("auth_success", LogLevel::Info, userInfo.userId,
+    if (logManager()) {
+        logManager()->logSecurity("auth_success", LogLevel::Info, userInfo.userId,
                                  QString("用户 %1 登录成功").arg(username));
     }
     
-    // 构建成功结果
+    // 构建成功结果（不发布事件）
     result.success = true;
-    result.token = token;
-    result.refreshToken = refreshToken;
     result.userInfo = userInfo;
-    result.expiryTime = expiryTime;
     
-    // 发布事件
-    publishUserLoggedIn(userInfo);
-    
-    qInfo() << "用户登录成功:" << username;
+    qInfo() << "用户登录成功(不发布事件):" << username;
     return result;
 }
 
-UserOperationResult UserService::logout(const QString& token)
+void UserService::publishLoginEvent(const UserInfo& userInfo)
+{
+    // 发布登录事件（使用传入的用户信息，包含正确的角色）
+    publishUserLoggedIn(userInfo);
+    qInfo() << "手动发布登录事件，用户:" << userInfo.username << "角色:" << static_cast<int>(userInfo.role);
+}
+
+UserOperationResult UserService::logout(const QString& userId)
 {
     QMutexLocker locker(&m_mutex);
     
     UserOperationResult result;
     
-    // 验证Token并获取用户ID
-    QString userId = m_repository->validateToken(token);
     if (userId.isEmpty()) {
         result.success = false;
-        result.message = "无效的Token";
+        result.message = "用户ID为空";
         return result;
     }
     
     // 获取用户信息
     UserInfo userInfo = m_repository->getUserById(userId);
-    
-    // 使会话失效
-    if (!m_repository->invalidateSession(token)) {
-        result.success = false;
-        result.message = "登出失败";
-        return result;
-    }
     
     // 记录登出活动
     UserActivity activity;
@@ -253,8 +290,8 @@ UserOperationResult UserService::logout(const QString& token)
     m_repository->saveActivity(activity);
     
     // 记录安全日志：用户登出
-    if (m_logService) {
-        m_logService->logSecurity("logout", LogLevel::Info, userId,
+    if (logManager()) {
+        logManager()->logSecurity("logout", LogLevel::Info, userId,
                                  QString("用户 %1 登出").arg(userInfo.username));
     }
     
@@ -268,42 +305,8 @@ UserOperationResult UserService::logout(const QString& token)
     return result;
 }
 
-LoginResult UserService::refreshToken(const QString& refreshToken)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    LoginResult result;
-    // TODO: 实现刷新Token逻辑
-    result.success = false;
-    result.errorMessage = "功能暂未实现";
-    return result;
-}
-
-bool UserService::validateToken(const QString& token) const
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QString userId = m_repository->validateToken(token);
-    if (!userId.isEmpty()) {
-        // 更新会话活动时间
-        const_cast<UserRepository*>(m_repository)->updateSessionActivity(token);
-        return true;
-    }
-    
-    return false;
-}
-
-UserInfo UserService::getCurrentUser(const QString& token) const
-{
-    QMutexLocker locker(&m_mutex);
-    
-    QString userId = m_repository->validateToken(token);
-    if (userId.isEmpty()) {
-        return UserInfo();
-    }
-    
-    return m_repository->getUserById(userId);
-}
+// refreshToken, validateToken, getCurrentUser 方法已删除
+// 本地 SQLite 登录不需要 Token 机制
 
 // ==================== 用户管理 ====================
 
@@ -353,8 +356,8 @@ UserOperationResult UserService::createUser(const UserInfo& userInfo, const QStr
         result.message = "创建用户失败";
         
         // 记录操作日志：创建失败
-        if (m_logService) {
-            m_logService->logOperation("system", "user_create", newUserInfo.username, 
+        if (logManager()) {
+            logManager()->logOperation("system", "user_create", newUserInfo.username, 
                                       "failure", "创建用户失败");
         }
         
@@ -374,8 +377,8 @@ UserOperationResult UserService::createUser(const UserInfo& userInfo, const QStr
     m_repository->saveActivity(activity);
     
     // 记录操作日志：创建成功
-    if (m_logService) {
-        m_logService->logOperation(newUserInfo.userId, "user_create", newUserInfo.username,
+    if (logManager()) {
+        logManager()->logOperation(newUserInfo.userId, "user_create", newUserInfo.username,
                                   "success", QString("创建用户成功: %1, 角色: %2")
                                   .arg(newUserInfo.username)
                                   .arg(static_cast<int>(newUserInfo.role)));
@@ -425,8 +428,8 @@ UserOperationResult UserService::updateUser(const QString& userId, const UserInf
         result.message = "更新用户失败";
         
         // 记录操作日志：更新失败
-        if (m_logService) {
-            m_logService->logOperation("system", "user_update", userId,
+        if (logManager()) {
+            logManager()->logOperation("system", "user_update", userId,
                                       "failure", "更新用户失败");
         }
         
@@ -443,13 +446,13 @@ UserOperationResult UserService::updateUser(const QString& userId, const UserInf
     m_repository->saveActivity(activity);
     
     // 记录操作日志：更新成功
-    if (m_logService) {
-        m_logService->logOperation(userId, "user_update", userInfo.username,
+    if (logManager()) {
+        logManager()->logOperation(userId, "user_update", userInfo.username,
                                   "success", QString("更新用户成功: %1").arg(userInfo.username));
         
         // 如果修改了角色或权限，记录安全日志
         if (oldInfo.role != updatedInfo.role || oldInfo.permissions != updatedInfo.permissions) {
-            m_logService->logSecurity("user_permission_changed", LogLevel::Warning, userId,
+            logManager()->logSecurity("user_permission_changed", LogLevel::Warning, userId,
                                      QString("用户 %1 的权限被修改，角色: %2->%3")
                                      .arg(userInfo.username)
                                      .arg(static_cast<int>(oldInfo.role))
@@ -490,8 +493,8 @@ UserOperationResult UserService::deleteUser(const QString& userId)
         result.message = "删除用户失败";
         
         // 记录操作日志：删除失败
-        if (m_logService) {
-            m_logService->logOperation(userId, "user_delete", username, 
+        if (logManager()) {
+            logManager()->logOperation(userId, "user_delete", username, 
                                       "failure", "删除用户失败");
         }
         
@@ -499,14 +502,14 @@ UserOperationResult UserService::deleteUser(const QString& userId)
     }
     
     // 记录操作日志：删除成功
-    if (m_logService) {
-        m_logService->logOperation(userId, "user_delete", username,
+    if (logManager()) {
+        logManager()->logOperation(userId, "user_delete", username,
                                   "success", QString("删除用户成功: %1").arg(username));
     }
     
     // 记录安全日志：敏感操作
-    if (m_logService) {
-        m_logService->logSecurity("user_deleted", LogLevel::Warning, userId,
+    if (logManager()) {
+        logManager()->logSecurity("user_deleted", LogLevel::Warning, userId,
                                  QString("用户 %1 被删除").arg(username));
     }
     
@@ -544,8 +547,8 @@ UserOperationResult UserService::changePassword(const QString& userId, const QSt
         result.message = "原密码错误";
         
         // 记录安全日志：密码验证失败
-        if (m_logService) {
-            m_logService->logSecurity("password_verify_failed", LogLevel::Warning, userId,
+        if (logManager()) {
+            logManager()->logSecurity("password_verify_failed", LogLevel::Warning, userId,
                                      QString("用户 %1 修改密码时原密码错误").arg(userInfo.username));
         }
         
@@ -581,8 +584,6 @@ UserOperationResult UserService::changePassword(const QString& userId, const QSt
         return result;
     }
     
-    // 使用户所有会话失效(强制重新登录)
-    m_repository->invalidateUserSessions(userId);
     
     // 记录活动
     UserActivity activity;
@@ -594,8 +595,8 @@ UserOperationResult UserService::changePassword(const QString& userId, const QSt
     m_repository->saveActivity(activity);
     
     // 记录安全日志：密码修改成功
-    if (m_logService) {
-        m_logService->logSecurity("password_changed", LogLevel::Info, userId,
+    if (logManager()) {
+        logManager()->logSecurity("password_changed", LogLevel::Info, userId,
                                  QString("用户 %1 修改密码成功").arg(userInfo.username));
     }
     
@@ -640,16 +641,14 @@ UserOperationResult UserService::resetPassword(const QString& userId, const QStr
         result.message = "密码重置失败";
         
         // 记录安全日志：重置失败
-        if (m_logService) {
-            m_logService->logSecurity("password_reset_failed", LogLevel::Critical, userId,
+        if (logManager()) {
+            logManager()->logSecurity("password_reset_failed", LogLevel::Critical, userId,
                                      QString("管理员重置用户 %1 密码失败").arg(targetUser.username));
         }
         
         return result;
     }
     
-    // 使用户所有会话失效
-    m_repository->invalidateUserSessions(userId);
     
     // 记录活动
     UserActivity activity;
@@ -661,8 +660,8 @@ UserOperationResult UserService::resetPassword(const QString& userId, const QStr
     m_repository->saveActivity(activity);
     
     // 记录安全日志：管理员重置密码（高危操作）
-    if (m_logService) {
-        m_logService->logSecurity("password_reset", LogLevel::Warning, "system",
+    if (logManager()) {
+        logManager()->logSecurity("password_reset", LogLevel::Warning, "system",
                                  QString("管理员重置用户 %1 的密码").arg(targetUser.username));
     }
     
@@ -762,18 +761,14 @@ UserOperationResult UserService::setUserActive(const QString& userId, bool activ
         result.message = "状态更新失败";
         
         // 记录操作日志：状态修改失败
-        if (m_logService) {
-            m_logService->logOperation("system", "user_status_change", userId,
+        if (logManager()) {
+            logManager()->logOperation("system", "user_status_change", userId,
                                       "failure", "状态更新失败");
         }
         
         return result;
     }
     
-    // 如果停用用户,使其所有会话失效
-    if (!active) {
-        m_repository->invalidateUserSessions(userId);
-    }
     
     // 记录活动
     UserActivity activity;
@@ -785,11 +780,11 @@ UserOperationResult UserService::setUserActive(const QString& userId, bool activ
     m_repository->saveActivity(activity);
     
     // 记录操作日志 + 安全日志
-    if (m_logService) {
-        m_logService->logOperation("system", "user_status_change", userInfo.username,
+    if (logManager()) {
+        logManager()->logOperation("system", "user_status_change", userInfo.username,
                                   "success", active ? "启用用户" : "禁用用户");
         
-        m_logService->logSecurity(active ? "user_enabled" : "user_disabled",
+        logManager()->logSecurity(active ? "user_enabled" : "user_disabled",
                                  LogLevel::Warning, userId,
                                  QString("用户 %1 被%2").arg(userInfo.username, active ? "启用" : "禁用"));
     }
@@ -839,13 +834,7 @@ QList<UserActivity> UserService::getUserActivities(const QString& userId, int li
 
 // ==================== 维护操作 ====================
 
-int UserService::cleanupExpiredTokens()
-{
-    QMutexLocker locker(&m_mutex);
-    int count = m_repository->cleanupExpiredSessions();
-    qInfo() << "清理过期会话:" << count << "个";
-    return count;
-}
+// cleanupExpiredTokens 方法已删除，不再需要
 
 int UserService::cleanupOldActivities(int daysToKeep)
 {
@@ -868,30 +857,6 @@ QVariantMap UserService::getActivityStatistics(int days) const
 }
 
 // ==================== 私有方法 ====================
-
-QString UserService::generateToken(const QString& userId)
-{
-    // 使用用户ID + 当前时间戳 + 随机数生成Token
-    QString data = QString("%1_%2_%3")
-        .arg(userId)
-        .arg(QDateTime::currentMSecsSinceEpoch())
-        .arg(QRandomGenerator::global()->generate());
-    
-    QByteArray hash = QCryptographicHash::hash(data.toUtf8(), QCryptographicHash::Sha256);
-    return hash.toHex();
-}
-
-QString UserService::generateRefreshToken(const QString& userId)
-{
-    // 生成刷新Token(与访问Token类似但使用不同的数据)
-    QString data = QString("REFRESH_%1_%2_%3")
-        .arg(userId)
-        .arg(QDateTime::currentMSecsSinceEpoch())
-        .arg(QRandomGenerator::global()->generate64());
-    
-    QByteArray hash = QCryptographicHash::hash(data.toUtf8(), QCryptographicHash::Sha256);
-    return hash.toHex();
-}
 
 QString UserService::hashPassword(const QString& password, const QString& salt) const
 {
@@ -970,7 +935,7 @@ bool UserService::validateUserInfo(const UserInfo& userInfo, QString& errorMessa
     return true;
 }
 
-void UserService::logLoginActivity(const QString& userId, bool success, const QString& ipAddress)
+void UserService::logLoginActivity(const QString& userId, bool success)
 {
     UserActivity activity;
     activity.activityId = generateUuid();
@@ -978,7 +943,6 @@ void UserService::logLoginActivity(const QString& userId, bool success, const QS
     activity.activityType = success ? "login_success" : "login_failed";
     activity.description = success ? "登录成功" : "登录失败";
     activity.timestamp = QDateTime::currentDateTime();
-    activity.ipAddress = ipAddress;
     
     m_repository->saveActivity(activity);
 }
@@ -989,9 +953,9 @@ void UserService::publishUserLoggedIn(const UserInfo& userInfo)
     emit userLoggedIn(userInfo);
     
     // 通过 EventBus 发布事件
-    if (m_eventBus) {
+    if (eventBus()) {
         auto event = std::make_shared<UserLoggedInEvent>(userInfo);
-        m_eventBus->publish(event);
+        eventBus()->publish(event);
         qDebug() << "UserService: 已发布 USER_LOGGED_IN 事件，用户:" << userInfo.username;
     }
 }
@@ -1002,16 +966,16 @@ void UserService::publishUserLoggedOut(const QString& userId)
     emit userLoggedOut(userId);
     
     // 通过 EventBus 发布事件
-    if (m_eventBus) {
+    if (eventBus()) {
         auto event = std::make_shared<UserLoggedOutEvent>(userId);
-        m_eventBus->publish(event);
+        eventBus()->publish(event);
         qDebug() << "UserService: 已发布 USER_LOGGED_OUT 事件，用户ID:" << userId;
     }
 }
 
 void UserService::publishUserInfoChanged(const UserInfo& userInfo)
 {
-    if (m_eventBus) {
+    if (eventBus()) {
         // TODO: 创建UserInfoChangedEvent并发布
         emit userInfoChanged(userInfo);
     }
@@ -1019,7 +983,7 @@ void UserService::publishUserInfoChanged(const UserInfo& userInfo)
 
 void UserService::publishUserPermissionsChanged(const QString& userId, Permissions permissions)
 {
-    if (m_eventBus) {
+    if (eventBus()) {
         // TODO: 创建UserPermissionsChangedEvent并发布
         emit userPermissionsChanged(userId, permissions);
     }
@@ -1027,10 +991,10 @@ void UserService::publishUserPermissionsChanged(const QString& userId, Permissio
 
 void UserService::onCleanupTimer()
 {
-    // 定期清理过期会话
-    int count = cleanupExpiredTokens();
+    // 定期清理旧的活动日志
+    int count = cleanupOldActivities(90);
     if (count > 0) {
-        qDebug() << "定时清理: 清除" << count << "个过期会话";
+        qDebug() << "定时清理: 清除" << count << "条旧活动记录";
     }
 }
 

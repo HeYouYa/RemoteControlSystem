@@ -37,7 +37,7 @@ src/viewmodels/
 │
 ├── auth/                          # 认证授权
 │   ├── LoginViewModel.h/cpp
-│   └── UserManagementViewModel.h/cpp
+│   └── UserViewModel.h/cpp
 │
 ├── configuration/                 # 配置管理
 │   ├── DeviceConfigViewModel.h/cpp

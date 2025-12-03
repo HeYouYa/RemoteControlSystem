@@ -1,7 +1,5 @@
 #include "CommunicationService.h"
 #include <QDebug>
-#include "../../events/SerialEvents.h"
-#include "../../events/UdpEvents.h"
 #include "../../events/ConfigEvents.h"
 #include "../../application/config/ConfigurationManager.h"
 #include <QUuid>
@@ -36,23 +34,7 @@ bool CommunicationService::doInitialize()
     }
     
     // 2. 订阅配置更新事件（实现热更新）
-    if (eventBus()) {
-        eventBus()->subscribe("CONFIG_RELOADED",
-            [this](std::shared_ptr<IEvent> event) {
-                auto configEvent = std::dynamic_pointer_cast<ConfigReloadedEvent>(event);
-                if (configEvent && configEvent->success()) {
-                    qCDebug(communicationService) << "收到配置更新事件，重新加载配置";
-                    if (reloadCommunicationConfigs()) {
-                        logInfo("通信配置已自动更新");
-                        emit configurationUpdated();
-                    } else {
-                        logWarning("通信配置自动更新失败");
-                    }
-                }
-            }
-        );
-        qCDebug(communicationService) << "已订阅配置更新事件";
-    }
+    subscribeToConfigEvents();
     
     // 3. 从配置创建连接对象（但不建立连接）
     if (!configManager()) {
@@ -79,6 +61,10 @@ bool CommunicationService::doInitialize()
             config.parameters["baudRate"] = serialConfig["baudrate"].toInt(115200);
             config.parameters["dataBits"] = serialConfig["databit"].toInt(8);
             config.parameters["stopBits"] = serialConfig["stopbit"].toInt(1);
+            // 启用自动重连，支持热插拔
+            config.autoReconnect = true;
+            config.reconnectInterval = 3000;  // 3秒重连间隔
+            config.maxReconnectAttempts = 20; // 最多重试10次
             
             if (createConnectionObject(config)) {
                 logInfo(QString("串口连接对象已创建: %1 (%2)").arg(config.connectionId).arg(portName));
@@ -345,12 +331,6 @@ bool CommunicationService::closeConnection(const QString& connectionId)
     if (connection) { connection->disconnect(); }
     if (udpConnection) { udpConnection->disconnect(); }
     
-    // 发布断开事件到 EventBus
-    if (eventBus()) {
-        auto event = std::make_shared<SerialConnectionStateChangedEvent>(connectionId);
-        eventBus()->publish(event);
-    }
-    
     qCDebug(communicationService) << "连接关闭成功:" << connectionId;
     return true;
 }
@@ -459,12 +439,6 @@ void CommunicationService::onConnectionStateChanged(ConnectionState newState)
     // 在锁释放后发射信号，避免死锁
     emit connectionStateChanged(connectionId, newState);
     
-    // 发布事件到 EventBus
-    if (eventBus()) {
-        auto event = std::make_shared<SerialConnectionStateChangedEvent>(connectionId);
-        eventBus()->publish(event);
-    }
-    
     qCDebug(communicationService) << "onConnectionStateChanged 完成";
 }
 
@@ -555,17 +529,6 @@ void CommunicationService::onConnectionMessageSent(const QString& messageId, con
     
     // 发射信号（没有持有锁）
     emit messageSent(connectionId, messageId, success);
-    
-    // 发布事件到 EventBus
-    if (eventBus()) {
-        auto event = std::make_shared<SerialDataSentEvent>(
-            connectionId,
-            messageId,
-            payload,
-            success
-        );
-        eventBus()->publish(event);
-    }
 }
 
 void CommunicationService::onConnectionError(const QString& error)
@@ -590,15 +553,6 @@ void CommunicationService::onConnectionError(const QString& error)
     
     // 在锁释放后发射信号，避免死锁
     emit connectionError(connectionId, error);
-    
-    // 发布事件到 EventBus
-    if (eventBus()) {
-        auto event = std::make_shared<SerialErrorEvent>(
-            connectionId,
-            error
-        );
-        eventBus()->publish(event);
-    }
 }
 
 std::shared_ptr<SerialConnectionInstance> CommunicationService::createSerialConnection(const ConnectionConfig& config)
@@ -748,6 +702,41 @@ bool CommunicationService::applyConfiguration(const CommunicationConfig& config)
              .arg(config.retryInterval));
     
     return true;
+}
+
+void CommunicationService::subscribeToConfigEvents()
+{
+    if (!eventBus()) {
+        qCWarning(communicationService) << "EventBus 未注入，无法订阅配置事件";
+        return;
+    }
+    
+    // 订阅串口配置重载事件（类型化事件）
+    eventBus()->subscribe("config.reloaded.serialport", [this](std::shared_ptr<IEvent> event) {
+        qCDebug(communicationService) << "收到 config.reloaded.serialport 事件，存储新配置用于下次连接";
+        if (reloadCommunicationConfigs()) {
+            logInfo("串口配置已更新，将在下次连接时生效");
+            emit configurationUpdated();
+        } else {
+            logWarning("串口配置更新失败");
+        }
+    });
+    
+    // 同时订阅通用配置重载事件（向后兼容）
+    eventBus()->subscribe("CONFIG_RELOADED", [this](std::shared_ptr<IEvent> event) {
+        auto configEvent = std::dynamic_pointer_cast<ConfigReloadedEvent>(event);
+        if (configEvent && configEvent->success()) {
+            qCDebug(communicationService) << "收到 CONFIG_RELOADED 事件，重新加载配置";
+            if (reloadCommunicationConfigs()) {
+                logInfo("通信配置已自动更新");
+                emit configurationUpdated();
+            } else {
+                logWarning("通信配置自动更新失败");
+            }
+        }
+    });
+    
+    qCDebug(communicationService) << "已订阅配置重载事件: config.reloaded.serialport, CONFIG_RELOADED";
 }
 
 ConnectionInfo CommunicationService::createConnectionInfo(std::shared_ptr<SerialConnectionInstance> connection) const

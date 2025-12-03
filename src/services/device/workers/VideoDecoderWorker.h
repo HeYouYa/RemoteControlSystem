@@ -230,6 +230,9 @@ private:
     // 图像缓冲
     uint8_t* m_rgbBuffer;
     int m_bufferSize;
+    
+    // FFmpeg中断回调（用于停止阻塞的av_read_frame）
+    static int interruptCallback(void* ctx);
 };
 
 } // namespace RCS

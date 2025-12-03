@@ -39,7 +39,6 @@ public:
 
     void setStateStore(IStateStore* store);
     void setCommunicationService(CommunicationService* svc) { m_comm = svc; }
-    void setLogService(LogService* svc) { m_logSvc = svc; }
     void setUserService(UserService* svc) { m_userSvc = svc; }
 
     Q_INVOKABLE QVariantMap fullState() const { return m_fullState; }
@@ -77,7 +76,6 @@ private:
 private:
     IStateStore* m_stateStore = nullptr;
     CommunicationService* m_comm = nullptr;
-    LogService* m_logSvc = nullptr;
     UserService* m_userSvc = nullptr;
     QString m_subscriptionId;
     QVariantMap m_fullState;

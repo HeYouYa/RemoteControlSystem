@@ -1,19 +1,21 @@
 #ifndef RCS_USER_SERVICE_H
 #define RCS_USER_SERVICE_H
 
-#include "../../common/interfaces/IUserService.h"
-#include "../../core/event/EventBus.h"
+#include "../../common/base/BaseService.h"
+#include "../../common/types/CoreTypes.h"
+#include "../../common/types/UserTypes.h"
 #include <QObject>
 #include <QMap>
 #include <QMutex>
 #include <QTimer>
+#include <QDateTime>
 #include <memory>
 
 namespace RCS {
 
 // 前向声明
 class UserRepository;
-class LogService;
+
 /**
  * @brief 用户服务
  * 
@@ -24,7 +26,7 @@ class LogService;
  * - 用户活动日志记录
  * - 权限管理
  */
-class UserService : public IUserService
+class UserService : public BaseService
 {
     Q_OBJECT
     
@@ -32,61 +34,150 @@ public:
     explicit UserService(QObject* parent = nullptr);
     ~UserService();
     
-    // ==================== IService 接口 ====================
-    bool initialize() override;
-    bool start() override { return true; }
-    void stop() override {}
-    bool isRunning() const override { return m_initialized; }
-    QString getName() const override { return "UserService"; }
-    QString getVersion() const override { return "1.0.0"; }
-    QVariantMap getStatus() const override;
-    
     /**
-     * @brief 关闭服务(自定义方法,非IService接口)
+     * @brief 设置用户仓储依赖（UserService 特有）
      */
-    void shutdown();
-    
-    /**
-     * @brief 设置依赖
-     */
-    void setEventBus(IEventBus* eventBus);
     void setUserRepository(UserRepository* repository);
-    void setLogService(LogService* logService);
     
     // ==================== 认证相关 ====================
     
-    LoginResult login(const QString& username, const QString& password) override;
-    UserOperationResult logout(const QString& token) override;
-    LoginResult refreshToken(const QString& refreshToken) override;
-    bool validateToken(const QString& token) const override;
-    UserInfo getCurrentUser(const QString& token) const override;
+    /**
+     * @brief 用户登录
+     * @param username 用户名
+     * @param password 密码
+     * @return 登录结果
+     */
+    LoginResult login(const QString& username, const QString& password);
+    
+    /**
+     * @brief 用户登录（不发布事件）
+     * 用于LoginViewModel需要先设置角色再发布事件的场景
+     * @param username 用户名
+     * @param password 密码
+     * @return 登录结果
+     */
+    LoginResult loginWithoutEvent(const QString& username, const QString& password);
+    
+    /**
+     * @brief 发布登录事件
+     * 用于LoginViewModel设置角色后手动发布事件
+     * @param userInfo 用户信息（包含正确的角色）
+     */
+    void publishLoginEvent(const UserInfo& userInfo);
+    
+    /**
+     * @brief 用户登出
+     * @param userId 用户ID
+     * @return 操作结果
+     */
+    UserOperationResult logout(const QString& userId);
     
     // ==================== 用户管理 ====================
     
-    UserOperationResult createUser(const UserInfo& userInfo, const QString& password) override;
-    UserOperationResult updateUser(const QString& userId, const UserInfo& userInfo) override;
-    UserOperationResult deleteUser(const QString& userId) override;
-    UserOperationResult changePassword(const QString& userId, const QString& oldPassword, const QString& newPassword) override;
-    UserOperationResult resetPassword(const QString& userId, const QString& newPassword) override;
+    /**
+     * @brief 创建用户
+     * @param userInfo 用户信息
+     * @param password 密码
+     * @return 操作结果
+     */
+    UserOperationResult createUser(const UserInfo& userInfo, const QString& password);
     
-    UserInfo getUserInfo(const QString& userId) const override;
-    QList<UserInfo> getAllUsers() const override;
-    QList<UserInfo> getUsersByRole(UserRole role) const override;
+    /**
+     * @brief 更新用户信息
+     * @param userId 用户ID
+     * @param userInfo 新的用户信息
+     * @return 操作结果
+     */
+    UserOperationResult updateUser(const QString& userId, const UserInfo& userInfo);
+    
+    /**
+     * @brief 删除用户
+     * @param userId 用户ID
+     * @return 操作结果
+     */
+    UserOperationResult deleteUser(const QString& userId);
+    
+    /**
+     * @brief 修改密码
+     * @param userId 用户ID
+     * @param oldPassword 旧密码
+     * @param newPassword 新密码
+     * @return 操作结果
+     */
+    UserOperationResult changePassword(const QString& userId, const QString& oldPassword, const QString& newPassword);
+    
+    /**
+     * @brief 重置密码
+     * @param userId 用户ID
+     * @param newPassword 新密码
+     * @return 操作结果
+     */
+    UserOperationResult resetPassword(const QString& userId, const QString& newPassword);
+    
+    /**
+     * @brief 获取用户信息
+     * @param userId 用户ID
+     * @return 用户信息
+     */
+    UserInfo getUserInfo(const QString& userId) const;
+    
+    /**
+     * @brief 获取所有用户列表
+     * @return 用户信息列表
+     */
+    QList<UserInfo> getAllUsers() const;
+    
+    /**
+     * @brief 按角色获取用户列表
+     * @param role 用户角色
+     * @return 用户信息列表
+     */
+    QList<UserInfo> getUsersByRole(UserRole role) const;
     
     // ==================== 权限管理 ====================
     
-    bool hasPermission(const QString& userId, Permission permission) const override;
-    UserOperationResult setPermissions(const QString& userId, Permissions permissions) override;
-    UserOperationResult setUserActive(const QString& userId, bool active) override;
+    /**
+     * @brief 检查权限
+     * @param userId 用户ID
+     * @param permission 权限
+     * @return 是否有权限
+     */
+    bool hasPermission(const QString& userId, Permission permission) const;
+    
+    /**
+     * @brief 设置用户权限
+     * @param userId 用户ID
+     * @param permissions 权限
+     * @return 操作结果
+     */
+    UserOperationResult setPermissions(const QString& userId, Permissions permissions);
+    
+    /**
+     * @brief 激活/停用用户
+     * @param userId 用户ID
+     * @param active 是否激活
+     * @return 操作结果
+     */
+    UserOperationResult setUserActive(const QString& userId, bool active);
     
     // ==================== 活动日志 ====================
     
-    UserOperationResult logActivity(const UserActivity& activity) override;
-    QList<UserActivity> getUserActivities(const QString& userId, int limit = 100) const override;
+    /**
+     * @brief 记录用户活动
+     * @param activity 用户活动
+     * @return 操作结果
+     */
+    UserOperationResult logActivity(const UserActivity& activity);
+    
+    /**
+     * @brief 获取用户活动记录
+     * @param userId 用户ID
+     * @param limit 记录数量限制
+     * @return 活动记录列表
+     */
+    QList<UserActivity> getUserActivities(const QString& userId, int limit = 100) const;
     
     // ==================== 维护操作 ====================
-    
-    int cleanupExpiredTokens() override;
     
     /**
      * @brief 清理旧的活动日志
@@ -109,23 +200,73 @@ public:
     QVariantMap getActivityStatistics(int days = 7) const;
 
     // ==================== 配置热更 ====================
+    
+    /**
+     * @brief 重新加载用户配置
+     * @return 是否成功
+     */
     bool reloadUserConfigs();
+
+signals:
+    /**
+     * @brief 用户登录信号
+     * @param userInfo 用户信息
+     */
+    void userLoggedIn(const UserInfo& userInfo);
+    
+    /**
+     * @brief 用户登出信号
+     * @param userId 用户ID
+     */
+    void userLoggedOut(const QString& userId);
+    
+    /**
+     * @brief 用户信息变化信号
+     * @param userInfo 用户信息
+     */
+    void userInfoChanged(const UserInfo& userInfo);
+    
+    /**
+     * @brief 用户权限变化信号
+     * @param userId 用户ID
+     * @param permissions 新权限
+     */
+    void userPermissionsChanged(const QString& userId, Permissions permissions);
+    
+    /**
+     * @brief 用户活动信号
+     * @param activity 用户活动
+     */
+    void userActivity(const UserActivity& activity);
+
+protected:
+    // ========== 实现 BaseService 的虚函数 ==========
+    
+    /**
+     * @brief 初始化服务
+     * 创建定时器、注册事件监听
+     */
+    bool doInitialize() override;
+    
+    /**
+     * @brief 启动服务（可选）
+     * 用户服务在初始化后即可使用
+     */
+    bool doStart() override { return true; }
+    
+    /**
+     * @brief 停止服务
+     * 清理所有活动会话
+     */
+    void doStop() override;
+    
+    /**
+     * @brief 关闭服务
+     * 停止定时器、关闭数据库连接
+     */
+    void doShutdown() override;
     
 private:
-    /**
-     * @brief 生成访问令牌
-     * @param userId 用户ID
-     * @return Token
-     */
-    QString generateToken(const QString& userId);
-    
-    /**
-     * @brief 生成刷新令牌
-     * @param userId 用户ID
-     * @return RefreshToken
-     */
-    QString generateRefreshToken(const QString& userId);
-    
     /**
      * @brief 哈希密码
      * @param password 明文密码
@@ -175,9 +316,8 @@ private:
      * @brief 记录登录活动
      * @param userId 用户ID
      * @param success 是否成功
-     * @param ipAddress IP地址
      */
-    void logLoginActivity(const QString& userId, bool success, const QString& ipAddress = QString());
+    void logLoginActivity(const QString& userId, bool success);
     
     /**
      * @brief 发布用户事件
@@ -192,16 +332,12 @@ private:
      */
     void onCleanupTimer();
     
+    // ==================== 成员变量 ====================
     UserRepository* m_repository;                   // 数据仓储
-    IEventBus* m_eventBus;                          // 事件总线
-    LogService* m_logService;                       // 日志服务
     QTimer* m_cleanupTimer;                         // 清理定时器
     mutable QMutex m_mutex;                         // 线程安全锁
-    bool m_initialized;                             // 是否已初始化
     
     // 配置参数
-    int m_tokenExpiryHours;                         // Token过期时间(小时)
-    int m_refreshTokenExpiryDays;                   // RefreshToken过期时间(天)
     int m_cleanupIntervalMinutes;                   // 清理间隔(分钟)
     int m_passwordHistoryCount;                     // 密码历史检查数量
     int m_minPasswordLength;                        // 最小密码长度

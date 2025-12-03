@@ -8,9 +8,13 @@
 #include <QVariantMap>
 #include <QSqlDatabase>
 #include <QMutex>
-#include "../../common/interfaces/IUserService.h"
+#include "../../common/types/CoreTypes.h"
+#include "../../common/types/UserTypes.h"
 
 namespace RCS {
+
+// 前向声明
+struct UserActivity;
 
 /**
  * @brief 用户数据仓储
@@ -211,70 +215,6 @@ public:
      * @return 删除的记录数
      */
     int cleanupOldActivities(int daysToKeep = 90);
-    
-    // ==================== 会话管理 ====================
-    
-    /**
-     * @brief 创建会话
-     * @param sessionId 会话ID
-     * @param userId 用户ID
-     * @param token 访问令牌
-     * @param refreshToken 刷新令牌
-     * @param expiresAt 过期时间
-     * @param ipAddress IP地址
-     * @param userAgent 用户代理
-     * @return 成功返回true
-     */
-    bool createSession(
-        const QString& sessionId,
-        const QString& userId,
-        const QString& token,
-        const QString& refreshToken,
-        const QDateTime& expiresAt,
-        const QString& ipAddress = QString(),
-        const QString& userAgent = QString()
-    );
-    
-    /**
-     * @brief 验证Token
-     * @param token 访问令牌
-     * @return 有效返回用户ID,无效返回空字符串
-     */
-    QString validateToken(const QString& token) const;
-    
-    /**
-     * @brief 更新会话最后活动时间
-     * @param token 访问令牌
-     * @return 成功返回true
-     */
-    bool updateSessionActivity(const QString& token);
-    
-    /**
-     * @brief 使会话失效
-     * @param token 访问令牌
-     * @return 成功返回true
-     */
-    bool invalidateSession(const QString& token);
-    
-    /**
-     * @brief 使用户的所有会话失效
-     * @param userId 用户ID
-     * @return 失效的会话数
-     */
-    int invalidateUserSessions(const QString& userId);
-    
-    /**
-     * @brief 清理过期会话
-     * @return 清理的会话数
-     */
-    int cleanupExpiredSessions();
-    
-    /**
-     * @brief 获取用户的活动会话数
-     * @param userId 用户ID
-     * @return 活动会话数
-     */
-    int getActiveSessionCount(const QString& userId) const;
     
     // ==================== 统计信息 ====================
     

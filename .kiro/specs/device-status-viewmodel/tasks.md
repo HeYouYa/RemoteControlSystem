@@ -1,0 +1,87 @@
+# Implementation Plan
+
+- [x] 1. 更新自动依赖注入配置
+  - [x] 1.1 在 ServiceContainer_impl.h 中添加 CameraService 的 SFINAE 检测
+    - 添加 `HAS_SETTER(CameraService);` 宏
+    - 在 `injectCommonDependencies` 中添加 `AUTO_INJECT(CameraService, CameraService);`
+    - _Requirements: 6.1_
+
+- [x] 2. 创建 DeviceStatusViewModel 核心实现
+  - [x] 2.1 创建 DeviceStatusViewModel.h 头文件
+    - 定义 Q_PROPERTY 属性（connectedMotorCount, connectedCylinderCount 等）
+    - 声明 setter 方法用于自动依赖注入
+    - 声明 Q_INVOKABLE 查询方法（isMotorConnected 等）
+    - 声明信号（motorConnectionChanged, overallStatusChanged 等）
+    - _Requirements: 1.3, 1.4, 2.3, 2.4, 3.3, 3.4, 4.3, 4.4, 4.5, 4.6, 5.1, 5.2, 5.4, 5.5_
+  - [x] 2.2 创建 DeviceStatusViewModel.cpp 实现文件
+    - 实现构造函数和析构函数
+    - 实现 setter 方法（setMotorService 等）
+    - 实现 initialize() 方法，连接 Service 信号
+    - 实现属性访问器
+    - _Requirements: 1.1, 2.1, 3.1, 4.1_
+  - [x] 2.3 实现电机连接状态监听
+    - 实现 onMotorStateChanged 槽函数
+    - 根据 MotorInfo 判断连接状态
+    - 更新 m_motorConnections 缓存
+    - 发出 motorConnectionChanged 和 connectedMotorCountChanged 信号
+    - _Requirements: 1.2, 1.5_
+  - [x] 2.4 实现油缸连接状态监听
+    - 实现 onCylinderStateChanged 槽函数
+    - 根据 CylinderStateEnum 判断连接状态
+    - 更新 m_cylinderConnections 缓存
+    - 发出 cylinderConnectionChanged 和 connectedCylinderCountChanged 信号
+    - _Requirements: 2.2, 2.5_
+  - [x] 2.5 实现相机连接状态监听
+    - 实现 onCameraStateChanged 槽函数
+    - 根据 CameraInfo.connectionState 判断连接状态
+    - 更新 m_cameraConnections 缓存
+    - 发出 cameraConnectionChanged 和 connectedCameraCountChanged 信号
+    - _Requirements: 3.2, 3.5_
+  - [x] 2.6 实现手柄连接状态监听
+    - 实现 onJoystickConnected 和 onJoystickDisconnected 槽函数
+    - 更新 m_joystickConnections 缓存
+    - 发出 joystickConnectionChanged 和 connectedJoystickCountChanged 信号
+    - _Requirements: 4.2, 4.7_
+  - [x] 2.7 实现整体状态汇总
+    - 实现 updateOverallStatus() 方法
+    - 实现 generateStatusText() 方法
+    - 在任意设备状态变化时调用 updateOverallStatus()
+    - 发出 overallStatusChanged 信号
+    - _Requirements: 5.3_
+  - [ ]* 2.8 编写属性测试：连接计数一致性
+    - **Property 1: 连接计数一致性**
+    - **Validates: Requirements 1.4, 2.4, 3.4, 4.4**
+  - [ ]* 2.9 编写属性测试：聚合状态一致性
+    - **Property 2: 聚合状态一致性**
+    - **Validates: Requirements 5.5**
+  - [ ]* 2.10 编写属性测试：allDevicesReady 一致性
+    - **Property 3: allDevicesReady 一致性**
+    - **Validates: Requirements 5.1**
+
+- [x] 3. Checkpoint - 确保核心功能测试通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 4. 集成到 ViewModelFactory
+  - [x] 4.1 在 ViewModelFactory.h 中添加 DeviceStatusViewModel 前向声明和创建方法
+    - 添加 `class DeviceStatusViewModel;` 前向声明
+    - 添加 `DeviceStatusViewModel* createDeviceStatusViewModel(QQmlApplicationEngine* engine);` 方法声明
+    - _Requirements: 6.1_
+  - [x] 4.2 在 ViewModelFactory.cpp 中实现创建方法
+    - 实现 createDeviceStatusViewModel 方法
+    - 调用 injectDependencies 进行自动依赖注入
+    - 注册到 QML 上下文，属性名为 "deviceStatusViewModel"
+    - _Requirements: 6.2_
+  - [x] 4.3 在各角色的 ViewModel 创建流程中添加 DeviceStatusViewModel
+    - 在 createDeveloperViewModels 中创建
+    - 在 createOperatorViewModels 中创建
+    - _Requirements: 6.1, 6.2_
+  - [x] 4.4 在 cleanupViewModels 中确保正确清理
+    - DeviceStatusViewModel 已通过 trackViewModel 跟踪，会自动清理
+    - _Requirements: 6.3_
+  - [ ]* 4.5 编写集成测试
+    - 验证 ViewModelFactory 正确创建和注入依赖
+    - 验证 QML 上下文注册
+    - _Requirements: 6.1, 6.2, 6.3_
+
+- [x] 5. Final Checkpoint - 确保所有测试通过
+  - Ensure all tests pass, ask the user if questions arise.

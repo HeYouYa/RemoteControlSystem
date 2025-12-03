@@ -2,8 +2,9 @@
     <qresource prefix="/">
         <file>qml/main.qml</file>
         <file>qml/views/LoginView.qml</file>
-        <file>qml/views/SettingsView.qml</file>
-        <!-- 操作员界面 -->
+        <file>qml/views/settings/SettingsPage.qml</file>
+        <file>qml/views/settings/GeneralSettings.qml</file>
+        <file>qml/views/settings/ManualSettings.qml</file>
         <file>qml/views/OperationView.qml</file>
         <file>qml/components/operation/CameraControlPanel.qml</file>
         <file>qml/components/operation/PtzButton.qml</file>
@@ -15,7 +16,6 @@
         <file>qml/components/operation/DeviceStatusItem.qml</file>
         <file>qml/components/operation/ActionButton.qml</file>
         <file>qml/components/operation/AutoControlPanel.qml</file>
-        <!-- 开发人员界面 -->
         <file>qml/views/developer/DeveloperView.qml</file>
         <file>qml/views/developer/ThreeDView.qml</file>
         <file>qml/views/developer/SerialTestView.qml</file>
@@ -28,14 +28,21 @@
         <file>qml/views/developer/JoystickTestView.qml</file>
         <file>qml/views/developer/UdpTestView.qml</file>
         <file>qml/views/developer/SystemStateView.qml</file>
-        <!-- 开发测试组件 -->
         <file>qml/components/JoystickConfigPanel.qml</file>
         <file>qml/components/CylinderControlCard.qml</file>
-        <!-- 通用组件 -->
         <file>qml/components/main/NotificationDialog.qml</file>
         <file>qml/components/main/qmldir</file>
+        <file>qml/components/settings/SettingsCard.qml</file>
+        <file>qml/components/settings/FormField.qml</file>
+        <file>qml/components/settings/ActionButton.qml</file>
+        <file>qml/components/settings/SettingsTable.qml</file>
+        <file>qml/components/settings/JoystickMappingTable.qml</file>
+        <file>qml/components/settings/StyledSpinBox.qml</file>
+        <file>qml/components/settings/StyledComboBox.qml</file>
+        <file>qml/components/settings/qmldir</file>
         <file>qml/styles/AppStyle.qml</file>
-        <!-- 3D 模型资源 -->
+        <file>qml/styles/SettingsStyle.qml</file>
+        <file>qml/styles/qmldir</file>
         <file>models/MainAssembly_fixed.fbx</file>
     </qresource>
 </RCC>

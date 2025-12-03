@@ -470,3 +470,6 @@ bool ApplicationBootstrap::registerErrorHandlers() {
 - `docs/examples/SimplifiedErrorHandlerExample.cpp` - 简化的实现示例
 
 
+
+
+

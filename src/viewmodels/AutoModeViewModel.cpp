@@ -1,8 +1,7 @@
 #include "AutoModeViewModel.h"
-#include "MotorTestViewModel.h"
-#include "CylinderTestViewModel.h"
-#include "CameraTestViewModel.h"
-#include "../core/event/EventBus.h"
+#include "testing/MotorTestViewModel.h"
+#include "testing/CylinderTestViewModel.h"
+#include "testing/CameraTestViewModel.h"
 
 Q_LOGGING_CATEGORY(autoModeViewModel, "RCS.AutoModeViewModel")
 
@@ -14,7 +13,6 @@ AutoModeViewModel::AutoModeViewModel(QObject* parent)
     , m_cylinderViewModel(nullptr)
     , m_primaryCameraViewModel(nullptr)
     , m_secondaryCameraViewModel(nullptr)
-    , m_eventBus(nullptr)
     , m_flowState(QStringLiteral("Idle"))
     , m_flowProgress(0)
     , m_currentStep(QStringLiteral("等待启动"))
@@ -72,12 +70,6 @@ void AutoModeViewModel::setSecondaryCameraViewModel(CameraTestViewModel* vm)
 {
     m_secondaryCameraViewModel = vm;
     qCDebug(autoModeViewModel) << "SecondaryCameraViewModel 已注入";
-}
-
-void AutoModeViewModel::setEventBus(IEventBus* bus)
-{
-    m_eventBus = bus;
-    qCDebug(autoModeViewModel) << "EventBus 已注入";
 }
 
 // ==================== 流程控制方法 ====================
@@ -268,7 +260,7 @@ bool AutoModeViewModel::checkDevicesReady()
     }
     
     // 检查电机连接数
-    if (m_motorViewModel->connectedMotorCount() == 0) {
+    if (m_motorViewModel->connectedCount() == 0) {
         qCWarning(autoModeViewModel) << "没有电机连接";
         return false;
     }

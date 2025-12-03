@@ -10,10 +10,10 @@ namespace RCS {
 class IEventBus;
 
 class LogManager;
-class LogService;
 class UserService;
 class MotorService;
 class CylinderService;
+class CameraService;
 class JoystickService;
 class CommunicationService;
 class PermissionManager;
@@ -43,7 +43,6 @@ HAS_SETTER(EventBus);
 
 // 应用层服务
 HAS_SETTER(LogManager);
-HAS_SETTER(LogService);
 HAS_SETTER(PermissionManager);
 HAS_SETTER(ConfigurationManager);
 HAS_SETTER(ErrorManager);
@@ -52,6 +51,7 @@ HAS_SETTER(ErrorManager);
 HAS_SETTER(CommunicationService);
 HAS_SETTER(MotorService);
 HAS_SETTER(CylinderService);
+HAS_SETTER(CameraService);
 HAS_SETTER(UserService);
 HAS_SETTER(JoystickService);
 
@@ -89,7 +89,6 @@ void ServiceContainer::injectCommonDependencies(T* service) {
     AUTO_INJECT(EventBus, IEventBus);
     // ==================== 应用层服务 ====================
     AUTO_INJECT(LogManager, LogManager);
-    AUTO_INJECT(LogService, LogService);
     AUTO_INJECT(PermissionManager, PermissionManager);
     AUTO_INJECT(ConfigurationManager, ConfigurationManager);
     AUTO_INJECT(ErrorManager, ErrorManager);
@@ -98,6 +97,7 @@ void ServiceContainer::injectCommonDependencies(T* service) {
     AUTO_INJECT(CommunicationService, CommunicationService);
     AUTO_INJECT(MotorService, MotorService);
     AUTO_INJECT(CylinderService, CylinderService);
+    AUTO_INJECT(CameraService, CameraService);
     AUTO_INJECT(UserService, UserService);
     AUTO_INJECT(JoystickService, JoystickService);
     

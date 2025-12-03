@@ -7,18 +7,78 @@ Rectangle {
     id: root
     color: "#f5f5f5"
     
-    // 使用全局注入的 serialTestViewModel（来自 ApplicationBootstrap）
-    // 不再在 QML 中创建本地实例
+    // 使用全局注入的 serialPortsViewModel（来自 ViewModelFactory）
+    // 当前索引（用于多连接管理）
+    property int currentIndex: 0
+    
+    // 获取当前连接状态
+    property var currentState: serialPortsViewModel ? serialPortsViewModel.getDeviceState(currentIndex) : ({})
+    property bool isConnected: currentState.isConnected || false
+    
+    // 本地状态（用于UI控制）
+    property string selectedPort: ""
+    property int selectedBaudRate: 115200
+    property int selectedDataBits: 8
+    property int selectedParity: 0
+    property int selectedStopBits: 1
+    property int selectedFlowControl: 0
+    property bool sendAsHex: true
+    property bool displayAsHex: true
+    property string sendData: ""
+    property string receivedData: ""
+    property bool autoScroll: true
     
     // 添加返回信号
     signal backRequested()
     
     // 连接全局 ViewModel 的信号
     Connections {
-        target: serialTestViewModel
-        onOperationResult: {
-            console.log(operation + ": " + message + " (" + (success ? "成功" : "失败") + ")")
+        target: serialPortsViewModel
+        enabled: serialPortsViewModel !== null
+        
+        function onDeviceStatesChanged() {
+            currentState = serialPortsViewModel.getDeviceState(currentIndex)
         }
+        
+        function onDeviceStateChanged(index) {
+            if (index === currentIndex) {
+                currentState = serialPortsViewModel.getDeviceState(currentIndex)
+            }
+        }
+        
+        function onDataReceived(index, data) {
+            if (index === currentIndex) {
+                appendReceivedData("[RX] " + formatData(data))
+            }
+        }
+        
+        function onDataSent(index, data, success) {
+            if (index === currentIndex && success) {
+                appendReceivedData("[TX] " + formatData(data))
+            }
+        }
+    }
+    
+    // 辅助函数
+    function formatData(data) {
+        if (displayAsHex) {
+            // 转换为十六进制显示
+            var hex = ""
+            for (var i = 0; i < data.length; i++) {
+                hex += data.charCodeAt(i).toString(16).toUpperCase().padStart(2, '0') + " "
+            }
+            return hex.trim()
+        }
+        return data
+    }
+    
+    function appendReceivedData(text) {
+        var timestamp = Qt.formatDateTime(new Date(), "hh:mm:ss.zzz")
+        receivedData += "[" + timestamp + "] " + text + "\n"
+    }
+    
+    function clearReceivedData() {
+        receivedData = ""
     }
     
     // 主布局
@@ -29,7 +89,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.margins: 10
         spacing: 10
-        
+
         // 主要内容区域
         RowLayout {
             Layout.fillWidth: true
@@ -57,6 +117,37 @@ Rectangle {
                         width: parent.width - 20
                         spacing: 15
                         
+                        // 连接选择
+                        GroupBox {
+                            title: "连接选择"
+                            Layout.fillWidth: true
+                            
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+                                
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    
+                                    Label { text: "连接索引:" }
+                                    SpinBox {
+                                        id: indexSpinBox
+                                        from: 0
+                                        to: serialPortsViewModel ? serialPortsViewModel.deviceCount - 1 : 0
+                                        value: currentIndex
+                                        onValueChanged: currentIndex = value
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                                
+                                Label {
+                                    text: "已连接: " + (serialPortsViewModel ? serialPortsViewModel.connectedCount : 0) + 
+                                          " / " + (serialPortsViewModel ? serialPortsViewModel.deviceCount : 0)
+                                    color: "#7f8c8d"
+                                }
+                            }
+                        }
+                        
                         // 串口参数设置
                         GroupBox {
                             title: "串口参数"
@@ -72,14 +163,14 @@ Rectangle {
                                 ComboBox {
                                     id: portComboBox
                                     Layout.fillWidth: true
-                                    model: serialTestViewModel.availablePorts
+                                    model: serialPortsViewModel ? serialPortsViewModel.availablePorts : []
                                     currentIndex: {
-                                        var index = model.indexOf(serialTestViewModel.selectedPort)
+                                        var index = model ? model.indexOf(selectedPort) : -1
                                         return index >= 0 ? index : -1
                                     }
                                     onCurrentTextChanged: {
                                         if (currentIndex >= 0) {
-                                            serialTestViewModel.selectedPort = currentText
+                                            selectedPort = currentText
                                         }
                                     }
                                 }
@@ -87,15 +178,15 @@ Rectangle {
                                 Label { text: "波特率:" }
                                 ComboBox {
                                     Layout.fillWidth: true
-                                    model: serialTestViewModel.baudRates
+                                    model: ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"]
                                     currentIndex: {
-                                        var rates = serialTestViewModel.baudRates
-                                        var rate = serialTestViewModel.selectedBaudRate.toString()
+                                        var rates = model
+                                        var rate = selectedBaudRate.toString()
                                         return rates.indexOf(rate)
                                     }
                                     onCurrentTextChanged: {
                                         if (currentText) {
-                                            serialTestViewModel.selectedBaudRate = parseInt(currentText)
+                                            selectedBaudRate = parseInt(currentText)
                                         }
                                     }
                                 }
@@ -103,15 +194,15 @@ Rectangle {
                                 Label { text: "数据位:" }
                                 ComboBox {
                                     Layout.fillWidth: true
-                                    model: serialTestViewModel.dataBits
+                                    model: ["5", "6", "7", "8"]
                                     currentIndex: {
-                                        var bits = serialTestViewModel.dataBits
-                                        var bit = serialTestViewModel.selectedDataBits.toString()
+                                        var bits = model
+                                        var bit = selectedDataBits.toString()
                                         return bits.indexOf(bit)
                                     }
                                     onCurrentTextChanged: {
                                         if (currentText) {
-                                            serialTestViewModel.selectedDataBits = parseInt(currentText)
+                                            selectedDataBits = parseInt(currentText)
                                         }
                                     }
                                 }
@@ -119,25 +210,25 @@ Rectangle {
                                 Label { text: "校验位:" }
                                 ComboBox {
                                     Layout.fillWidth: true
-                                    model: serialTestViewModel.parityOptions
-                                    currentIndex: serialTestViewModel.selectedParity
+                                    model: ["None", "Even", "Odd", "Space", "Mark"]
+                                    currentIndex: selectedParity
                                     onCurrentIndexChanged: {
-                                        serialTestViewModel.selectedParity = currentIndex
+                                        selectedParity = currentIndex
                                     }
                                 }
                                 
                                 Label { text: "停止位:" }
                                 ComboBox {
                                     Layout.fillWidth: true
-                                    model: serialTestViewModel.stopBits
+                                    model: ["1", "1.5", "2"]
                                     currentIndex: {
-                                        var bits = serialTestViewModel.stopBits
-                                        var bit = serialTestViewModel.selectedStopBits.toString()
+                                        var bits = model
+                                        var bit = selectedStopBits.toString()
                                         return bits.indexOf(bit)
                                     }
                                     onCurrentTextChanged: {
                                         if (currentText) {
-                                            serialTestViewModel.selectedStopBits = parseInt(currentText)
+                                            selectedStopBits = parseInt(currentText)
                                         }
                                     }
                                 }
@@ -145,10 +236,10 @@ Rectangle {
                                 Label { text: "流控制:" }
                                 ComboBox {
                                     Layout.fillWidth: true
-                                    model: serialTestViewModel.flowControlOptions
-                                    currentIndex: serialTestViewModel.selectedFlowControl
+                                    model: ["None", "Hardware", "Software"]
+                                    currentIndex: selectedFlowControl
                                     onCurrentIndexChanged: {
-                                        serialTestViewModel.selectedFlowControl = currentIndex
+                                        selectedFlowControl = currentIndex
                                     }
                                 }
                             }
@@ -167,48 +258,68 @@ Rectangle {
                                     Layout.fillWidth: true
                                     
                                     Button {
-                                        text: serialTestViewModel.isConnected ? "断开" : "连接"
+                                        text: isConnected ? "断开" : "连接"
                                         Layout.fillWidth: true
-                                        enabled: serialTestViewModel.selectedPort !== ""
+                                        enabled: selectedPort !== ""
                                         
                                         background: Rectangle {
-                                            color: serialTestViewModel.isConnected ? "#e74c3c" : "#27ae60"
+                                            color: isConnected ? "#e74c3c" : "#27ae60"
                                             radius: 4
                                         }
                                         
+                                        contentItem: Text {
+                                            text: parent.text
+                                            color: "white"
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        
                                         onClicked: {
-                                            if (serialTestViewModel.isConnected) {
-                                                serialTestViewModel.disconnectFromPort()
+                                            if (isConnected) {
+                                                serialPortsViewModel.disconnectDevice(currentIndex)
                                             } else {
-                                                serialTestViewModel.connectToPort()
+                                                // 先设置配置，再连接
+                                                var config = {
+                                                    "portName": selectedPort,
+                                                    "baudRate": selectedBaudRate,
+                                                    "dataBits": selectedDataBits,
+                                                    "stopBits": selectedStopBits,
+                                                    "parity": ["None", "Even", "Odd", "Space", "Mark"][selectedParity]
+                                                }
+                                                serialPortsViewModel.setConnectionConfig(currentIndex, config)
+                                                serialPortsViewModel.connectDevice(currentIndex)
                                             }
                                         }
                                     }
                                     
                                     Button {
                                         text: "刷新"
-                                        onClicked: serialTestViewModel.refreshPorts()
+                                        onClicked: {
+                                            if (serialPortsViewModel) {
+                                                serialPortsViewModel.refreshAvailablePorts()
+                                            }
+                                        }
                                     }
                                 }
                                 
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 30
-                                    color: serialTestViewModel.isConnected ? "#d5f4e6" : "#fadbd8"
+                                    color: isConnected ? "#d5f4e6" : "#fadbd8"
                                     radius: 4
-                                    border.color: serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
+                                    border.color: isConnected ? "#27ae60" : "#e74c3c"
                                     border.width: 1
                                     
                                     Text {
                                         anchors.centerIn: parent
-                                        text: "状态: " + serialTestViewModel.connectionStatus
-                                        color: serialTestViewModel.isConnected ? "#27ae60" : "#e74c3c"
+                                        text: "状态: " + (isConnected ? "已连接" : "未连接")
+                                        color: isConnected ? "#27ae60" : "#e74c3c"
                                         font.bold: true
                                     }
                                 }
                             }
                         }
-                        
+
                         // 数据发送设置
                         GroupBox {
                             title: "数据发送"
@@ -223,8 +334,8 @@ Rectangle {
                                     
                                     CheckBox {
                                         text: "十六进制发送"
-                                        checked: serialTestViewModel.sendAsHex
-                                        onCheckedChanged: serialTestViewModel.sendAsHex = checked
+                                        checked: sendAsHex
+                                        onCheckedChanged: sendAsHex = checked
                                     }
                                 }
                                 
@@ -234,11 +345,11 @@ Rectangle {
                                     
                                     TextArea {
                                         id: sendTextArea
-                                        placeholderText: serialTestViewModel.sendAsHex ? 
+                                        placeholderText: sendAsHex ? 
                                             "输入十六进制数据 (如: 48 65 6C 6C 6F)" : 
                                             "输入要发送的文本数据"
-                                        text: serialTestViewModel.sendData
-                                        onTextChanged: serialTestViewModel.sendData = text
+                                        text: sendData
+                                        onTextChanged: sendData = text
                                         wrapMode: TextArea.Wrap
                                         selectByMouse: true
                                     }
@@ -250,60 +361,45 @@ Rectangle {
                                     Button {
                                         text: "发送"
                                         Layout.fillWidth: true
-                                        enabled: serialTestViewModel.isConnected && serialTestViewModel.sendData !== ""
-                                        onClicked: serialTestViewModel.sendMessage()
+                                        enabled: isConnected && sendData !== ""
                                         
                                         background: Rectangle {
                                             color: parent.enabled ? "#3498db" : "#bdc3c7"
                                             radius: 4
                                         }
+                                        
+                                        contentItem: Text {
+                                            text: parent.text
+                                            color: "white"
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        
+                                        onClicked: {
+                                            if (serialPortsViewModel) {
+                                                if (sendAsHex) {
+                                                    serialPortsViewModel.sendHexString(currentIndex, sendData)
+                                                } else {
+                                                    // 将字符串转换为 QByteArray
+                                                    var bytes = []
+                                                    for (var i = 0; i < sendData.length; i++) {
+                                                        bytes.push(sendData.charCodeAt(i))
+                                                    }
+                                                    serialPortsViewModel.sendData(currentIndex, sendData)
+                                                }
+                                            }
+                                        }
                                     }
                                     
                                     Button {
                                         text: "测试"
-                                        enabled: serialTestViewModel.isConnected
-                                        onClicked: serialTestViewModel.sendTestData()
-                                    }
-                                }
-                            }
-                        }
-                        
-                        // 周期性测试
-                        GroupBox {
-                            title: "周期性测试"
-                            Layout.fillWidth: true
-                            
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 10
-                                
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    
-                                    Label { text: "间隔(ms):" }
-                                    SpinBox {
-                                        id: intervalSpinBox
-                                        from: 100
-                                        to: 10000
-                                        value: 1000
-                                        stepSize: 100
-                                    }
-                                }
-                                
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    
-                                    Button {
-                                        text: "开始"
-                                        Layout.fillWidth: true
-                                        enabled: serialTestViewModel.isConnected
-                                        onClicked: serialTestViewModel.startPeriodicTest(intervalSpinBox.value)
-                                    }
-                                    
-                                    Button {
-                                        text: "停止"
-                                        Layout.fillWidth: true
-                                        onClicked: serialTestViewModel.stopPeriodicTest()
+                                        enabled: isConnected
+                                        onClicked: {
+                                            if (serialPortsViewModel) {
+                                                // 发送测试数据
+                                                serialPortsViewModel.sendHexString(currentIndex, "48 65 6C 6C 6F")
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -322,29 +418,36 @@ Rectangle {
                                 
                                 Label { text: "发送字节:" }
                                 Label { 
-                                    text: serialTestViewModel.bytesSent.toString()
+                                    text: (currentState.bytesSent || 0).toString()
                                     color: "#27ae60"
                                     font.bold: true
                                 }
                                 
                                 Label { text: "接收字节:" }
                                 Label { 
-                                    text: serialTestViewModel.bytesReceived.toString()
+                                    text: (currentState.bytesReceived || 0).toString()
                                     color: "#3498db"
                                     font.bold: true
                                 }
                                 
-                                Label { text: "发送消息:" }
+                                Label { text: "发送包数:" }
                                 Label { 
-                                    text: serialTestViewModel.messagesSent.toString()
+                                    text: (currentState.packetsSent || 0).toString()
                                     color: "#27ae60"
                                     font.bold: true
                                 }
                                 
-                                Label { text: "接收消息:" }
+                                Label { text: "接收包数:" }
                                 Label { 
-                                    text: serialTestViewModel.messagesReceived.toString()
+                                    text: (currentState.packetsReceived || 0).toString()
                                     color: "#3498db"
+                                    font.bold: true
+                                }
+                                
+                                Label { text: "错误数:" }
+                                Label { 
+                                    text: (currentState.errorCount || 0).toString()
+                                    color: "#e74c3c"
                                     font.bold: true
                                 }
                             }
@@ -353,7 +456,11 @@ Rectangle {
                         Button {
                             text: "清空统计"
                             Layout.fillWidth: true
-                            onClicked: serialTestViewModel.clearStatistics()
+                            onClicked: {
+                                if (serialPortsViewModel) {
+                                    serialPortsViewModel.resetStatistics(currentIndex)
+                                }
+                            }
                         }
                         
                         // 填充空间
@@ -392,35 +499,19 @@ Rectangle {
                         
                         CheckBox {
                             text: "十六进制显示"
-                            checked: serialTestViewModel.displayAsHex
-                            onCheckedChanged: serialTestViewModel.displayAsHex = checked
-                        }
-                        
-                        CheckBox {
-                            text: "显示解析数据"
-                            checked: serialTestViewModel.showParsedData
-                            onCheckedChanged: serialTestViewModel.showParsedData = checked
-                            ToolTip.visible: hovered
-                            ToolTip.text: "显示协议解析后的数据单元（设备ID、类型、载荷）"
-                        }
-                        
-                        ComboBox {
-                            model: ["全部显示", "只显示接收", "只显示发送"]
-                            currentIndex: serialTestViewModel.dataFilter
-                            onCurrentIndexChanged: serialTestViewModel.dataFilter = currentIndex
-                            Layout.preferredWidth: 120
-                            font.pixelSize: 12
+                            checked: displayAsHex
+                            onCheckedChanged: displayAsHex = checked
                         }
                         
                         CheckBox {
                             text: "自动滚动"
-                            checked: serialTestViewModel.autoScroll
-                            onCheckedChanged: serialTestViewModel.autoScroll = checked
+                            checked: autoScroll
+                            onCheckedChanged: autoScroll = checked
                         }
                         
                         Button {
                             text: "清空"
-                            onClicked: serialTestViewModel.clearReceived()
+                            onClicked: clearReceivedData()
                         }
                     }
                     
@@ -431,23 +522,17 @@ Rectangle {
                         
                         TextArea {
                             id: receivedTextArea
-                            text: serialTestViewModel.receivedData
+                            text: receivedData
                             readOnly: true
                             selectByMouse: true
                             wrapMode: TextArea.Wrap
                             font.family: "Consolas, Monaco, monospace"
                             font.pixelSize: 12
-                            
-//                            background: Rectangle {
-//                                color: "#2c3e50"
-//                                radius: 4
-//                            }
-                            
                             color: "black"
                             
                             // 自动滚动到底部
                             onTextChanged: {
-                                if (serialTestViewModel.autoScroll) {
+                                if (autoScroll) {
                                     receivedTextArea.cursorPosition = receivedTextArea.length
                                 }
                             }
@@ -502,19 +587,24 @@ Rectangle {
                 width: 12
                 height: 12
                 radius: 6
-                color: {
-                    if (serialTestViewModel.isConnected) return "#27ae60"
-                    else return "#e74c3c"
-                }
+                color: isConnected ? "#27ae60" : "#e74c3c"
             }
             
             Text {
-                text: serialTestViewModel.isConnected ? 
-                      "已连接到 " + serialTestViewModel.selectedPort : 
+                text: isConnected ? 
+                      "已连接到 " + (currentState.portName || selectedPort) : 
                       "未连接"
                 color: "white"
                 font.pixelSize: 12
             }
+        }
+    }
+    
+    // 初始化
+    Component.onCompleted: {
+        if (serialPortsViewModel) {
+            serialPortsViewModel.refreshAvailablePorts()
+            currentState = serialPortsViewModel.getDeviceState(currentIndex)
         }
     }
 }

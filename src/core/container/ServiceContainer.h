@@ -146,6 +146,17 @@ public:
     }
     
     /**
+     * @brief 手动触发依赖注入（用于原始指针，如 QML 管理的对象）
+     * @tparam T 服务类型
+     */
+    template<typename T>
+    void injectDependencies(T* service) {
+        if (service) {
+            injectCommonDependencies(service);
+        }
+    }
+    
+    /**
      * @brief 检查服务是否已注册
      * @tparam T 服务类型
      * @return 如果已注册返回true，否则返回false

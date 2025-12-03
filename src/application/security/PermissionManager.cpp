@@ -162,16 +162,13 @@ Permissions PermissionManager::getPermissionsByRole(UserRole role) const
 {
     switch (role) {
         case UserRole::Operator:
-            // 操作人员: 只读 + 执行
-            return Permission::Read | Permission::Execute;
+            return Permission::OperatorLevel;
             
         case UserRole::Engineer:
-            // 工程师: 读写 + 执行
-            return Permission::Read | Permission::Write | Permission::Execute;
+            return Permission::EngineerLevel;
             
         case UserRole::Developer:
-            // 开发人员: 全部权限
-            return Permission::All;
+            return Permission::DeveloperLevel;
             
         default:
             return Permission::None;
