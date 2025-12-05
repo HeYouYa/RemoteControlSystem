@@ -177,20 +177,33 @@ private:
     /**
      * @brief 控制电机
      * @param mapping 设备映射配置
-     * @param value 输入值（按钮=1.0，轴=-1.0~1.0）
+     * @param axisValue 轴值（-1.0 ~ 1.0）
      * 
-     * @note Requirements 9.1, 9.3, 9.4: 使用 MotorsViewModel 获取电机参数并控制
+     * 控制逻辑：
+     * - 固定值模式：sign(axisValue) * 方向系数 * 固定值
+     * - 比例模式：axisValue * 方向系数 * 固定值
+     * - 方向系数：Forward=+1, Reverse=-1
+     * - 死区内发送0（停止）
+     * 
+     * @note 使用 MotorsViewModel 获取电机参数并控制
      */
-    void controlMotor(const DeviceMapping& mapping, double value);
+    void controlMotor(const DeviceMapping& mapping, double axisValue);
     
     /**
      * @brief 控制油缸
      * @param mapping 设备映射配置
-     * @param buttonState 按钮状态（1=按下，0=释放）
+     * @param axisValue 轴值（-1.0 ~ 1.0）
+     * 
+     * 控制逻辑：
+     * - 前推(axisValue > 死区) + action=Extend → 伸出
+     * - 前推(axisValue > 死区) + action=Retract → 缩回
+     * - 后推(axisValue < -死区) + action=Extend → 缩回
+     * - 后推(axisValue < -死区) + action=Retract → 伸出
+     * - 死区内 → 停止
      * 
      * @note 使用 CylindersViewModel 的 extendCylinder/retractCylinder/stopCylinder
      */
-    void controlCylinder(const DeviceMapping& mapping, int buttonState);
+    void controlCylinder(const DeviceMapping& mapping, double axisValue);
     
     /**
      * @brief 计算电机控制值
@@ -245,7 +258,6 @@ private:
     
     // ==================== 常量 ====================
     static constexpr double AXIS_DEADZONE = 0.1;    // 轴死区阈值（10%）
-    static constexpr int CONTROL_AXIS = 1;          // 控制轴编号（Y轴）
 };
 
 } // namespace RCS

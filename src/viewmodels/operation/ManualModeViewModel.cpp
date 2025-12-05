@@ -198,23 +198,14 @@ void ManualModeViewModel::handleButtonPress(int joystickId, int button)
     QString key = QString("js%1_btn%2").arg(joystickId).arg(button);
     m_activeButtons[key] = mapping;
     
-    // 根据映射类型控制设备
+    // 按钮按下时只记录映射，等待轴值变化来控制设备
+    // 控制指令在 handleAxisChange 中根据轴值发送
     if (mapping.targetType == DeviceMapping::Motor) {
-        // 电机控制
-        if (mapping.useFixed) {
-            // 固定值模式：按钮按下时启动电机
-            controlMotor(mapping, 1.0);
-            setStatusMessage(tr("控制电机 %1 (固定值)").arg(mapping.targetId));
-        } else {
-            // 比例模式：等待轴事件
-            qCDebug(manualModeViewModel) << QString("电机%1 进入比例模式，等待轴输入").arg(mapping.targetId);
-            setStatusMessage(tr("电机 %1 等待轴输入").arg(mapping.targetId));
-        }
+        qCDebug(manualModeViewModel) << QString("电机%1 已激活，等待轴输入").arg(mapping.targetId);
+        setStatusMessage(tr("电机 %1 已激活").arg(mapping.targetId));
     } else if (mapping.targetType == DeviceMapping::Cylinder) {
-        // 油缸控制
-        controlCylinder(mapping, 1);  // 1 = 按下
-        QString actionStr = (mapping.action == DeviceMapping::Extend) ? tr("伸出") : tr("缩回");
-        setStatusMessage(tr("控制油缸 %1 %2").arg(mapping.targetId).arg(actionStr));
+        qCDebug(manualModeViewModel) << QString("油缸%1 已激活，等待轴输入").arg(mapping.targetId);
+        setStatusMessage(tr("油缸 %1 已激活").arg(mapping.targetId));
     }
 }
 
@@ -229,15 +220,17 @@ void ManualModeViewModel::handleButtonRelease(int joystickId, int button)
     
     DeviceMapping mapping = m_activeButtons[key];
     
-    // 停止设备
+    // 按钮松开时停止设备
     if (mapping.targetType == DeviceMapping::Motor) {
         if (m_motorsViewModel) {
             m_motorsViewModel->stopMotor(mapping.targetId);
             qCDebug(manualModeViewModel) << QString("停止电机 %1").arg(mapping.targetId);
         }
     } else if (mapping.targetType == DeviceMapping::Cylinder) {
-        controlCylinder(mapping, 0);  // 0 = 释放
-        qCDebug(manualModeViewModel) << QString("停止油缸 %1").arg(mapping.targetId);
+        if (m_cylindersViewModel) {
+            m_cylindersViewModel->stopCylinder(mapping.targetId);
+            qCDebug(manualModeViewModel) << QString("停止油缸 %1").arg(mapping.targetId);
+        }
     }
     
     // 清除活动按钮
@@ -248,16 +241,6 @@ void ManualModeViewModel::handleButtonRelease(int joystickId, int button)
 
 void ManualModeViewModel::handleAxisChange(int joystickId, int axis, double value)
 {
-    // 只处理控制轴（Y轴）
-    if (axis != CONTROL_AXIS) {
-        return;
-    }
-    
-    // 应用死区
-    if (qAbs(value) < AXIS_DEADZONE) {
-        value = 0.0;
-    }
-    
     // 检查是否有活动按钮（按钮+轴组合模式）
     DeviceMapping mapping;
     bool hasActiveButton = false;
@@ -277,28 +260,35 @@ void ManualModeViewModel::handleAxisChange(int joystickId, int axis, double valu
         return;
     }
     
-    // 只处理电机（轴控制不适用于油缸）
+    // 只处理映射配置中指定的控制轴
+    if (mapping.controlAxis != axis) {
+        return;
+    }
+    
+    // 根据目标类型控制设备
     if (mapping.targetType == DeviceMapping::Motor) {
         controlMotor(mapping, value);
+    } else if (mapping.targetType == DeviceMapping::Cylinder) {
+        controlCylinder(mapping, value);
     }
 }
 
-void ManualModeViewModel::controlMotor(const DeviceMapping& mapping, double value)
+void ManualModeViewModel::controlMotor(const DeviceMapping& mapping, double axisValue)
 {
     if (!m_motorsViewModel) {
         qCWarning(manualModeViewModel) << "MotorsViewModel 未注入";
         return;
     }
     
-    // 从 MotorsViewModel 获取电机参数 (Requirements 9.1)
+    // 从 MotorsViewModel 获取电机参数
     MotorParams params = m_motorsViewModel->getMotorParams(mapping.targetId);
     if (params.device_id == 0) {
         qCWarning(manualModeViewModel) << QString("电机 %1 未注册").arg(mapping.targetId);
         return;
     }
     
-    // 计算控制值 (Requirements 9.3, 9.4)
-    qint16 controlValue = calculateControlValue(mapping, value, params);
+    // 计算控制值
+    qint16 controlValue = calculateControlValue(mapping, axisValue, params);
     
     // 通过 MotorsViewModel 控制电机
     if (controlValue == 0) {
@@ -320,53 +310,67 @@ void ManualModeViewModel::controlMotor(const DeviceMapping& mapping, double valu
     }
 }
 
-void ManualModeViewModel::controlCylinder(const DeviceMapping& mapping, int buttonState)
+void ManualModeViewModel::controlCylinder(const DeviceMapping& mapping, double axisValue)
 {
     if (!m_cylindersViewModel) {
         qCWarning(manualModeViewModel) << "CylindersViewModel 未注入";
         return;
     }
     
-    if (buttonState == 1) {
-        // 按下：执行动作
-        if (mapping.action == DeviceMapping::Extend) {
-            m_cylindersViewModel->extendCylinder(mapping.targetId);
-        } else {
-            m_cylindersViewModel->retractCylinder(mapping.targetId);
-        }
-    } else {
-        // 释放：停止
+    // 应用死区判断
+    if (qAbs(axisValue) < AXIS_DEADZONE) {
+        // 死区内：停止油缸
         m_cylindersViewModel->stopCylinder(mapping.targetId);
+        return;
+    }
+    
+    // 根据轴值和动作决定伸出/缩回
+    // 前推 (axisValue > 死区): action=Extend→伸出, action=Retract→缩回
+    // 后推 (axisValue < -死区): action=Extend→缩回, action=Retract→伸出
+    bool shouldExtend = false;
+    
+    if (axisValue > AXIS_DEADZONE) {
+        // 前推
+        shouldExtend = (mapping.action == DeviceMapping::Extend);
+    } else {
+        // 后推 (axisValue < -AXIS_DEADZONE)
+        shouldExtend = (mapping.action == DeviceMapping::Retract);
+    }
+    
+    if (shouldExtend) {
+        m_cylindersViewModel->extendCylinder(mapping.targetId);
+    } else {
+        m_cylindersViewModel->retractCylinder(mapping.targetId);
     }
 }
 
-qint16 ManualModeViewModel::calculateControlValue(const DeviceMapping& mapping, double inputValue, const MotorParams& params)
+qint16 ManualModeViewModel::calculateControlValue(const DeviceMapping& mapping, double axisValue, const MotorParams& params)
 {
-    if (qAbs(inputValue) < AXIS_DEADZONE) {
+    // 死区内返回0
+    if (qAbs(axisValue) < AXIS_DEADZONE) {
         return 0;
     }
     
+    // 获取配置的固定值（control_value 根据 control_mode 已经是对应的 speed_value/position_value/torque_value）
+    qint16 fixedValue = params.control_value;
+    
+    // 方向系数：Forward=+1, Reverse=-1
+    // 前推(axisValue>0) + Forward → 正值
+    // 前推(axisValue>0) + Reverse → 负值
+    // 后推(axisValue<0) + Forward → 负值
+    // 后推(axisValue<0) + Reverse → 正值
+    int directionCoeff = (mapping.action == DeviceMapping::Forward) ? 1 : -1;
+    
     qint16 controlValue = 0;
     
-    // control_mode: 0=速度控制, 1=位置控制, 2=力矩控制
     if (mapping.useFixed) {
-        // 固定值模式：使用最大值
-        if (params.control_mode == 0) {  // Speed
-            controlValue = static_cast<qint16>(params.max_speed * (inputValue > 0 ? 1 : -1));
-        } else if (params.control_mode == 1) {  // Position
-            controlValue = static_cast<qint16>(params.max_position * (inputValue > 0 ? 1 : -1));
-        } else if (params.control_mode == 2) {  // Torque
-            controlValue = static_cast<qint16>(params.max_torque * (inputValue > 0 ? 1 : -1));
-        }
+        // 固定值模式：使用配置的固定值，根据轴方向和动作决定正负
+        // sign(axisValue) * directionCoeff * fixedValue
+        int axisSign = (axisValue > 0) ? 1 : -1;
+        controlValue = static_cast<qint16>(axisSign * directionCoeff * fixedValue);
     } else {
-        // 比例模式：根据输入值比例计算
-        if (params.control_mode == 0) {  // Speed
-            controlValue = static_cast<qint16>(params.max_speed * inputValue);
-        } else if (params.control_mode == 1) {  // Position
-            controlValue = static_cast<qint16>(params.max_position * inputValue);
-        } else if (params.control_mode == 2) {  // Torque
-            controlValue = static_cast<qint16>(params.max_torque * inputValue);
-        }
+        // 比例模式：轴值 * 方向系数 * 固定值
+        controlValue = static_cast<qint16>(axisValue * directionCoeff * fixedValue);
     }
     
     return controlValue;

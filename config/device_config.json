@@ -141,7 +141,7 @@
             "long_press_time": 500,
             "name": "左手柄",
             "require_long_press": false,
-            "usb_port": "3-3"
+            "usb_port": "3-2"
         },
         "right": {
             "button_mappings": {
@@ -194,7 +194,7 @@
             "long_press_time": 500,
             "name": "右手柄",
             "require_long_press": false,
-            "usb_port": "3-2"
+            "usb_port": "3-3"
         }
     },
     "motors": {
