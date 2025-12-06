@@ -1,5 +1,6 @@
 #include "CameraService.h"
 #include "../communication/CommunicationService.h"
+#include "../ai/AITrackingService.h"
 #include "../../application/log/LogManager.h"
 #include "../../application/config/ConfigurationManager.h"
 #include "../../application/error/ErrorManager.h"
@@ -41,6 +42,74 @@ void CameraService::setCommunicationService(CommunicationService* communicationS
 {
     m_communicationService = communicationService;
     qDebug() << "[CameraService] CommunicationService已注入";
+}
+
+void CameraService::setAITrackingService(AITrackingService* aiService)
+{
+    m_aiTrackingService = aiService;
+    
+    if (m_aiTrackingService) {
+        // 连接AI跟踪服务信号
+        connect(m_aiTrackingService, &AITrackingService::trackingTargetUpdated,
+                this, [this](quint8 cameraId, const AITrackingTargetInfo& target) {
+            QMutexLocker locker(&m_mutex);
+            if (m_cameras.contains(cameraId)) {
+                auto& ctx = m_cameras[cameraId];
+                // 将AI坐标转换为视频坐标并更新跟踪框
+                QSize videoSize(1920, 1080);  // 默认视频尺寸
+                ctx.state.trackingBox = target.toVideoRect(videoSize.width(), videoSize.height());
+                ctx.state.trackingConfidence = (target.trackStatus == AITrackStatusCode::NormalAI || 
+                                                target.trackStatus == AITrackStatusCode::NormalArbitrary) ? 1.0f : 0.5f;
+                
+                // 转换为TrackingTarget并发出信号
+                TrackingTarget trackTarget;
+                trackTarget.boundingBox = ctx.state.trackingBox;
+                trackTarget.confidence = ctx.state.trackingConfidence;
+                
+                emit trackingUpdated(cameraId, trackTarget);
+            }
+        }, Qt::QueuedConnection);
+        
+        connect(m_aiTrackingService, &AITrackingService::trackingStateChanged,
+                this, [this](quint8 cameraId, AITrackingState state) {
+            QMutexLocker locker(&m_mutex);
+            if (m_cameras.contains(cameraId)) {
+                auto& ctx = m_cameras[cameraId];
+                // 根据AI跟踪状态更新相机状态
+                if (state == AITrackingState::Tracking) {
+                    ctx.state.isTracking = true;
+                    ctx.state.controlMode = CameraControlMode::AutoTrack;
+                } else if (state == AITrackingState::TrackingLost || 
+                           state == AITrackingState::TrackingFailed ||
+                           state == AITrackingState::Idle) {
+                    ctx.state.isTracking = false;
+                }
+                emit cameraStateChanged(cameraId, ctx.state);
+            }
+        }, Qt::QueuedConnection);
+        
+        connect(m_aiTrackingService, &AITrackingService::trackingLost,
+                this, [this](quint8 cameraId) {
+            QMutexLocker locker(&m_mutex);
+            if (m_cameras.contains(cameraId)) {
+                auto& ctx = m_cameras[cameraId];
+                ctx.state.isTracking = false;
+                ctx.state.trackingBox = QRectF();
+                ctx.state.trackingConfidence = 0.0f;
+                emit trackingLost(cameraId);
+            }
+        }, Qt::QueuedConnection);
+        
+        connect(m_aiTrackingService, &AITrackingService::trackerError,
+                this, [this](quint8 cameraId, const QString& error) {
+            qWarning() << "[CameraService] AI跟踪器错误:" << cameraId << error;
+            emit cameraError(cameraId, error);
+        }, Qt::QueuedConnection);
+        
+        qDebug() << "[CameraService] AITrackingService已注入并连接信号";
+    } else {
+        qDebug() << "[CameraService] AITrackingService已清除";
+    }
 }
 
 CameraService::~CameraService()
@@ -296,21 +365,37 @@ void CameraService::reloadCameraConfigs()
         params.ip = cameraObj.value("ip").toString();
         params.port = static_cast<quint16>(cameraObj.value("port").toInt(37260));
         params.rtsp_url = cameraObj.value("rtsp_url").toString();
-        params.username = cameraObj.value("username").toString();
-        params.password = cameraObj.value("password").toString();
         params.resolution = cameraObj.value("resolution").toString("1920x1080");
         params.frameRate = static_cast<quint8>(cameraObj.value("frameRate").toInt(25));
         params.codec = cameraObj.value("codec").toString("h264");
         params.flip_vertical = cameraObj.value("flip_vertical").toBool(false);
-        params.max_retry = static_cast<quint8>(cameraObj.value("max_retry").toInt(5));
         params.retry_interval_ms = static_cast<quint16>(cameraObj.value("retry_interval_ms").toInt(300));
         params.recording_path = cameraObj.value("recording_path").toString("/tmp/recordings");
+        
+        // 解析AI跟踪配置 (Requirements: 3.1, 3.2, 3.3)
+        AITrackingConfig aiTrackingConfig;
+        if (cameraObj.contains("ai_tracking")) {
+            QJsonObject aiTrackingObj = cameraObj.value("ai_tracking").toObject();
+            aiTrackingConfig.enabled = aiTrackingObj.value("enabled").toBool(false);
+            aiTrackingConfig.type = aiTrackingObj.value("type").toString("hardware");
+            aiTrackingConfig.aiModuleIp = aiTrackingObj.value("ip").toString();
+            aiTrackingConfig.aiModulePort = static_cast<quint16>(aiTrackingObj.value("port").toInt(37260));
+            
+            qDebug() << "[CameraService] 相机" << params.camera_id << "AI跟踪配置:"
+                     << "enabled=" << aiTrackingConfig.enabled
+                     << "type=" << aiTrackingConfig.type
+                     << "ip=" << aiTrackingConfig.aiModuleIp
+                     << "port=" << aiTrackingConfig.aiModulePort;
+        }
         
         // 注册或最小化热更
         quint8 camId = params.camera_id;
         if (!m_cameras.contains(camId)) {
             if (!registerCamera(camId, params)) {
                 qWarning() << "[CameraService] 注册相机失败:" << params.id;
+            } else {
+                // 新注册相机：注册AI跟踪器 (Requirements: 3.1, 3.2)
+                registerAITrackerForCamera(camId, aiTrackingConfig);
             }
         } else {
             // 已注册：计算差异并按映射采取动作
@@ -324,10 +409,8 @@ void CameraService::reloadCameraConfigs()
             if (old.codec != params.codec) { diffs << QString("codec: %1 -> %2").arg(old.codec, params.codec); needDecoderRestart = true; }
             if (old.resolution != params.resolution) { diffs << QString("resolution: %1 -> %2").arg(old.resolution, params.resolution); needDecoderRestart = true; }
             if (old.frameRate != params.frameRate) { diffs << QString("frameRate: %1 -> %2").arg(old.frameRate).arg(params.frameRate); needDecoderRestart = true; }
-            if (old.username != params.username || old.password != params.password) { diffs << "auth changed"; needDecoderRestart = true; }
-
             if (old.ip != params.ip || old.port != params.port) { diffs << QString("udp: %1:%2 -> %3:%4").arg(old.ip).arg(old.port).arg(params.ip).arg(params.port); needUdpReconnect = true; }
-            if (old.max_retry != params.max_retry || old.retry_interval_ms != params.retry_interval_ms) { diffs << QString("retry: %1/%2 -> %3/%4").arg(old.max_retry).arg(old.retry_interval_ms).arg(params.max_retry).arg(params.retry_interval_ms); needUdpReconnect = true; }
+            if (old.retry_interval_ms != params.retry_interval_ms) { diffs << QString("retry_interval: %1 -> %2").arg(old.retry_interval_ms).arg(params.retry_interval_ms); needUdpReconnect = true; }
 
             if (old.recording_path != params.recording_path) { diffs << QString("recording_path: %1 -> %2").arg(old.recording_path, params.recording_path); }
 
@@ -359,6 +442,9 @@ void CameraService::reloadCameraConfigs()
             if (!diffs.isEmpty()) {
                 qCInfo(cameraService) << QString("[CameraService] 相机%1参数变更: ").arg(camId) << diffs.join(", ");
             }
+            
+            // 热更新AI跟踪配置 (Requirements: 3.4)
+            registerAITrackerForCamera(camId, aiTrackingConfig);
 
             // 更新状态
             emit cameraStateChanged(camId, ctx.state);
@@ -395,15 +481,10 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
     
     // 配置Worker
     ctx.decoderWorker->setRtspUrl(ctx.params.rtsp_url);
-    ctx.decoderWorker->setMaxRetry(ctx.params.max_retry);
     ctx.decoderWorker->setHardwareAcceleration(true);  // 启用VAAPI硬件加速
     ctx.decoderWorker->setFlipVertical(ctx.params.flip_vertical);  // 设置是否翻转
     
-    if (!ctx.params.username.isEmpty()) {
-        ctx.decoderWorker->setAuthentication(ctx.params.username, ctx.params.password);
-    }
-    
-    // ✅ 关键修复：连接信号时显式指定Qt::QueuedConnection确保跨线程安全
+    // 接信号时显式指定Qt::QueuedConnection确保跨线程安全
     // （注意：必须在moveToThread之后，start之前连接）
     VideoDecoderWorker* worker = ctx.decoderWorker;  // 捕获指针
     
@@ -1237,14 +1318,47 @@ bool CameraService::startTracking(quint8 cameraId, const QRectF& bbox)
         return false;
     }
     
-    // 切换到自动跟踪模式
+    // 如果有AI跟踪服务且存在对应跟踪器，委托给AITrackingService处理
+    if (m_aiTrackingService && m_aiTrackingService->hasTracker(cameraId)) {
+        // 获取视频尺寸（从分辨率配置解析）
+        QSize videoSize(1920, 1080);  // 默认尺寸
+        QString resolution = ctx.params.resolution;
+        if (!resolution.isEmpty()) {
+            QStringList parts = resolution.split('x');
+            if (parts.size() == 2) {
+                videoSize = QSize(parts[0].toInt(), parts[1].toInt());
+            }
+        }
+        
+        qDebug() << "[CameraService] 委托AI跟踪服务启动跟踪:" << cameraId 
+                 << "bbox:" << bbox << "videoSize:" << videoSize;
+        
+        // 释放锁后调用AITrackingService（避免死锁）
+        locker.unlock();
+        
+        bool success = m_aiTrackingService->startTracking(cameraId, bbox, videoSize);
+        
+        if (success) {
+            // 重新获取锁更新状态
+            locker.relock();
+            if (m_cameras.contains(cameraId)) {
+                auto& ctxRef = m_cameras[cameraId];
+                ctxRef.state.controlMode = CameraControlMode::AutoTrack;
+                ctxRef.state.isTracking = true;
+                ctxRef.state.trackingBox = bbox;
+                emit cameraStateChanged(cameraId, ctxRef.state);
+            }
+        }
+        
+        return success;
+    }
+    
+    // 否则使用占位实现
     ctx.state.controlMode = CameraControlMode::AutoTrack;
     ctx.state.isTracking = true;
     ctx.state.trackingBox = bbox;
     
-    qDebug() << "[CameraService] 开始目标跟踪（占位）:" << cameraId << bbox;
-    
-    // TODO: 启动跟踪Worker
+    qDebug() << "[CameraService] 开始目标跟踪（占位实现）:" << cameraId << bbox;
     
     emit cameraStateChanged(cameraId, ctx.state);
     
@@ -1261,14 +1375,41 @@ bool CameraService::stopTracking(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
+    // 如果有AI跟踪服务且存在对应跟踪器，委托给AITrackingService处理
+    if (m_aiTrackingService && m_aiTrackingService->hasTracker(cameraId)) {
+        qDebug() << "[CameraService] 委托AI跟踪服务停止跟踪:" << cameraId;
+        
+        // 释放锁后调用AITrackingService（避免死锁）
+        locker.unlock();
+        
+        bool success = m_aiTrackingService->stopTracking(cameraId);
+        
+        // 重新获取锁更新状态
+        locker.relock();
+        if (m_cameras.contains(cameraId)) {
+            auto& ctxRef = m_cameras[cameraId];
+            // 恢复手动控制模式
+            ctxRef.state.controlMode = CameraControlMode::Manual;
+            ctxRef.state.isTracking = false;
+            ctxRef.state.trackingBox = QRectF();
+            ctxRef.state.trackingConfidence = 0.0f;
+            
+            emit cameraStateChanged(cameraId, ctxRef.state);
+            emit trackingLost(cameraId);
+        }
+        
+        return success;
+    }
+    
+    // 占位实现：恢复手动控制模式
+    ctx.state.controlMode = CameraControlMode::Manual;
     ctx.state.isTracking = false;
     ctx.state.trackingBox = QRectF();
     ctx.state.trackingConfidence = 0.0f;
     
-    qDebug() << "[CameraService] 停止目标跟踪:" << cameraId;
+    qDebug() << "[CameraService] 停止目标跟踪（占位实现）:" << cameraId;
     
-    // TODO: 停止跟踪Worker
-    
+    emit cameraStateChanged(cameraId, ctx.state);
     emit trackingLost(cameraId);
     
     return true;
@@ -1619,6 +1760,80 @@ void CameraService::checkVideoFrameTimeout(quint8 cameraId)
                                        LogLevel::Warning,
                                        QString("视频帧超时（%1ms无帧）").arg(msSinceLastFrame));
             }
+        }
+    }
+}
+
+// ==================== AI跟踪器注册 ====================
+
+void CameraService::registerAITrackerForCamera(quint8 cameraId, const AITrackingConfig& config)
+{
+    // 检查AITrackingService是否可用
+    if (!m_aiTrackingService) {
+        if (config.enabled) {
+            qCWarning(cameraService) << "[CameraService] AITrackingService未注入，无法注册AI跟踪器:"
+                                     << cameraId;
+        }
+        return;
+    }
+    
+    // 检查当前是否已有跟踪器
+    bool hasExistingTracker = m_aiTrackingService->hasTracker(cameraId);
+    
+    // 如果配置禁用，注销现有跟踪器
+    if (!config.enabled) {
+        if (hasExistingTracker) {
+            qCInfo(cameraService) << "[CameraService] AI跟踪已禁用，注销跟踪器:" << cameraId;
+            m_aiTrackingService->unregisterTracker(cameraId);
+            
+            if (logManager()) {
+                logManager()->logDevice(QString::number(cameraId), "camera", "ai_tracker_unregistered",
+                                       LogLevel::Info, "AI跟踪器已注销（配置禁用）");
+            }
+        }
+        return;
+    }
+    
+    // 检查配置类型是否为hardware
+    if (config.type != "hardware") {
+        qCWarning(cameraService) << "[CameraService] 不支持的AI跟踪类型:" << config.type
+                                 << "相机:" << cameraId;
+        return;
+    }
+    
+    // 验证配置有效性
+    if (!config.isValid()) {
+        qCWarning(cameraService) << "[CameraService] AI跟踪配置无效，相机:" << cameraId
+                                 << "ip=" << config.aiModuleIp
+                                 << "port=" << config.aiModulePort;
+        return;
+    }
+    
+    // 热更新：如果已有跟踪器，先注销再重新注册
+    if (hasExistingTracker) {
+        qCInfo(cameraService) << "[CameraService] 热更新AI跟踪器配置:" << cameraId;
+        m_aiTrackingService->unregisterTracker(cameraId);
+    }
+    
+    // 注册硬件AI跟踪器
+    if (m_aiTrackingService->registerHardwareTracker(cameraId, config)) {
+        qCInfo(cameraService) << "[CameraService] AI跟踪器注册成功:" << cameraId
+                              << "ip=" << config.aiModuleIp
+                              << "port=" << config.aiModulePort;
+        
+        if (logManager()) {
+            logManager()->logDevice(QString::number(cameraId), "camera", "ai_tracker_registered",
+                                   LogLevel::Info,
+                                   QString("AI跟踪器已注册（%1:%2）")
+                                       .arg(config.aiModuleIp)
+                                       .arg(config.aiModulePort));
+        }
+    } else {
+        qCWarning(cameraService) << "[CameraService] AI跟踪器注册失败:" << cameraId;
+        
+        if (logManager()) {
+            logManager()->logDevice(QString::number(cameraId), "camera", "ai_tracker_register_failed",
+                                   LogLevel::Warning, "AI跟踪器注册失败");
         }
     }
 }

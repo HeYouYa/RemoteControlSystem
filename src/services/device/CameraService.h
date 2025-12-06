@@ -3,6 +3,7 @@
 
 #include "../../common/base/BaseService.h"
 #include "../../common/types/CoreTypes.h"
+#include "../../common/types/AITrackingTypes.h"
 #include <QMap>
 #include <QMutex>
 #include <QImage>
@@ -15,6 +16,7 @@ namespace RCS {
 class CommunicationService;
 class VideoDecoderWorker;
 class RecordingContext;
+class AITrackingService;
 
 /**
  * @brief 相机服务
@@ -40,6 +42,13 @@ public:
      * @brief 设置通信服务依赖
      */
     void setCommunicationService(CommunicationService* communicationService);
+    
+    /**
+     * @brief 设置AI跟踪服务依赖
+     * @param aiService AI跟踪服务实例
+     * Requirements: 4.1
+     */
+    void setAITrackingService(AITrackingService* aiService);
     
     /**
      * @brief 注册相机
@@ -285,6 +294,15 @@ private:
     void updateVideoState(quint8 cameraId);
     void checkVideoFrameTimeout(quint8 cameraId);
     
+    // AI跟踪器注册方法
+    /**
+     * @brief 为相机注册AI跟踪器
+     * @param cameraId 相机ID
+     * @param config AI跟踪配置
+     * Requirements: 3.1, 3.2, 3.3, 3.4
+     */
+    void registerAITrackerForCamera(quint8 cameraId, const AITrackingConfig& config);
+    
     // 成员变量
     QMap<quint8, CameraContext> m_cameras;      // 相机上下文映射
     mutable QMutex m_mutex;                     // 线程安全
@@ -293,6 +311,7 @@ private:
     
     // 依赖
     CommunicationService* m_communicationService;
+    AITrackingService* m_aiTrackingService = nullptr;
 };
 
 } // namespace RCS

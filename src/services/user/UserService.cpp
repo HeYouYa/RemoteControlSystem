@@ -1,6 +1,5 @@
 #include "UserService.h"
 #include "../../infrastructure/database/UserRepository.h"
-#include "../../events/UserEvents.h"
 #include "../../application/log/LogManager.h"
 #include "../../application/error/ErrorManager.h"
 #include "../../application/error/ErrorCode.h"
@@ -305,168 +304,179 @@ UserOperationResult UserService::logout(const QString& userId)
     return result;
 }
 
-// refreshToken, validateToken, getCurrentUser 方法已删除
-// 本地 SQLite 登录不需要 Token 机制
-
 // ==================== 用户管理 ====================
 
 UserOperationResult UserService::createUser(const UserInfo& userInfo, const QString& password)
 {
-    QMutexLocker locker(&m_mutex);
-    
     UserOperationResult result;
+    UserInfo newUserInfo;
+    bool shouldPublishEvent = false;
     
-    // 验证用户信息
-    QString errorMessage;
-    if (!validateUserInfo(userInfo, errorMessage)) {
-        result.success = false;
-        result.message = errorMessage;
-        return result;
-    }
-    
-    // 验证密码强度
-    if (!validatePasswordStrength(password, errorMessage)) {
-        result.success = false;
-        result.message = errorMessage;
-        return result;
-    }
-    
-    // 检查用户名是否已存在
-    if (m_repository->usernameExists(userInfo.username)) {
-        result.success = false;
-        result.message = "用户名已存在";
-        return result;
-    }
-    
-    // 生成密码哈希
-    QString salt = generateSalt();
-    QString passwordHash = hashPassword(password, salt);
-    
-    // 创建用户
-    UserInfo newUserInfo = userInfo;
-    if (newUserInfo.userId.isEmpty()) {
-        newUserInfo.userId = generateUuid();
-    }
-    if (newUserInfo.createdTime.isNull()) {
-        newUserInfo.createdTime = QDateTime::currentDateTime();
-    }
-    
-    if (!m_repository->createUser(newUserInfo, passwordHash, salt)) {
-        result.success = false;
-        result.message = "创建用户失败";
+    {
+        QMutexLocker locker(&m_mutex);
         
-        // 记录操作日志：创建失败
-        if (logManager()) {
-            logManager()->logOperation("system", "user_create", newUserInfo.username, 
-                                      "failure", "创建用户失败");
+        // 验证用户信息
+        QString errorMessage;
+        if (!validateUserInfo(userInfo, errorMessage)) {
+            result.success = false;
+            result.message = errorMessage;
+            return result;
         }
         
-        return result;
+        // 验证密码强度
+        if (!validatePasswordStrength(password, errorMessage)) {
+            result.success = false;
+            result.message = errorMessage;
+            return result;
+        }
+        
+        // 检查用户名是否已存在
+        if (m_repository->usernameExists(userInfo.username)) {
+            result.success = false;
+            result.message = "用户名已存在";
+            return result;
+        }
+        
+        // 生成密码哈希
+        QString salt = generateSalt();
+        QString passwordHash = hashPassword(password, salt);
+        
+        // 创建用户
+        newUserInfo = userInfo;
+        if (newUserInfo.userId.isEmpty()) {
+            newUserInfo.userId = generateUuid();
+        }
+        if (newUserInfo.createdTime.isNull()) {
+            newUserInfo.createdTime = QDateTime::currentDateTime();
+        }
+        
+        if (!m_repository->createUser(newUserInfo, passwordHash, salt)) {
+            result.success = false;
+            result.message = "创建用户失败";
+            
+            // 记录操作日志：创建失败
+            if (logManager()) {
+                logManager()->logOperation("system", "user_create", newUserInfo.username, 
+                                          "failure", "创建用户失败");
+            }
+            
+            return result;
+        }
+        
+        // 保存密码历史
+        m_repository->savePasswordHistory(newUserInfo.userId, passwordHash, salt);
+        
+        // 记录活动
+        UserActivity activity;
+        activity.activityId = generateUuid();
+        activity.userId = newUserInfo.userId;
+        activity.activityType = "create_user";
+        activity.description = QString("创建用户: %1").arg(newUserInfo.username);
+        activity.timestamp = QDateTime::currentDateTime();
+        m_repository->saveActivity(activity);
+        
+        // 记录操作日志：创建成功
+        if (logManager()) {
+            logManager()->logOperation(newUserInfo.userId, "user_create", newUserInfo.username,
+                                      "success", QString("创建用户成功: %1, 角色: %2")
+                                      .arg(newUserInfo.username)
+                                      .arg(static_cast<int>(newUserInfo.role)));
+        }
+        
+        result.success = true;
+        result.message = "用户创建成功";
+        result.data["userId"] = newUserInfo.userId;
+        shouldPublishEvent = true;
+    }
+    // 锁已释放，现在安全地发布事件
+    
+    if (shouldPublishEvent) {
+        publishUserInfoChanged(newUserInfo);
+        qInfo() << "用户创建成功:" << newUserInfo.username;
     }
     
-    // 保存密码历史
-    m_repository->savePasswordHistory(newUserInfo.userId, passwordHash, salt);
-    
-    // 记录活动
-    UserActivity activity;
-    activity.activityId = generateUuid();
-    activity.userId = newUserInfo.userId;
-    activity.activityType = "create_user";
-    activity.description = QString("创建用户: %1").arg(newUserInfo.username);
-    activity.timestamp = QDateTime::currentDateTime();
-    m_repository->saveActivity(activity);
-    
-    // 记录操作日志：创建成功
-    if (logManager()) {
-        logManager()->logOperation(newUserInfo.userId, "user_create", newUserInfo.username,
-                                  "success", QString("创建用户成功: %1, 角色: %2")
-                                  .arg(newUserInfo.username)
-                                  .arg(static_cast<int>(newUserInfo.role)));
-    }
-    
-    // 发布事件
-    publishUserInfoChanged(newUserInfo);
-    
-    result.success = true;
-    result.message = "用户创建成功";
-    result.data["userId"] = newUserInfo.userId;
-    
-    qInfo() << "用户创建成功:" << newUserInfo.username;
     return result;
 }
 
 UserOperationResult UserService::updateUser(const QString& userId, const UserInfo& userInfo)
 {
-    QMutexLocker locker(&m_mutex);
-    
     UserOperationResult result;
+    UserInfo updatedInfo;
+    bool shouldPublishEvent = false;
     
-    // 检查用户是否存在
-    if (!m_repository->userExists(userId)) {
-        result.success = false;
-        result.message = "用户不存在";
-        return result;
-    }
-    
-    // 验证用户信息
-    QString errorMessage;
-    if (!validateUserInfo(userInfo, errorMessage)) {
-        result.success = false;
-        result.message = errorMessage;
-        return result;
-    }
-    
-    // 更新用户信息
-    UserInfo updatedInfo = userInfo;
-    updatedInfo.userId = userId; // 确保ID不变
-    
-    // 获取旧的用户信息用于对比
-    UserInfo oldInfo = m_repository->getUserById(userId);
-    
-    if (!m_repository->updateUser(updatedInfo)) {
-        result.success = false;
-        result.message = "更新用户失败";
+    {
+        QMutexLocker locker(&m_mutex);
         
-        // 记录操作日志：更新失败
+        // 检查用户是否存在
+        if (!m_repository->userExists(userId)) {
+            result.success = false;
+            result.message = "用户不存在";
+            return result;
+        }
+        
+        // 验证用户信息
+        QString errorMessage;
+        if (!validateUserInfo(userInfo, errorMessage)) {
+            result.success = false;
+            result.message = errorMessage;
+            return result;
+        }
+        
+        // 更新用户信息
+        updatedInfo = userInfo;
+        updatedInfo.userId = userId; // 确保ID不变
+        
+        // 获取旧的用户信息用于对比
+        UserInfo oldInfo = m_repository->getUserById(userId);
+        
+        if (!m_repository->updateUser(updatedInfo)) {
+            result.success = false;
+            result.message = "更新用户失败";
+            
+            // 记录操作日志：更新失败
+            if (logManager()) {
+                logManager()->logOperation("system", "user_update", userId,
+                                          "failure", "更新用户失败");
+            }
+            
+            return result;
+        }
+        
+        // 记录活动
+        UserActivity activity;
+        activity.activityId = generateUuid();
+        activity.userId = userId;
+        activity.activityType = "update_user";
+        activity.description = QString("更新用户信息: %1").arg(userInfo.username);
+        activity.timestamp = QDateTime::currentDateTime();
+        m_repository->saveActivity(activity);
+        
+        // 记录操作日志：更新成功
         if (logManager()) {
-            logManager()->logOperation("system", "user_update", userId,
-                                      "failure", "更新用户失败");
+            logManager()->logOperation(userId, "user_update", userInfo.username,
+                                      "success", QString("更新用户成功: %1").arg(userInfo.username));
+            
+            // 如果修改了角色或权限，记录安全日志
+            if (oldInfo.role != updatedInfo.role || oldInfo.permissions != updatedInfo.permissions) {
+                logManager()->logSecurity("user_permission_changed", LogLevel::Warning, userId,
+                                         QString("用户 %1 的权限被修改，角色: %2->%3")
+                                         .arg(userInfo.username)
+                                         .arg(static_cast<int>(oldInfo.role))
+                                         .arg(static_cast<int>(updatedInfo.role)));
+            }
         }
         
-        return result;
+        result.success = true;
+        result.message = "用户更新成功";
+        shouldPublishEvent = true;
+    }
+    // 锁已释放，现在安全地发布事件
+    
+    if (shouldPublishEvent) {
+        publishUserInfoChanged(updatedInfo);
+        qInfo() << "用户更新成功:" << userId;
     }
     
-    // 记录活动
-    UserActivity activity;
-    activity.activityId = generateUuid();
-    activity.userId = userId;
-    activity.activityType = "update_user";
-    activity.description = QString("更新用户信息: %1").arg(userInfo.username);
-    activity.timestamp = QDateTime::currentDateTime();
-    m_repository->saveActivity(activity);
-    
-    // 记录操作日志：更新成功
-    if (logManager()) {
-        logManager()->logOperation(userId, "user_update", userInfo.username,
-                                  "success", QString("更新用户成功: %1").arg(userInfo.username));
-        
-        // 如果修改了角色或权限，记录安全日志
-        if (oldInfo.role != updatedInfo.role || oldInfo.permissions != updatedInfo.permissions) {
-            logManager()->logSecurity("user_permission_changed", LogLevel::Warning, userId,
-                                     QString("用户 %1 的权限被修改，角色: %2->%3")
-                                     .arg(userInfo.username)
-                                     .arg(static_cast<int>(oldInfo.role))
-                                     .arg(static_cast<int>(updatedInfo.role)));
-        }
-    }
-    
-    // 发布事件
-    publishUserInfoChanged(updatedInfo);
-    
-    result.success = true;
-    result.message = "用户更新成功";
-    
-    qInfo() << "用户更新成功:" << userId;
     return result;
 }
 
@@ -706,38 +716,44 @@ bool UserService::hasPermission(const QString& userId, Permission permission) co
 
 UserOperationResult UserService::setPermissions(const QString& userId, Permissions permissions)
 {
-    QMutexLocker locker(&m_mutex);
-    
     UserOperationResult result;
+    bool shouldPublishEvent = false;
     
-    if (!m_repository->userExists(userId)) {
-        result.success = false;
-        result.message = "用户不存在";
-        return result;
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        if (!m_repository->userExists(userId)) {
+            result.success = false;
+            result.message = "用户不存在";
+            return result;
+        }
+        
+        if (!m_repository->updatePermissions(userId, static_cast<int>(permissions))) {
+            result.success = false;
+            result.message = "权限更新失败";
+            return result;
+        }
+        
+        // 记录活动
+        UserActivity activity;
+        activity.activityId = generateUuid();
+        activity.userId = userId;
+        activity.activityType = "update_permissions";
+        activity.description = "更新用户权限";
+        activity.timestamp = QDateTime::currentDateTime();
+        m_repository->saveActivity(activity);
+        
+        result.success = true;
+        result.message = "权限更新成功";
+        shouldPublishEvent = true;
+    }
+    // 锁已释放，现在安全地发布事件
+    
+    if (shouldPublishEvent) {
+        publishUserPermissionsChanged(userId, permissions);
+        qInfo() << "用户权限更新:" << userId;
     }
     
-    if (!m_repository->updatePermissions(userId, static_cast<int>(permissions))) {
-        result.success = false;
-        result.message = "权限更新失败";
-        return result;
-    }
-    
-    // 记录活动
-    UserActivity activity;
-    activity.activityId = generateUuid();
-    activity.userId = userId;
-    activity.activityType = "update_permissions";
-    activity.description = "更新用户权限";
-    activity.timestamp = QDateTime::currentDateTime();
-    m_repository->saveActivity(activity);
-    
-    // 发布事件
-    publishUserPermissionsChanged(userId, permissions);
-    
-    result.success = true;
-    result.message = "权限更新成功";
-    
-    qInfo() << "用户权限更新:" << userId;
     return result;
 }
 
@@ -833,9 +849,6 @@ QList<UserActivity> UserService::getUserActivities(const QString& userId, int li
 }
 
 // ==================== 维护操作 ====================
-
-// cleanupExpiredTokens 方法已删除，不再需要
-
 int UserService::cleanupOldActivities(int daysToKeep)
 {
     QMutexLocker locker(&m_mutex);
@@ -949,44 +962,26 @@ void UserService::logLoginActivity(const QString& userId, bool success)
 
 void UserService::publishUserLoggedIn(const UserInfo& userInfo)
 {
-    // 发射 Qt 信号
+    // 只使用 Qt 信号通知
     emit userLoggedIn(userInfo);
-    
-    // 通过 EventBus 发布事件
-    if (eventBus()) {
-        auto event = std::make_shared<UserLoggedInEvent>(userInfo);
-        eventBus()->publish(event);
-        qDebug() << "UserService: 已发布 USER_LOGGED_IN 事件，用户:" << userInfo.username;
-    }
 }
 
 void UserService::publishUserLoggedOut(const QString& userId)
 {
-    // 发射 Qt 信号
+    // 只使用 Qt 信号通知
     emit userLoggedOut(userId);
-    
-    // 通过 EventBus 发布事件
-    if (eventBus()) {
-        auto event = std::make_shared<UserLoggedOutEvent>(userId);
-        eventBus()->publish(event);
-        qDebug() << "UserService: 已发布 USER_LOGGED_OUT 事件，用户ID:" << userId;
-    }
 }
 
 void UserService::publishUserInfoChanged(const UserInfo& userInfo)
 {
-    if (eventBus()) {
-        // TODO: 创建UserInfoChangedEvent并发布
-        emit userInfoChanged(userInfo);
-    }
+    // 只使用 Qt 信号通知
+    emit userInfoChanged(userInfo);
 }
 
 void UserService::publishUserPermissionsChanged(const QString& userId, Permissions permissions)
 {
-    if (eventBus()) {
-        // TODO: 创建UserPermissionsChangedEvent并发布
-        emit userPermissionsChanged(userId, permissions);
-    }
+    // 只使用 Qt 信号通知
+    emit userPermissionsChanged(userId, permissions);
 }
 
 void UserService::onCleanupTimer()

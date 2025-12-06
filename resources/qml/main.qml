@@ -36,7 +36,7 @@ ApplicationWindow {
             if (newView === "login") {
                 // 返回登录界面
                 if (stackView.depth > 1) {
-                    stackView.pop()
+                    stackView.pop(null)
                 }
             } else if (newView === "operation") {
                 // 进入操作员界面
@@ -367,7 +367,8 @@ ApplicationWindow {
     // 监听ErrorManager的errorOccurred信号（QML友好）
     Connections {
         target: errorManager
-        enabled: typeof errorManager !== 'undefined'
+        // 只在用户已登录时显示错误通知，避免登出时显示设备断开等错误
+        enabled: typeof errorManager !== 'undefined' && viewModel && viewModel.isLoggedIn
         
         function onErrorOccurred(errorData) {
             console.log("[GlobalNotification] 收到错误报告:", errorData.message)

@@ -101,6 +101,12 @@ void CamerasViewModel::initialize(QQmlApplicationEngine* engine)
     connect(m_cameraService, &CameraService::videoFrameReady,
             this, &CamerasViewModel::onVideoFrameReceived);
     
+    // 连接 AI跟踪信号 (Requirements: 4.1)
+    connect(m_cameraService, &CameraService::trackingUpdated,
+            this, &CamerasViewModel::onTrackingUpdated);
+    connect(m_cameraService, &CameraService::trackingLost,
+            this, &CamerasViewModel::onTrackingLost);
+    
     // 注册 ImageProvider 到 QML 引擎
     if (m_engine) {
         for (int cameraId = 1; cameraId <= CAMERA_COUNT; ++cameraId) {
@@ -321,6 +327,181 @@ void CamerasViewModel::stopRecording(int cameraId)
     }
     
     m_cameraService->stopRecording(static_cast<quint8>(cameraId));
+}
+
+// ========== AI跟踪控制 ==========
+
+bool CamerasViewModel::startTracking(int cameraId, qreal x, qreal y, qreal width, qreal height)
+{
+    // 验证相机ID (Requirements: 4.2)
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::startTracking - Invalid cameraId:" << cameraId;
+        return false;
+    }
+    
+    // 验证bbox有效性 - 宽高必须 >= 10像素 (Requirements: 1.6)
+    if (width < 10.0 || height < 10.0) {
+        qWarning() << "CamerasViewModel::startTracking - Invalid bbox: width=" << width << "height=" << height;
+        return false;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::startTracking - CameraService not set";
+        return false;
+    }
+    
+    // 退出框选模式
+    if (m_selectionModeCameraId == cameraId) {
+        m_selectionModeCameraId = -1;
+        emit selectionModeChanged();
+    }
+    
+    // 调用CameraService启动跟踪 (Requirements: 4.2)
+    QRectF bbox(x, y, width, height);
+    bool result = m_cameraService->startTracking(static_cast<quint8>(cameraId), bbox);
+    
+    if (result) {
+        // 更新跟踪状态为tracking
+        m_trackingStates[cameraId] = QStringLiteral("tracking");
+        emit trackingStateChanged(cameraId, QStringLiteral("tracking"));
+        qDebug() << "CamerasViewModel::startTracking - Started tracking for camera" << cameraId;
+    }
+    
+    return result;
+}
+
+bool CamerasViewModel::stopTracking(int cameraId)
+{
+    // 验证相机ID (Requirements: 4.3)
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::stopTracking - Invalid cameraId:" << cameraId;
+        return false;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::stopTracking - CameraService not set";
+        return false;
+    }
+    
+    // 调用CameraService停止跟踪 (Requirements: 4.3)
+    bool result = m_cameraService->stopTracking(static_cast<quint8>(cameraId));
+    
+    if (result) {
+        // 更新跟踪状态为idle
+        m_trackingStates[cameraId] = QStringLiteral("idle");
+        m_trackingBoxes.remove(cameraId);
+        emit trackingStateChanged(cameraId, QStringLiteral("idle"));
+        qDebug() << "CamerasViewModel::stopTracking - Stopped tracking for camera" << cameraId;
+    }
+    
+    return result;
+}
+
+void CamerasViewModel::enterSelectionMode(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::enterSelectionMode - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    // 如果已经在其他相机的框选模式，先退出
+    if (m_selectionModeCameraId != -1 && m_selectionModeCameraId != cameraId) {
+        m_trackingStates[m_selectionModeCameraId] = QStringLiteral("idle");
+        emit trackingStateChanged(m_selectionModeCameraId, QStringLiteral("idle"));
+    }
+    
+    m_selectionModeCameraId = cameraId;
+    m_trackingStates[cameraId] = QStringLiteral("selecting");
+    
+    emit selectionModeChanged();
+    emit trackingStateChanged(cameraId, QStringLiteral("selecting"));
+    
+    qDebug() << "CamerasViewModel::enterSelectionMode - Camera" << cameraId << "entered selection mode";
+}
+
+void CamerasViewModel::exitSelectionMode(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::exitSelectionMode - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (m_selectionModeCameraId == cameraId) {
+        m_selectionModeCameraId = -1;
+        m_trackingStates[cameraId] = QStringLiteral("idle");
+        
+        emit selectionModeChanged();
+        emit trackingStateChanged(cameraId, QStringLiteral("idle"));
+        
+        qDebug() << "CamerasViewModel::exitSelectionMode - Camera" << cameraId << "exited selection mode";
+    }
+}
+
+bool CamerasViewModel::isSelectionMode() const
+{
+    return m_selectionModeCameraId != -1;
+}
+
+QString CamerasViewModel::getTrackingState(int cameraId) const
+{
+    if (!isValidCameraId(cameraId)) {
+        return QStringLiteral("idle");
+    }
+    
+    return m_trackingStates.value(cameraId, QStringLiteral("idle"));
+}
+
+QVariantMap CamerasViewModel::getTrackingBox(int cameraId) const
+{
+    if (!isValidCameraId(cameraId)) {
+        return QVariantMap();
+    }
+    
+    return m_trackingBoxes.value(cameraId, QVariantMap());
+}
+
+// ========== AI跟踪信号处理 ==========
+
+void CamerasViewModel::onTrackingUpdated(quint8 cameraId, const TrackingTarget& target)
+{
+    if (!isValidCameraId(cameraId)) {
+        return;
+    }
+    
+    // 构建跟踪框数据 (Requirements: 4.4)
+    QVariantMap box;
+    box[QStringLiteral("x")] = target.boundingBox.x();
+    box[QStringLiteral("y")] = target.boundingBox.y();
+    box[QStringLiteral("width")] = target.boundingBox.width();
+    box[QStringLiteral("height")] = target.boundingBox.height();
+    box[QStringLiteral("confidence")] = static_cast<double>(target.confidence);
+    
+    m_trackingBoxes[cameraId] = box;
+    
+    // 确保状态为tracking
+    if (m_trackingStates.value(cameraId) != QStringLiteral("tracking")) {
+        m_trackingStates[cameraId] = QStringLiteral("tracking");
+        emit trackingStateChanged(cameraId, QStringLiteral("tracking"));
+    }
+    
+    // 发出跟踪更新信号 (Requirements: 4.4)
+    emit trackingUpdated(cameraId, box);
+}
+
+void CamerasViewModel::onTrackingLost(quint8 cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        return;
+    }
+    
+    // 更新状态为lost (Requirements: 4.5)
+    m_trackingStates[cameraId] = QStringLiteral("lost");
+    m_trackingBoxes.remove(cameraId);
+    
+    emit trackingStateChanged(cameraId, QStringLiteral("lost"));
+    emit trackingLost(cameraId);
+    
+    qDebug() << "CamerasViewModel::onTrackingLost - Tracking lost for camera" << cameraId;
 }
 
 // ========== Protected 方法 ==========

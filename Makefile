@@ -77,6 +77,8 @@ SOURCES       = src/main.cpp \
 		src/services/device/workers/VideoEncoderTask.cpp \
 		src/services/user/UserService.cpp \
 		src/services/input/JoystickService.cpp \
+		src/services/ai/AITrackingService.cpp \
+		src/services/ai/HardwareAITracker.cpp \
 		src/infrastructure/serialport/SerialPortManager.cpp \
 		src/infrastructure/serialport/MessageProtocol.cpp \
 		src/infrastructure/udp/UdpManager.cpp \
@@ -86,6 +88,7 @@ SOURCES       = src/main.cpp \
 		src/domain/devices/camera/codecs/CameraCodec.cpp \
 		src/domain/devices/motor/codecs/MotorCodec.cpp \
 		src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
+		src/domain/devices/ai/codecs/AITrackingCodec.cpp \
 		src/viewmodels/testing/SerialTestViewModel.cpp \
 		src/viewmodels/testing/MotorTestViewModel.cpp \
 		src/viewmodels/testing/CylinderTestViewModel.cpp \
@@ -138,6 +141,8 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_VideoDecoderWorker.cpp \
 		build/release/moc/moc_UserService.cpp \
 		build/release/moc/moc_JoystickService.cpp \
+		build/release/moc/moc_AITrackingService.cpp \
+		build/release/moc/moc_HardwareAITracker.cpp \
 		build/release/moc/moc_SerialPortManager.cpp \
 		build/release/moc/moc_MessageProtocol.cpp \
 		build/release/moc/moc_UdpManager.cpp \
@@ -199,6 +204,8 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/VideoEncoderTask.o \
 		build/release/obj/UserService.o \
 		build/release/obj/JoystickService.o \
+		build/release/obj/AITrackingService.o \
+		build/release/obj/HardwareAITracker.o \
 		build/release/obj/SerialPortManager.o \
 		build/release/obj/MessageProtocol.o \
 		build/release/obj/UdpManager.o \
@@ -208,6 +215,7 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/CameraCodec.o \
 		build/release/obj/MotorCodec.o \
 		build/release/obj/CylinderCodec.o \
+		build/release/obj/AITrackingCodec.o \
 		build/release/obj/SerialTestViewModel.o \
 		build/release/obj/MotorTestViewModel.o \
 		build/release/obj/CylinderTestViewModel.o \
@@ -261,6 +269,8 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_VideoDecoderWorker.o \
 		build/release/obj/moc_UserService.o \
 		build/release/obj/moc_JoystickService.o \
+		build/release/obj/moc_AITrackingService.o \
+		build/release/obj/moc_HardwareAITracker.o \
 		build/release/obj/moc_SerialPortManager.o \
 		build/release/obj/moc_MessageProtocol.o \
 		build/release/obj/moc_UdpManager.o \
@@ -436,6 +446,8 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/services/device/workers/VideoEncoderTask.h \
 		src/services/user/UserService.h \
 		src/services/input/JoystickService.h \
+		src/services/ai/AITrackingService.h \
+		src/services/ai/HardwareAITracker.h \
 		src/infrastructure/serialport/SerialPortManager.h \
 		src/infrastructure/serialport/MessageProtocol.h \
 		src/infrastructure/udp/UdpManager.h \
@@ -445,6 +457,8 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/domain/devices/camera/codecs/CameraCodec.h \
 		src/domain/devices/motor/codecs/MotorCodec.h \
 		src/domain/devices/cylinder/codecs/CylinderCodec.h \
+		src/domain/devices/ai/codecs/AITrackingCodec.h \
+		src/common/types/AITrackingTypes.h \
 		src/events/ConfigEvents.h \
 		src/events/UserEvents.h \
 		src/events/LogEvents.h \
@@ -501,6 +515,8 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/services/device/workers/VideoEncoderTask.cpp \
 		src/services/user/UserService.cpp \
 		src/services/input/JoystickService.cpp \
+		src/services/ai/AITrackingService.cpp \
+		src/services/ai/HardwareAITracker.cpp \
 		src/infrastructure/serialport/SerialPortManager.cpp \
 		src/infrastructure/serialport/MessageProtocol.cpp \
 		src/infrastructure/udp/UdpManager.cpp \
@@ -510,6 +526,7 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/domain/devices/camera/codecs/CameraCodec.cpp \
 		src/domain/devices/motor/codecs/MotorCodec.cpp \
 		src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
+		src/domain/devices/ai/codecs/AITrackingCodec.cpp \
 		src/viewmodels/testing/SerialTestViewModel.cpp \
 		src/viewmodels/testing/MotorTestViewModel.cpp \
 		src/viewmodels/testing/CylinderTestViewModel.cpp \
@@ -792,8 +809,8 @@ distdir: FORCE
 	$(COPY_FILE) --parents $(DIST) $(DISTDIR)/
 	$(COPY_FILE) --parents resources/qml.qrc $(DISTDIR)/
 	$(COPY_FILE) --parents /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp $(DISTDIR)/
-	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/event/EventBus.h src/core/CoreArchitecture.h src/application/bootstrap/ApplicationBootstrap.h src/application/lifecycle/ServiceLifecycleManager.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseEvent.h src/common/base/BaseService.h src/viewmodels/base/BaseViewModel.h src/viewmodels/base/BaseMultiDeviceViewModel.h src/common/interfaces/IEvent.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/communication/UdpConnectionInstance.h src/services/device/MotorService.h src/services/device/CylinderService.h src/services/device/CameraService.h src/services/device/workers/VideoDecoderWorker.h src/services/device/workers/VideoEncoderTask.h src/services/user/UserService.h src/services/input/JoystickService.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/udp/UdpManager.h src/infrastructure/database/UserRepository.h src/infrastructure/database/LogRepository.h src/infrastructure/database/DatabaseUtils.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/events/ConfigEvents.h src/events/UserEvents.h src/events/LogEvents.h src/viewmodels/testing/SerialTestViewModel.h src/viewmodels/testing/MotorTestViewModel.h src/viewmodels/testing/CylinderTestViewModel.h src/viewmodels/testing/CameraTestViewModel.h src/viewmodels/testing/DeviceConfigTestViewModel.h src/viewmodels/testing/UdpTestViewModel.h src/viewmodels/auth/LoginViewModel.h src/viewmodels/root/RootViewModel.h src/viewmodels/factory/ViewModelFactory.h src/viewmodels/UserManagementViewModel.h src/viewmodels/LogViewModel.h src/viewmodels/SystemStateViewModel.h src/viewmodels/ThreeDSceneAdapter.h src/viewmodels/ThreeDViewModel.h src/viewmodels/VideoImageProvider.h src/viewmodels/OperationViewModel.h src/viewmodels/AutoModeViewModel.h src/infrastructure/input/JoystickHardware.h src/viewmodels/communication/SerialPortsViewModel.h src/viewmodels/communication/UdpConnectionsViewModel.h src/viewmodels/communication/CommunicationStatusViewModel.h src/viewmodels/communication/ConnectionManagerViewModel.h src/viewmodels/devices/DeviceStatusViewModel.h src/viewmodels/devices/MotorsViewModel.h src/viewmodels/devices/CylindersViewModel.h src/viewmodels/devices/CamerasViewModel.h src/viewmodels/devices/JoysticksViewModel.h src/viewmodels/configuration/DeviceConfigViewModel.h src/viewmodels/operation/ManualModeViewModel.h $(DISTDIR)/
-	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/event/EventBus.cpp src/core/CoreArchitecture.cpp src/common/base/BaseService.cpp src/viewmodels/base/BaseViewModel.cpp src/viewmodels/base/BaseMultiDeviceViewModel.cpp src/application/bootstrap/ApplicationBootstrap.cpp src/application/lifecycle/ServiceLifecycleManager.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/communication/UdpConnectionInstance.cpp src/services/device/MotorService.cpp src/services/device/CylinderService.cpp src/services/device/CameraService.cpp src/services/device/workers/VideoDecoderWorker.cpp src/services/device/workers/VideoEncoderTask.cpp src/services/user/UserService.cpp src/services/input/JoystickService.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/udp/UdpManager.cpp src/infrastructure/database/UserRepository.cpp src/infrastructure/database/LogRepository.cpp src/infrastructure/database/DatabaseUtils.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/viewmodels/testing/SerialTestViewModel.cpp src/viewmodels/testing/MotorTestViewModel.cpp src/viewmodels/testing/CylinderTestViewModel.cpp src/viewmodels/testing/CameraTestViewModel.cpp src/viewmodels/testing/DeviceConfigTestViewModel.cpp src/viewmodels/testing/UdpTestViewModel.cpp src/viewmodels/auth/LoginViewModel.cpp src/viewmodels/root/RootViewModel.cpp src/viewmodels/factory/ViewModelFactory.cpp src/viewmodels/UserManagementViewModel.cpp src/viewmodels/LogViewModel.cpp src/viewmodels/SystemStateViewModel.cpp src/viewmodels/ThreeDSceneAdapter.cpp src/viewmodels/ThreeDViewModel.cpp src/viewmodels/VideoImageProvider.cpp src/viewmodels/OperationViewModel.cpp src/viewmodels/AutoModeViewModel.cpp src/infrastructure/input/JoystickHardware.cpp src/viewmodels/communication/SerialPortsViewModel.cpp src/viewmodels/communication/UdpConnectionsViewModel.cpp src/viewmodels/communication/CommunicationStatusViewModel.cpp src/viewmodels/communication/ConnectionManagerViewModel.cpp src/viewmodels/devices/DeviceStatusViewModel.cpp src/viewmodels/devices/MotorsViewModel.cpp src/viewmodels/devices/CylindersViewModel.cpp src/viewmodels/devices/CamerasViewModel.cpp src/viewmodels/devices/JoysticksViewModel.cpp src/viewmodels/configuration/DeviceConfigViewModel.cpp src/viewmodels/operation/ManualModeViewModel.cpp $(DISTDIR)/
+	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/event/EventBus.h src/core/CoreArchitecture.h src/application/bootstrap/ApplicationBootstrap.h src/application/lifecycle/ServiceLifecycleManager.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseEvent.h src/common/base/BaseService.h src/viewmodels/base/BaseViewModel.h src/viewmodels/base/BaseMultiDeviceViewModel.h src/common/interfaces/IEvent.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/communication/UdpConnectionInstance.h src/services/device/MotorService.h src/services/device/CylinderService.h src/services/device/CameraService.h src/services/device/workers/VideoDecoderWorker.h src/services/device/workers/VideoEncoderTask.h src/services/user/UserService.h src/services/input/JoystickService.h src/services/ai/AITrackingService.h src/services/ai/HardwareAITracker.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/udp/UdpManager.h src/infrastructure/database/UserRepository.h src/infrastructure/database/LogRepository.h src/infrastructure/database/DatabaseUtils.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/domain/devices/ai/codecs/AITrackingCodec.h src/common/types/AITrackingTypes.h src/events/ConfigEvents.h src/events/UserEvents.h src/events/LogEvents.h src/viewmodels/testing/SerialTestViewModel.h src/viewmodels/testing/MotorTestViewModel.h src/viewmodels/testing/CylinderTestViewModel.h src/viewmodels/testing/CameraTestViewModel.h src/viewmodels/testing/DeviceConfigTestViewModel.h src/viewmodels/testing/UdpTestViewModel.h src/viewmodels/auth/LoginViewModel.h src/viewmodels/root/RootViewModel.h src/viewmodels/factory/ViewModelFactory.h src/viewmodels/UserManagementViewModel.h src/viewmodels/LogViewModel.h src/viewmodels/SystemStateViewModel.h src/viewmodels/ThreeDSceneAdapter.h src/viewmodels/ThreeDViewModel.h src/viewmodels/VideoImageProvider.h src/viewmodels/OperationViewModel.h src/viewmodels/AutoModeViewModel.h src/infrastructure/input/JoystickHardware.h src/viewmodels/communication/SerialPortsViewModel.h src/viewmodels/communication/UdpConnectionsViewModel.h src/viewmodels/communication/CommunicationStatusViewModel.h src/viewmodels/communication/ConnectionManagerViewModel.h src/viewmodels/devices/DeviceStatusViewModel.h src/viewmodels/devices/MotorsViewModel.h src/viewmodels/devices/CylindersViewModel.h src/viewmodels/devices/CamerasViewModel.h src/viewmodels/devices/JoysticksViewModel.h src/viewmodels/configuration/DeviceConfigViewModel.h src/viewmodels/operation/ManualModeViewModel.h $(DISTDIR)/
+	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/event/EventBus.cpp src/core/CoreArchitecture.cpp src/common/base/BaseService.cpp src/viewmodels/base/BaseViewModel.cpp src/viewmodels/base/BaseMultiDeviceViewModel.cpp src/application/bootstrap/ApplicationBootstrap.cpp src/application/lifecycle/ServiceLifecycleManager.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/communication/UdpConnectionInstance.cpp src/services/device/MotorService.cpp src/services/device/CylinderService.cpp src/services/device/CameraService.cpp src/services/device/workers/VideoDecoderWorker.cpp src/services/device/workers/VideoEncoderTask.cpp src/services/user/UserService.cpp src/services/input/JoystickService.cpp src/services/ai/AITrackingService.cpp src/services/ai/HardwareAITracker.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/udp/UdpManager.cpp src/infrastructure/database/UserRepository.cpp src/infrastructure/database/LogRepository.cpp src/infrastructure/database/DatabaseUtils.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/domain/devices/ai/codecs/AITrackingCodec.cpp src/viewmodels/testing/SerialTestViewModel.cpp src/viewmodels/testing/MotorTestViewModel.cpp src/viewmodels/testing/CylinderTestViewModel.cpp src/viewmodels/testing/CameraTestViewModel.cpp src/viewmodels/testing/DeviceConfigTestViewModel.cpp src/viewmodels/testing/UdpTestViewModel.cpp src/viewmodels/auth/LoginViewModel.cpp src/viewmodels/root/RootViewModel.cpp src/viewmodels/factory/ViewModelFactory.cpp src/viewmodels/UserManagementViewModel.cpp src/viewmodels/LogViewModel.cpp src/viewmodels/SystemStateViewModel.cpp src/viewmodels/ThreeDSceneAdapter.cpp src/viewmodels/ThreeDViewModel.cpp src/viewmodels/VideoImageProvider.cpp src/viewmodels/OperationViewModel.cpp src/viewmodels/AutoModeViewModel.cpp src/infrastructure/input/JoystickHardware.cpp src/viewmodels/communication/SerialPortsViewModel.cpp src/viewmodels/communication/UdpConnectionsViewModel.cpp src/viewmodels/communication/CommunicationStatusViewModel.cpp src/viewmodels/communication/ConnectionManagerViewModel.cpp src/viewmodels/devices/DeviceStatusViewModel.cpp src/viewmodels/devices/MotorsViewModel.cpp src/viewmodels/devices/CylindersViewModel.cpp src/viewmodels/devices/CamerasViewModel.cpp src/viewmodels/devices/JoysticksViewModel.cpp src/viewmodels/configuration/DeviceConfigViewModel.cpp src/viewmodels/operation/ManualModeViewModel.cpp $(DISTDIR)/
 
 
 clean: compiler_clean 
@@ -851,8 +868,11 @@ build/release/rcc/qrc_qml.cpp: resources/qml.qrc \
 		resources/qml/components/operation/OperationalThreeDView.qml \
 		resources/qml/components/operation/CameraControlPanel.qml \
 		resources/qml/components/operation/PtzButton.qml \
+		resources/qml/components/operation/AITrackingOverlay.qml \
+		resources/qml/components/operation/CameraVideoOverlay.qml \
 		resources/qml/components/operation/ParameterDisplayPanel.qml \
 		resources/qml/components/operation/Simple3DViewer.qml \
+		resources/qml/components/operation/qmldir \
 		resources/qml/components/operation/AutoControlPanel.qml \
 		resources/qml/components/operation/ActionButton.qml \
 		resources/qml/components/settings/SettingsTable.qml \
@@ -874,10 +894,10 @@ compiler_moc_predefs_clean:
 build/release/moc/moc_predefs.h: /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 	g++ -pipe -O2 -std=gnu++1z -Wall -Wextra -dM -E -o build/release/moc/moc_predefs.h /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 
-compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp
+compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_AITrackingService.cpp build/release/moc/moc_HardwareAITracker.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp
 compiler_moc_header_clean:
-	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp
-	-$(DEL_FILE) build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp
+	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_AITrackingService.cpp build/release/moc/moc_HardwareAITracker.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_UdpTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_ThreeDViewModel.cpp
+	-$(DEL_FILE) build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp
 build/release/moc/moc_ServiceContainer.cpp: src/core/container/ServiceContainer.h \
 		src/core/container/ServiceContainer_impl.h \
 		src/core/container/ServiceContainer.h \
@@ -1017,6 +1037,7 @@ build/release/moc/moc_CylinderService.cpp: src/services/device/CylinderService.h
 build/release/moc/moc_CameraService.cpp: src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
 		src/common/types/CoreTypes.h \
+		src/common/types/AITrackingTypes.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/device/CameraService.h -o build/release/moc/moc_CameraService.cpp
@@ -1041,6 +1062,19 @@ build/release/moc/moc_JoystickService.cpp: src/services/input/JoystickService.h 
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/input/JoystickService.h -o build/release/moc/moc_JoystickService.cpp
+
+build/release/moc/moc_AITrackingService.cpp: src/services/ai/AITrackingService.h \
+		src/common/base/BaseService.h \
+		src/common/types/AITrackingTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/ai/AITrackingService.h -o build/release/moc/moc_AITrackingService.cpp
+
+build/release/moc/moc_HardwareAITracker.cpp: src/services/ai/HardwareAITracker.h \
+		src/common/types/AITrackingTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/ai/HardwareAITracker.h -o build/release/moc/moc_HardwareAITracker.cpp
 
 build/release/moc/moc_SerialPortManager.cpp: src/infrastructure/serialport/SerialPortManager.h \
 		src/common/types/CoreTypes.h \
@@ -1121,6 +1155,7 @@ build/release/moc/moc_CameraTestViewModel.cpp: src/viewmodels/testing/CameraTest
 		src/common/types/CoreTypes.h \
 		src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
+		src/common/types/AITrackingTypes.h \
 		src/viewmodels/VideoImageProvider.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
@@ -1377,6 +1412,7 @@ build/release/obj/ApplicationBootstrap.o: src/application/bootstrap/ApplicationB
 		src/common/base/BaseService.h \
 		src/infrastructure/database/UserRepository.h \
 		src/infrastructure/serialport/SerialPortManager.h \
+		src/infrastructure/serialport/MessageProtocol.h \
 		src/infrastructure/udp/UdpManager.h \
 		src/events/UserEvents.h \
 		src/common/base/BaseEvent.h
@@ -1406,8 +1442,10 @@ build/release/obj/ServiceLifecycleManager.o: src/application/lifecycle/ServiceLi
 		src/services/device/MotorService.h \
 		src/services/device/CylinderService.h \
 		src/services/device/CameraService.h \
+		src/common/types/AITrackingTypes.h \
 		src/services/input/JoystickService.h \
-		src/infrastructure/input/JoystickHardware.h
+		src/infrastructure/input/JoystickHardware.h \
+		src/services/ai/AITrackingService.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ServiceLifecycleManager.o src/application/lifecycle/ServiceLifecycleManager.cpp
 
 build/release/obj/ConfigurationManager.o: src/application/config/ConfigurationManager.cpp src/application/config/ConfigurationManager.h \
@@ -1516,6 +1554,7 @@ build/release/obj/CylinderService.o: src/services/device/CylinderService.cpp src
 build/release/obj/CameraService.o: src/services/device/CameraService.cpp src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
 		src/common/types/CoreTypes.h \
+		src/common/types/AITrackingTypes.h \
 		src/services/communication/CommunicationService.h \
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h \
@@ -1524,6 +1563,7 @@ build/release/obj/CameraService.o: src/services/device/CameraService.cpp src/ser
 		src/infrastructure/serialport/MessageProtocol.h \
 		src/services/communication/UdpConnectionInstance.h \
 		src/infrastructure/udp/UdpManager.h \
+		src/services/ai/AITrackingService.h \
 		src/application/log/LogManager.h \
 		src/application/log/LogLevel.h \
 		src/application/log/LogFormatter.h \
@@ -1567,6 +1607,37 @@ build/release/obj/JoystickService.o: src/services/input/JoystickService.cpp src/
 		src/common/interfaces/IEvent.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/JoystickService.o src/services/input/JoystickService.cpp
 
+build/release/obj/AITrackingService.o: src/services/ai/AITrackingService.cpp src/services/ai/AITrackingService.h \
+		src/common/base/BaseService.h \
+		src/common/types/AITrackingTypes.h \
+		src/services/ai/HardwareAITracker.h \
+		src/services/communication/CommunicationService.h \
+		src/common/types/CoreTypes.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h \
+		src/services/communication/SerialConnectionInstance.h \
+		src/infrastructure/serialport/SerialPortManager.h \
+		src/infrastructure/serialport/MessageProtocol.h \
+		src/services/communication/UdpConnectionInstance.h \
+		src/infrastructure/udp/UdpManager.h \
+		src/application/error/ErrorCode.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/AITrackingService.o src/services/ai/AITrackingService.cpp
+
+build/release/obj/HardwareAITracker.o: src/services/ai/HardwareAITracker.cpp src/services/ai/HardwareAITracker.h \
+		src/common/types/AITrackingTypes.h \
+		src/domain/devices/ai/codecs/AITrackingCodec.h \
+		src/services/communication/CommunicationService.h \
+		src/common/base/BaseService.h \
+		src/common/types/CoreTypes.h \
+		src/core/event/EventBus.h \
+		src/common/interfaces/IEvent.h \
+		src/services/communication/SerialConnectionInstance.h \
+		src/infrastructure/serialport/SerialPortManager.h \
+		src/infrastructure/serialport/MessageProtocol.h \
+		src/services/communication/UdpConnectionInstance.h \
+		src/infrastructure/udp/UdpManager.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/HardwareAITracker.o src/services/ai/HardwareAITracker.cpp
+
 build/release/obj/SerialPortManager.o: src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/SerialPortManager.h \
 		src/common/types/CoreTypes.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SerialPortManager.o src/infrastructure/serialport/SerialPortManager.cpp
@@ -1608,6 +1679,10 @@ build/release/obj/CylinderCodec.o: src/domain/devices/cylinder/codecs/CylinderCo
 		src/infrastructure/serialport/MessageProtocol.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/CylinderCodec.o src/domain/devices/cylinder/codecs/CylinderCodec.cpp
 
+build/release/obj/AITrackingCodec.o: src/domain/devices/ai/codecs/AITrackingCodec.cpp src/domain/devices/ai/codecs/AITrackingCodec.h \
+		src/common/types/AITrackingTypes.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/AITrackingCodec.o src/domain/devices/ai/codecs/AITrackingCodec.cpp
+
 build/release/obj/SerialTestViewModel.o: src/viewmodels/testing/SerialTestViewModel.cpp src/viewmodels/testing/SerialTestViewModel.h \
 		src/infrastructure/serialport/SerialPortManager.h \
 		src/common/types/CoreTypes.h \
@@ -1639,6 +1714,7 @@ build/release/obj/CameraTestViewModel.o: src/viewmodels/testing/CameraTestViewMo
 		src/common/types/CoreTypes.h \
 		src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
+		src/common/types/AITrackingTypes.h \
 		src/viewmodels/VideoImageProvider.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/CameraTestViewModel.o src/viewmodels/testing/CameraTestViewModel.cpp
 
@@ -1711,6 +1787,7 @@ build/release/obj/ViewModelFactory.o: src/viewmodels/factory/ViewModelFactory.cp
 		src/services/device/MotorService.h \
 		src/services/device/CylinderService.h \
 		src/services/device/CameraService.h \
+		src/common/types/AITrackingTypes.h \
 		src/application/log/LogManager.h \
 		src/application/log/LogFormatter.h \
 		src/application/config/ConfigurationManager.h \
@@ -1774,6 +1851,7 @@ build/release/obj/AutoModeViewModel.o: src/viewmodels/AutoModeViewModel.cpp src/
 		src/viewmodels/testing/CameraTestViewModel.h \
 		src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
+		src/common/types/AITrackingTypes.h \
 		src/viewmodels/VideoImageProvider.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/AutoModeViewModel.o src/viewmodels/AutoModeViewModel.cpp
 
@@ -1847,6 +1925,7 @@ build/release/obj/DeviceStatusViewModel.o: src/viewmodels/devices/DeviceStatusVi
 		src/infrastructure/serialport/MessageProtocol.h \
 		src/services/device/CylinderService.h \
 		src/services/device/CameraService.h \
+		src/common/types/AITrackingTypes.h \
 		src/services/input/JoystickService.h \
 		src/infrastructure/input/JoystickHardware.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/DeviceStatusViewModel.o src/viewmodels/devices/DeviceStatusViewModel.cpp
@@ -1874,7 +1953,8 @@ build/release/obj/CamerasViewModel.o: src/viewmodels/devices/CamerasViewModel.cp
 		src/viewmodels/base/BaseViewModel.h \
 		src/common/types/CoreTypes.h \
 		src/services/device/CameraService.h \
-		src/common/base/BaseService.h
+		src/common/base/BaseService.h \
+		src/common/types/AITrackingTypes.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/CamerasViewModel.o src/viewmodels/devices/CamerasViewModel.cpp
 
 build/release/obj/JoysticksViewModel.o: src/viewmodels/devices/JoysticksViewModel.cpp src/viewmodels/devices/JoysticksViewModel.h \
@@ -1977,6 +2057,12 @@ build/release/obj/moc_UserService.o: build/release/moc/moc_UserService.cpp
 
 build/release/obj/moc_JoystickService.o: build/release/moc/moc_JoystickService.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_JoystickService.o build/release/moc/moc_JoystickService.cpp
+
+build/release/obj/moc_AITrackingService.o: build/release/moc/moc_AITrackingService.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_AITrackingService.o build/release/moc/moc_AITrackingService.cpp
+
+build/release/obj/moc_HardwareAITracker.o: build/release/moc/moc_HardwareAITracker.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_HardwareAITracker.o build/release/moc/moc_HardwareAITracker.cpp
 
 build/release/obj/moc_SerialPortManager.o: build/release/moc/moc_SerialPortManager.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_SerialPortManager.o build/release/moc/moc_SerialPortManager.cpp

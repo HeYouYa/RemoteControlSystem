@@ -77,6 +77,9 @@ SOURCES += \
     $$PWD/src/services/user/UserService.cpp \
     # 服务层 - 手柄服务
     $$PWD/src/services/input/JoystickService.cpp \
+    # 服务层 - AI跟踪服务
+    $$PWD/src/services/ai/AITrackingService.cpp \
+    $$PWD/src/services/ai/HardwareAITracker.cpp \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
@@ -90,6 +93,7 @@ SOURCES += \
     $$PWD/src/domain/devices/camera/codecs/CameraCodec.cpp \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.cpp \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
+    $$PWD/src/domain/devices/ai/codecs/AITrackingCodec.cpp \
     # 视图模型层
     $$PWD/src/viewmodels/testing/SerialTestViewModel.cpp \
     $$PWD/src/viewmodels/testing/MotorTestViewModel.cpp \
@@ -165,6 +169,9 @@ HEADERS += \
     $$PWD/src/services/user/UserService.h \
     # 服务层 - 手柄服务
     $$PWD/src/services/input/JoystickService.h \
+    # 服务层 - AI跟踪服务
+    $$PWD/src/services/ai/AITrackingService.h \
+    $$PWD/src/services/ai/HardwareAITracker.h \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \
@@ -178,6 +185,8 @@ HEADERS += \
     $$PWD/src/domain/devices/camera/codecs/CameraCodec.h \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.h \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.h \
+    $$PWD/src/domain/devices/ai/codecs/AITrackingCodec.h \
+    $$PWD/src/common/types/AITrackingTypes.h \
     # 事件
     $$PWD/src/events/ConfigEvents.h \
     $$PWD/src/events/UserEvents.h \

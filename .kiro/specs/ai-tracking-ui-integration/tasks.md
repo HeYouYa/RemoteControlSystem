@@ -1,0 +1,81 @@
+# Implementation Plan
+
+- [x] 1. 扩展CamerasViewModel跟踪接口
+  - [x] 1.1 在CamerasViewModel.h中添加跟踪相关声明
+    - 添加startTracking、stopTracking方法声明
+    - 添加enterSelectionMode、exitSelectionMode方法声明
+    - 添加getTrackingState、getTrackingBox方法声明
+    - 添加trackingUpdated、trackingLost、trackingStateChanged信号
+    - 添加跟踪状态成员变量
+    - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
+  - [x] 1.2 实现CamerasViewModel跟踪方法
+    - 实现startTracking（验证bbox并调用CameraService）
+    - 实现stopTracking（调用CameraService）
+    - 实现enterSelectionMode/exitSelectionMode
+    - 实现getTrackingState/getTrackingBox
+    - 连接CameraService的trackingUpdated和trackingLost信号
+    - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
+  - [ ]* 1.3 编写CamerasViewModel跟踪属性测试
+    - **Property 1: Invalid bbox rejection**
+    - **Property 2: startTracking delegation**
+    - **Property 3: trackingUpdated signal propagation**
+    - **Validates: Requirements 1.6, 4.2, 4.4**
+
+- [x] 2. Checkpoint - 确保ViewModel层测试通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 3. 创建AITrackingOverlay组件
+  - [x] 3.1 创建AITrackingOverlay.qml文件
+    - 实现基础布局（右上角定位，半透明背景）
+    - 实现状态显示（空闲/框选中/跟踪中/丢失）
+    - 实现置信度显示
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
+  - [x] 3.2 实现AITrackingOverlay按钮功能
+    - 实现"启动跟踪"按钮（空闲状态）
+    - 实现"停止跟踪"按钮（跟踪中状态）
+    - 实现"取消"按钮（框选模式）
+    - 实现"重新跟踪"按钮（丢失状态）
+    - 添加按钮点击信号
+    - _Requirements: 1.1, 3.1, 3.2, 3.4, 5.2, 5.3, 5.4, 5.5_
+  - [x] 3.3 实现AITrackingOverlay状态连接
+    - 连接CamerasViewModel的trackingStateChanged信号
+    - 连接CamerasViewModel的trackingUpdated信号
+    - 更新状态显示
+    - _Requirements: 2.5, 5.1_
+
+- [x] 4. 扩展CameraControlPanel框选功能
+  - [x] 4.1 添加框选交互MouseArea
+    - 添加框选状态属性（isSelecting, selectionRect）
+    - 实现鼠标按下、拖拽、释放事件处理
+    - 实现框选矩形预览
+    - _Requirements: 1.2, 1.3_
+  - [x] 4.2 实现跟踪框显示
+    - 添加跟踪框Rectangle组件
+    - 实现绿色（正常跟踪）和黄色（间歇丢失）样式
+    - 实现闪烁动画（丢失状态）
+    - _Requirements: 2.1, 2.2, 2.3, 2.4_
+  - [x] 4.3 实现确认对话框
+    - 创建确认对话框组件
+    - 实现确认后调用startTracking
+    - 实现取消后保持框选模式
+    - _Requirements: 1.4, 1.5_
+  - [x] 4.4 集成AITrackingOverlay到CameraControlPanel
+    - 在CameraControlPanel中添加AITrackingOverlay
+    - 连接AITrackingOverlay信号到ViewModel方法
+    - 同步框选模式状态
+    - _Requirements: 1.1, 3.1, 3.2, 3.3, 3.4_
+
+- [x] 5. 实现错误处理和提示
+  - [x] 5.1 添加错误提示组件
+    - 创建ToolTip错误提示
+    - 实现框选区域无效提示
+    - 实现跟踪丢失提示
+    - _Requirements: 1.6, 2.4_
+
+- [x] 6. 更新qmldir注册
+  - [x] 6.1 在operation/qmldir中注册AITrackingOverlay
+    - 添加AITrackingOverlay组件注册
+    - _Requirements: 5.1_
+
+- [x] 7. Final Checkpoint - 确保所有功能正常
+  - Ensure all tests pass, ask the user if questions arise.

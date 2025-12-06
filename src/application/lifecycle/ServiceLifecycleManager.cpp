@@ -9,6 +9,7 @@
 #include "../../services/device/CylinderService.h"
 #include "../../services/device/CameraService.h"
 #include "../../services/input/JoystickService.h"
+#include "../../services/ai/AITrackingService.h"
 #include <QLoggingCategory>
 #include <QSet>
 #include <functional>
@@ -77,13 +78,24 @@ void ServiceLifecycleManager::registerBusinessServiceDefinitions() {
         QStringList{"CommunicationService"}
     );
     
+    // AI跟踪服务 - AI目标跟踪
+    // Requirements: 4.1 - AITrackingService需要CommunicationService依赖
+    registerServiceDefinition(
+        "AITrackingService",
+        UserRole::Operator,
+        Permission::OperatorLevel,
+        "ai_tracking",
+        QStringList{"CommunicationService"}  // 依赖通信服务
+    );
+    
     // 相机服务 - 视频监控
+    // Requirements: 4.1 - CameraService需要AITrackingService依赖注入
     registerServiceDefinition(
         "CameraService",
         UserRole::Operator,
         Permission::OperatorLevel,
         "camera",
-        QStringList{"CommunicationService"}  // 依赖通信服务
+        QStringList{"CommunicationService", "AITrackingService"}  // 依赖通信服务和AI跟踪服务
     );
     
     // 手柄服务 - 设备控制输入
@@ -402,6 +414,22 @@ std::shared_ptr<BaseService> ServiceLifecycleManager::createServiceInstance(cons
             m_container->injectDependencies(cylinderService);  // 用具体类型注入
         }
     }
+    else if (serviceName == "AITrackingService") {
+        auto aiTrackingService = std::make_shared<AITrackingService>();
+        service = aiTrackingService;
+        // 注册具体类型到容器并立即注入依赖
+        if (m_container) {
+            m_container->registerService(aiTrackingService);
+            m_container->injectDependencies(aiTrackingService);  // 用具体类型注入
+            
+            // Requirements: 4.1 - 注入CommunicationService依赖
+            auto commService = m_container->getService<CommunicationService>();
+            if (commService) {
+                aiTrackingService->setCommunicationService(commService.get());
+                qCDebug(serviceLifecycleLog) << "  ✓ CommunicationService已注入到AITrackingService";
+            }
+        }
+    }
     else if (serviceName == "CameraService") {
         auto cameraService = std::make_shared<CameraService>();
         service = cameraService;
@@ -409,6 +437,13 @@ std::shared_ptr<BaseService> ServiceLifecycleManager::createServiceInstance(cons
         if (m_container) {
             m_container->registerService(cameraService);
             m_container->injectDependencies(cameraService);  // 用具体类型注入
+            
+            // Requirements: 4.1 - 注入AITrackingService依赖
+            auto aiTrackingService = m_container->getService<AITrackingService>();
+            if (aiTrackingService) {
+                cameraService->setAITrackingService(aiTrackingService.get());
+                qCDebug(serviceLifecycleLog) << "  ✓ AITrackingService已注入到CameraService";
+            }
         }
     }
     else if (serviceName == "JoystickService") {

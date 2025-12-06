@@ -193,15 +193,31 @@ void DeviceConfigViewModel::loadConfigFromManager()
         }
     }
     
-    // 解析路径配置
+    // 解析路径配置（只读取 model、logs、database）
     QJsonObject paths = config["paths"].toObject();
+    m_pathConfig.clear();
     if (!paths.isEmpty()) {
-        m_pathConfig = paths.toVariantMap();
-    } else {
-        // 设置默认路径配置
+        // 只读取需要的字段
+        if (paths.contains("model")) {
+            m_pathConfig["model"] = paths["model"].toString();
+        }
+        if (paths.contains("logs")) {
+            m_pathConfig["logs"] = paths["logs"].toString();
+        }
+        if (paths.contains("database")) {
+            m_pathConfig["database"] = paths["database"].toString();
+        }
+    }
+    
+    // 设置默认值（如果不存在）
+    if (!m_pathConfig.contains("model")) {
         m_pathConfig["model"] = "";
-        m_pathConfig["recording"] = "";
+    }
+    if (!m_pathConfig.contains("logs")) {
         m_pathConfig["logs"] = "";
+    }
+    if (!m_pathConfig.contains("database")) {
+        m_pathConfig["database"] = "";
     }
     
     setLoadingState(false);
@@ -455,18 +471,15 @@ bool DeviceConfigViewModel::setPathConfig(const QVariantMap& config)
 {
     qCDebug(deviceConfigViewModel) << "设置路径配置";
     
-    // 更新路径配置
+    // 只处理 model、logs、database 字段
     if (config.contains("model")) {
         m_pathConfig["model"] = config["model"].toString();
-    }
-    if (config.contains("recording")) {
-        m_pathConfig["recording"] = config["recording"].toString();
     }
     if (config.contains("logs")) {
         m_pathConfig["logs"] = config["logs"].toString();
     }
-    if (config.contains("config")) {
-        m_pathConfig["config"] = config["config"].toString();
+    if (config.contains("database")) {
+        m_pathConfig["database"] = config["database"].toString();
     }
     
     setHasUnsavedChanges(true);
@@ -669,9 +682,8 @@ bool DeviceConfigViewModel::saveConfig()
     
     qCDebug(deviceConfigViewModel) << "保存配置到文件";
     
-    // 构建配置 JSON
+    // 构建配置 JSON（不写入 version 字段）
     QJsonObject config;
-    config["version"] = "2.0";
     
     // 构建电机配置
     QJsonObject motors;
@@ -709,9 +721,19 @@ bool DeviceConfigViewModel::saveConfig()
     }
     config["cameras"] = camerasArray;
     
-    // 构建路径配置
+    // 构建路径配置（只写入 model、logs、database）
     if (!m_pathConfig.isEmpty()) {
-        config["paths"] = QJsonObject::fromVariantMap(m_pathConfig);
+        QJsonObject paths;
+        if (m_pathConfig.contains("model")) {
+            paths["model"] = m_pathConfig["model"].toString();
+        }
+        if (m_pathConfig.contains("logs")) {
+            paths["logs"] = m_pathConfig["logs"].toString();
+        }
+        if (m_pathConfig.contains("database")) {
+            paths["database"] = m_pathConfig["database"].toString();
+        }
+        config["paths"] = paths;
     }
     
     // 构建串口配置（从当前配置中获取）

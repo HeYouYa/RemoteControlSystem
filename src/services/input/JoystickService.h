@@ -102,9 +102,7 @@ public:
      */
     bool saveMappingConfig(const QString& filePath);
     bool setButtonMapping(int joystickId, int button, const DeviceMapping& mapping);
-    bool setAxisMapping(int joystickId, int axis, const DeviceMapping& mapping);
     DeviceMapping getButtonMapping(int joystickId, int button) const;
-    DeviceMapping getAxisMapping(int joystickId, int axis) const;
     void clearMappings();
     
     // ========== 轴值查询 ==========
@@ -166,7 +164,6 @@ private:
     
     // ========== 映射缓存 ==========
     QMap<QString, DeviceMapping> m_buttonMappings;  // key: "js{id}_btn{button}"
-    QMap<QString, DeviceMapping> m_axisMappings;    // key: "js{id}_axis{axis}"
     
     // ========== 轴值缓存 ==========
     QMap<QString, double> m_axisValues;             // key: "js{id}_axis{axis}" -> 当前轴值
@@ -179,7 +176,6 @@ private:
     
     // ========== 轴配置 ==========
     static constexpr int CONTROL_AXIS = 1;          // 控制轴编号（1=Y轴，前后推）
-    static constexpr bool PUBLISH_AXIS_EVENTS = false;  // 是否发布轴事件（频繁事件，建议关闭）
     
     // ========== 状态 ==========
     bool m_triedLazyLoad = false;    // 首次交互时尝试从ConfigurationManager缓存懒加载映射

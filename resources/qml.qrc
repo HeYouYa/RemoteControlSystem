@@ -16,6 +16,9 @@
         <file>qml/components/operation/DeviceStatusItem.qml</file>
         <file>qml/components/operation/ActionButton.qml</file>
         <file>qml/components/operation/AutoControlPanel.qml</file>
+        <file>qml/components/operation/AITrackingOverlay.qml</file>
+        <file>qml/components/operation/CameraVideoOverlay.qml</file>
+        <file>qml/components/operation/qmldir</file>
         <file>qml/views/developer/DeveloperView.qml</file>
         <file>qml/views/developer/ThreeDView.qml</file>
         <file>qml/views/developer/SerialTestView.qml</file>

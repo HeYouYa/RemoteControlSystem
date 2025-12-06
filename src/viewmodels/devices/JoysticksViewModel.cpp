@@ -125,24 +125,6 @@ void JoysticksViewModel::setButtonMapping(int joystickId, int button, const QStr
     }
 }
 
-void JoysticksViewModel::setAxisMapping(int joystickId, int axis, const QString& target, int targetId)
-{
-    if (!m_joystickService) {
-        setStatusMessage("手柄服务未就绪");
-        return;
-    }
-    
-    DeviceMapping mapping;
-    mapping.targetType = (target == "motor") ? DeviceMapping::Motor : DeviceMapping::Cylinder;
-    mapping.targetId = targetId;
-    
-    if (m_joystickService->setAxisMapping(joystickId, axis, mapping)) {
-        setStatusMessage(QString("轴%1映射到%2 %3").arg(axis).arg(target).arg(targetId));
-    } else {
-        setStatusMessage("设置轴映射失败");
-    }
-}
-
 QVariantList JoysticksViewModel::getButtonMappings(int joystickId) const
 {
     QVariantList result;

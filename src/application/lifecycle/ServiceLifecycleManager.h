@@ -20,6 +20,7 @@ class MotorService;
 class CylinderService;
 class CameraService;
 class JoystickService;
+class AITrackingService;
 
 /**
  * @brief 服务生命周期状态

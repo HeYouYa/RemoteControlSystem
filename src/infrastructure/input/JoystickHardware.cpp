@@ -33,11 +33,8 @@ JoystickHardware::JoystickHardware(QObject *parent)
 
     qCDebug(joystickHardware) << "[手柄] 硬件组件初始化";
     
-    // 延迟到事件循环后再扫描，避免启动期UI阻塞
-    QTimer::singleShot(500, this, [this]() {
-        scanDirectJoysticks();
-        startHotplugScanning();
-    });
+    // 注意：不在构造函数中自动扫描，由 Service 层在配置加载完成后调用 scanJoysticks()
+    // 这样可以确保 USB 端口配置在扫描前已经设置好
 }
 
 /**
@@ -156,7 +153,9 @@ QString JoystickHardware::getJoystickSerial(int joystickId) const
  * @brief 检查按钮长按超时
  * @param index 手柄ID
  * @param button 按钮编号
- * @details 当按钮按下 1 秒后，发送长按状态信号（buttonState=2）。
+ * @details 当按钮按下达到配置的长按时间后：
+ * - requireLongPress=true：发送按下信号(1)，表示长按触发
+ * - requireLongPress=false：发送长按状态信号(2)，表示持续按住
  * 内部会将 longPressed 置位，避免重复触发。
  */
 void JoystickHardware::checkButtonPressTimeout(int index, int button)
@@ -170,7 +169,20 @@ void JoystickHardware::checkButtonPressTimeout(int index, int button)
         
         if (!state.longPressed) {
             state.longPressed = true;
-            emit joystickButtonChanged(index, button, 2); // 长按状态
+            
+            // 检查是否需要长按才触发
+            bool requireLongPress = false;
+            if (m_hardwareParams.contains(index)) {
+                requireLongPress = m_hardwareParams[index].requireLongPress;
+            }
+            
+            if (requireLongPress) {
+                // 需要长按模式：长按后发送按下信号(1)
+                emit joystickButtonChanged(index, button, 1);
+            } else {
+                // 普通模式：发送长按状态信号(2)
+                emit joystickButtonChanged(index, button, 2);
+            }
         }
     }
 }
@@ -181,7 +193,7 @@ void JoystickHardware::checkButtonPressTimeout(int index, int button)
  * @param button 按钮编号
  * @param pressed 是否按下
  * @details 管理按钮的按下、释放与长按：
- * - 按下：创建单次定时器，1s 后进入长按（2），并缓存状态。
+ * - 按下：创建单次定时器，使用配置的长按时间后进入长按（2），并缓存状态。
  * - 释放：停止并销毁对应定时器，清理缓存。
  */
 void JoystickHardware::checkButtonState(int js, int button, bool pressed)
@@ -199,13 +211,19 @@ void JoystickHardware::checkButtonState(int js, int button, bool pressed)
             state.pressTime = QDateTime::currentDateTime();
             state.longPressed = false;
             
+            // 获取配置的长按时间，默认1000ms
+            int longPressTime = 1000;
+            if (m_hardwareParams.contains(js)) {
+                longPressTime = m_hardwareParams[js].longPressTime;
+            }
+            
             // 创建定时器检测长按
             state.timer = new QTimer(this);
             state.timer->setSingleShot(true);
             connect(state.timer, &QTimer::timeout, this, [this, js, button]() {
                 checkButtonPressTimeout(js, button);
             });
-            state.timer->start(1000); // 1秒后检测长按
+            state.timer->start(longPressTime); // 使用配置的长按时间
             
             m_buttonPressStates[js][button] = state;
         }
@@ -428,7 +446,9 @@ void JoystickHardware::onJoystickData(int deviceId)
  * @param deviceId 手柄ID
  * @param event 手柄事件结构体
  * @details 区分按钮/轴事件：
- * - 按钮：维护长按检测，按下=1，释放=0，并发出 joystickButtonChanged；
+ * - 按钮：根据 requireLongPress 配置决定何时发送按下信号
+ *   - requireLongPress=false：按下立即发送(1)，释放发送(0)
+ *   - requireLongPress=true：长按后才发送(1)，释放发送(0)
  * - 轴：规范化到 [-1,1] 浮点并发出 joystickAxisChanged。
  */
 void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event& event)
@@ -438,15 +458,46 @@ void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event&
     {
         bool pressed = event.value != 0;
         int button = event.number;
+        
+        // 检查是否需要长按才触发
+        bool requireLongPress = false;
+        {
+            QMutexLocker locker(&m_mutex);
+            if (m_hardwareParams.contains(deviceId)) {
+                requireLongPress = m_hardwareParams[deviceId].requireLongPress;
+            }
+        }
+        
         checkButtonState(deviceId, button, pressed);
-        int buttonState = pressed ? 1 : 0;
-        emit joystickButtonChanged(deviceId, button, buttonState);
+        
+        if (pressed) {
+            if (!requireLongPress) {
+                // 不需要长按：按下立即发送信号
+                emit joystickButtonChanged(deviceId, button, 1);
+            }
+            // 需要长按：等待 checkButtonPressTimeout 发送信号
+        } else {
+            // 释放：始终发送释放信号
+            emit joystickButtonChanged(deviceId, button, 0);
+        }
     }
         break;
     case JS_EVENT_AXIS:
     {
         int axis = event.number;
         double value = event.value / 32767.0; // 转换为-1.0到1.0范围
+        
+        // 应用死区过滤
+        double deadzone = 0.1; // 默认值
+        {
+            QMutexLocker locker(&m_mutex);
+            if (m_hardwareParams.contains(deviceId)) {
+                deadzone = m_hardwareParams[deviceId].deadzone;
+            }
+        }
+        if (std::abs(value) < deadzone) {
+            value = 0.0;
+        }
 
         emit joystickAxisChanged(deviceId, axis, value);
     }
@@ -510,11 +561,12 @@ QMap<QString, QString> JoystickHardware::getUsbPortMapping(const QStringList& de
             continue;
         }
         QString usbPort = getUsbPortFromDevice(devicePath);
+        
         if (!usbPort.isEmpty()) {
-            // 根据USB端口号映射左右手柄
-            if (usbPort == "1-2" || usbPort == "3-2" || usbPort.contains("left", Qt::CaseInsensitive)) {
+            // 根据配置的USB端口号映射左右手柄（仅使用配置值，不使用硬编码备选）
+            if (usbPort == m_leftUsbPort) {
                 mapping["left"] = devicePath;
-            } else if (usbPort == "1-3" || usbPort == "3-3" || usbPort.contains("right", Qt::CaseInsensitive)) {
+            } else if (usbPort == m_rightUsbPort) {
                 mapping["right"] = devicePath;
             }
         }
@@ -524,7 +576,6 @@ QMap<QString, QString> JoystickHardware::getUsbPortMapping(const QStringList& de
     if (mapping.isEmpty() && devicePaths.size() >= 2) {
         mapping["left"] = devicePaths[0];
         mapping["right"] = devicePaths[1];
-        qCDebug(joystickHardware) << "[手柄] 使用备选方案：左手柄=" << devicePaths[0] << "右手柄=" << devicePaths[1];
     }
     
     return mapping;
@@ -569,7 +620,7 @@ void JoystickHardware::startHotplugScanning()
         connect(m_hotplugTimer, &QTimer::timeout, this, &JoystickHardware::onHotplugTimeout);
     }
     m_hotplugTimer->start(1000);
-    // 降噪：仅在启用时打印一次，已保留
+    qCDebug(joystickHardware) << "[手柄] 启动热插拔扫描";
 }
 
 /**
@@ -666,6 +717,28 @@ void JoystickHardware::onHotplugTimeout()
     }
     
     m_hotplugBusy = false;
+}
+
+// ========== 参数配置 ==========
+
+void JoystickHardware::setHardwareParams(int joystickId, const JoystickHardwareParams& params)
+{
+    QMutexLocker locker(&m_mutex);
+    m_hardwareParams[joystickId] = params;
+    
+    // 根据 joystickId 设置对应的 USB 端口
+    if (!params.usbPort.isEmpty()) {
+        if (joystickId == 0) {
+            m_leftUsbPort = params.usbPort;
+        } else if (joystickId == 1) {
+            m_rightUsbPort = params.usbPort;
+        }
+    }
+    
+    qCDebug(joystickHardware) << "[手柄] 设置硬件参数 id=" << joystickId 
+                              << " 长按时间=" << params.longPressTime << "ms"
+                              << " 死区=" << params.deadzone
+                              << " USB端口=" << params.usbPort;
 }
 
 } // namespace RCS

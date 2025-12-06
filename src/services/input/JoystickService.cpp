@@ -46,8 +46,14 @@ bool JoystickService::doInitialize()
     // 订阅配置重载事件
     subscribeToConfigEvents();
     
-    // 初始化时加载配置
+    // ★ 先加载配置（设置USB端口参数到硬件层）
     loadMappingConfig();
+    
+    // ★ 配置加载完成后，再扫描设备（此时USB端口配置已生效）
+    m_hardware->scanJoysticks();
+    
+    // 启动热插拔扫描
+    m_hardware->startHotplugScanning();
     
     logInfo(QString("手柄服务初始化完成，检测到%1个手柄").arg(m_hardware->getConnectedCount()));
     return true;
@@ -57,8 +63,8 @@ bool JoystickService::doStart()
 {
     logInfo("启动手柄服务");
     
-    // 启动设备扫描
-    m_hardware->scanJoysticks();
+    // 设备扫描和热插拔已在 doInitialize() 中启动
+    // 这里不需要重复扫描
     
     logInfo("手柄服务已启动");
     return true;
@@ -150,18 +156,28 @@ bool JoystickService::loadMappingConfig()
         QJsonObject jsConfig = joysticks[key].toObject();
         int jsId = jsConfig["id"].toInt();
         
-        // 读取手柄层级的 control_type
-        QString controlType = jsConfig["control_type"].toString("motor");
+        // 读取USB端口配置
+        QString usbPort = jsConfig["usb_port"].toString();
         
-        // 读取手柄参数（新增）
+        // 读取手柄参数
         JoystickParams params;
         params.deadzone = jsConfig["deadzone"].toDouble(0.1);
         params.longPressTime = jsConfig["long_press_time"].toInt(500);
         params.requireLongPress = jsConfig["require_long_press"].toBool(false);
         m_joystickParams[jsId] = params;
         
-        logDebug(QString("  手柄%1 参数: 死区=%2, 长按时间=%3ms, 需要长按=%4")
-            .arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress));
+        // 同步硬件参数到硬件层
+        if (m_hardware) {
+            JoystickHardwareParams hwParams;
+            hwParams.longPressTime = params.longPressTime;
+            hwParams.requireLongPress = params.requireLongPress;
+            hwParams.deadzone = params.deadzone;
+            hwParams.usbPort = usbPort;
+            m_hardware->setHardwareParams(jsId, hwParams);
+        }
+        
+        logDebug(QString("  手柄%1 参数: 死区=%2, 长按时间=%3ms, 需要长按=%4, USB端口=%5")
+            .arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress).arg(usbPort));
         
         // 按钮映射
         QJsonObject btnMappings = jsConfig["button_mappings"].toObject();
@@ -171,15 +187,11 @@ bool JoystickService::loadMappingConfig()
             
             DeviceMapping devMap;
             
-            // 使用手柄层级的 control_type 确定目标类型
-            devMap.targetType = (controlType == "motor") 
-                               ? DeviceMapping::Motor : DeviceMapping::Cylinder;
-            
             // 根据目标类型解析 ID
             // 解析 control_axis（-1=无，0=X轴，1=Y轴）
             devMap.controlAxis = mapping["control_axis"].toInt(-1);
             
-            // 解析 target（新格式：motor_1, cylinder_1, all）
+            // 解析 target
             QString target = mapping["target"].toString();
             if (!target.isEmpty()) {
                 if (target == "all") {
@@ -196,51 +208,25 @@ bool JoystickService::loadMappingConfig()
             
             // 解析 action（forward/reverse/extend/retract/stop）
             QString actionStr = mapping["action"].toString();
-            if (!actionStr.isEmpty()) {
-                if (actionStr == "forward") {
-                    devMap.action = DeviceMapping::Forward;
-                } else if (actionStr == "reverse") {
-                    devMap.action = DeviceMapping::Reverse;
-                } else if (actionStr == "extend") {
-                    devMap.action = DeviceMapping::Extend;
-                } else if (actionStr == "retract") {
-                    devMap.action = DeviceMapping::Retract;
-                } else if (actionStr == "stop") {
-                    devMap.action = DeviceMapping::Stop;
-                }
+            if (actionStr == "forward") {
+                devMap.action = DeviceMapping::Forward;
+            } else if (actionStr == "reverse") {
+                devMap.action = DeviceMapping::Reverse;
+            } else if (actionStr == "extend") {
+                devMap.action = DeviceMapping::Extend;
+            } else if (actionStr == "retract") {
+                devMap.action = DeviceMapping::Retract;
+            } else if (actionStr == "stop") {
+                devMap.action = DeviceMapping::Stop;
             }
             
-            // 兼容旧格式
+            // 解析 use_fixed
+            devMap.useFixed = mapping["use_fixed"].toBool(true);
+            
+            // 验证必要字段
             if (target.isEmpty()) {
-                if (devMap.targetType == DeviceMapping::Motor) {
-                    // 兼容 motor_id 或 device_id
-                    if (mapping.contains("motor_id")) {
-                        devMap.targetId = mapping["motor_id"].toInt();
-                    } else if (mapping.contains("device_id")) {
-                        devMap.targetId = mapping["device_id"].toInt();
-                    } else {
-                        logWarning(QString("电机按钮映射缺少 motor_id 或 device_id，跳过按钮%1").arg(button));
-                        continue;
-                    }
-                    devMap.useFixed = mapping["use_fixed"].toBool(true);
-                    devMap.action = DeviceMapping::Forward; // 默认正转
-                } else {
-                    // 油缸模式
-                    if (!mapping.contains("cylinder_id")) {
-                        logWarning(QString("油缸按钮映射缺少 cylinder_id，跳过按钮%1").arg(button));
-                        continue;
-                    }
-                    devMap.targetId = mapping["cylinder_id"].toInt();
-                    
-                    // 解析 action (extend/retract) - 旧格式
-                    QString action = mapping["action"].toString("extend");
-                    devMap.action = (action == "retract") 
-                                   ? DeviceMapping::Retract : DeviceMapping::Extend;
-                    
-                    devMap.useFixed = true;  // 油缸始终使用固定值模式
-                }
-            } else {
-                devMap.useFixed = mapping["use_fixed"].toBool(true);
+                logWarning(QString("按钮映射缺少 target 字段，跳过按钮%1").arg(button));
+                continue;
             }
             
             QString mapKey = QString("js%1_btn%2").arg(jsId).arg(button);
@@ -256,45 +242,9 @@ bool JoystickService::loadMappingConfig()
             }
         }
         
-        // 轴映射（可选，如果配置文件中没有则跳过）
-        QJsonObject axisMappings = jsConfig["axis_mappings"].toObject();
-        if (!axisMappings.isEmpty()) {
-            for (const QString& axisStr : axisMappings.keys()) {
-                int axis = axisStr.toInt();
-                QJsonObject mapping = axisMappings[axisStr].toObject();
-                
-                DeviceMapping devMap;
-                devMap.targetType = (controlType == "motor") 
-                                   ? DeviceMapping::Motor : DeviceMapping::Cylinder;
-                
-                // 兼容 motor_id 或 device_id
-                if (mapping.contains("motor_id")) {
-                    devMap.targetId = mapping["motor_id"].toInt();
-                } else if (mapping.contains("device_id")) {
-                    devMap.targetId = mapping["device_id"].toInt();
-                } else {
-                    logWarning(QString("轴映射缺少 motor_id 或 device_id，跳过轴%1").arg(axis));
-                    continue;
-                }
-                
-                devMap.useFixed = mapping["use_fixed"].toBool(false);  // 轴默认比例模式
-                
-                QString mapKey = QString("js%1_axis%2").arg(jsId).arg(axis);
-                m_axisMappings[mapKey] = devMap;
-                
-                logDebug(QString("  手柄%1 轴%2 → %3%4, useFixed=%5")
-                    .arg(jsId)
-                    .arg(axis)
-                    .arg(devMap.targetType == DeviceMapping::Motor ? "电机" : "油缸")
-                    .arg(devMap.targetId)
-                    .arg(devMap.useFixed));
-            }
-        }
     }
     
-    logInfo(QString("加载映射配置: 按钮%1个，轴%2个")
-            .arg(m_buttonMappings.size())
-            .arg(m_axisMappings.size()));
+    logInfo(QString("加载映射配置: 按钮%1个").arg(m_buttonMappings.size()));
     
     return true;
 }
@@ -357,29 +307,10 @@ bool JoystickService::setButtonMapping(int joystickId, int button, const DeviceM
     return true;
 }
 
-bool JoystickService::setAxisMapping(int joystickId, int axis, const DeviceMapping& mapping)
-{
-    QString key = QString("js%1_axis%2").arg(joystickId).arg(axis);
-    m_axisMappings[key] = mapping;
-    
-    logDebug(QString("设置轴映射: js%1 axis%2 → %3 %4")
-            .arg(joystickId).arg(axis)
-            .arg(mapping.targetType == DeviceMapping::Motor ? "电机" : "油缸")
-            .arg(mapping.targetId));
-    
-    return true;
-}
-
 DeviceMapping JoystickService::getButtonMapping(int joystickId, int button) const
 {
     QString key = QString("js%1_btn%2").arg(joystickId).arg(button);
     return m_buttonMappings.value(key, DeviceMapping());
-}
-
-DeviceMapping JoystickService::getAxisMapping(int joystickId, int axis) const
-{
-    QString key = QString("js%1_axis%2").arg(joystickId).arg(axis);
-    return m_axisMappings.value(key, DeviceMapping());
 }
 
 double JoystickService::getAxisValue(int joystickId, int axis) const
@@ -403,7 +334,6 @@ void JoystickService::setJoystickParams(int joystickId, const JoystickParams& pa
 void JoystickService::clearMappings()
 {
     m_buttonMappings.clear();
-    m_axisMappings.clear();
     logDebug("已清除所有映射配置");
 }
 
@@ -447,11 +377,8 @@ void JoystickService::onAxisChanged(int joystickId, int axis, double value)
     QString axisKey = QString("js%1_axis%2").arg(joystickId).arg(axis);
     m_axisValues[axisKey] = value;
     
-    // 发送信号（Qt信号，低开销）
+    // 发送信号
     emit axisChanged(joystickId, axis, value);
-    
-    // 可选：发布轴变化事件（默认关闭，避免频繁事件影响性能）
-    // 如果需要启用，可以在这里发布事件
 }
 
 } // namespace RCS

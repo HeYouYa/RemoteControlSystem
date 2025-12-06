@@ -61,7 +61,7 @@ Rectangle {
     Rectangle {
         id: loginPanel
         width: 400
-        height: 700
+        height: 750
         anchors.centerIn: parent
         color: "white"
         radius: 10
@@ -290,7 +290,7 @@ Rectangle {
             Rectangle {
                 id: errorMessageBox
                 Layout.fillWidth: true
-                Layout.preferredHeight: 50
+                Layout.preferredHeight: 60
                 color: "#ffebee"
                 radius: 5
                 border.color: "#f44336"

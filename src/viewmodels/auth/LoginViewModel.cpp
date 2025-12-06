@@ -70,16 +70,56 @@ void LoginViewModel::login(const QString& username, const QString& password, int
     setLoadingState(false);
     
     if (result.success) {
-        // 登录成功
-        qCInfo(loginViewModelLog) << "登录成功，用户:" << result.userInfo.username;
+        // 登录成功，检查权限
+        qCInfo(loginViewModelLog) << "密码验证成功，用户:" << result.userInfo.username 
+                                  << "实际角色:" << static_cast<int>(result.userInfo.role)
+                                  << "请求角色:" << roleIndex;
+        
+        // 验证用户选择的角色是否不超过其实际权限
+        // 用户实际角色: 0=Operator, 1=Engineer, 2=Developer
+        // 选择的角色索引: 0=操作人员, 1=工程师, 2=开发人员
+        int actualRole = static_cast<int>(result.userInfo.role);
+        
+        if (roleIndex > actualRole) {
+            // 用户选择的角色超过了其实际权限
+            QString errorMsg;
+            QString actualRoleName;
+            QString requestedRoleName;
+            
+            switch (actualRole) {
+                case 0: actualRoleName = "操作人员"; break;
+                case 1: actualRoleName = "工程师"; break;
+                case 2: actualRoleName = "开发人员"; break;
+                default: actualRoleName = "未知"; break;
+            }
+            
+            switch (roleIndex) {
+                case 0: requestedRoleName = "操作人员"; break;
+                case 1: requestedRoleName = "工程师"; break;
+                case 2: requestedRoleName = "开发人员"; break;
+                default: requestedRoleName = "未知"; break;
+            }
+            
+            errorMsg = QString("权限不足：您的账户权限为「%1」，无法以「%2」模式登录")
+                       .arg(actualRoleName)
+                       .arg(requestedRoleName);
+            
+            qCWarning(loginViewModelLog) << "权限验证失败:" << errorMsg;
+            setErrorMessage(errorMsg);
+            emit loginFailed(errorMsg);
+            return;
+        }
+        
+        // 权限验证通过
+        qCInfo(loginViewModelLog) << "权限验证通过";
         
         // 保存用户信息供ApplicationBootstrap使用
         m_currentUserInfo = result.userInfo;
         
-        // 根据选择的角色索引设置用户角色
+        // 使用用户选择的角色（已验证不超过实际权限）
         // 0=操作人员(Operator), 1=工程师(Engineer), 2=开发人员(Developer)
         m_currentUserInfo.role = static_cast<UserRole>(roleIndex);
-        qCInfo(loginViewModelLog) << "设置用户角色:" << roleIndex;
+        qCInfo(loginViewModelLog) << "设置登录角色:" << roleIndex;
         
         // 如果选择了记住我，保存登录信息（仅保存用户名）
         if (m_rememberMe) {
@@ -88,7 +128,7 @@ void LoginViewModel::login(const QString& username, const QString& password, int
             clearLoginInfo();
         }
         
-        // 现在发布登录事件（使用正确的角色）
+        // 现在发布登录事件（使用选择的角色）
         m_userService->publishLoginEvent(m_currentUserInfo);
         
         // 发出登录成功信号

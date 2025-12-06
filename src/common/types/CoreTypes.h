@@ -390,8 +390,6 @@ struct CameraParams {
     QString ip;                      // IP地址
     quint16 port;                    // UDP控制端口
     QString rtsp_url;                // RTSP流地址
-    QString username;                // 认证用户名（可选）
-    QString password;                // 认证密码（可选）
 
     // PTZ控制参数
     qint16 panSpeed;                 // 水平转速 (0-100)
@@ -404,7 +402,6 @@ struct CameraParams {
     bool flip_vertical;              // 是否垂直翻转显示（部分相机固件坐标系差异）
 
     // 重连参数
-    quint8 max_retry;                // 最大重试次数
     quint16 retry_interval_ms;       // 重试间隔(ms)
 
     // 录制路径
@@ -420,8 +417,8 @@ struct CameraParams {
         , frameRate(25)
         , codec("h264")
         , flip_vertical(false)
-        , max_retry(5)
         , retry_interval_ms(300)
+        , recording_path("/tmp/recordings")
     {}
 };
 

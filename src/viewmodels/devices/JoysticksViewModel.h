@@ -232,7 +232,6 @@ public:
     
     // ========== 映射配置方法 ==========
     Q_INVOKABLE void setButtonMapping(int joystickId, int button, const QString& target, int targetId);
-    Q_INVOKABLE void setAxisMapping(int joystickId, int axis, const QString& target, int targetId);
     Q_INVOKABLE QVariantList getButtonMappings(int joystickId) const;
     Q_INVOKABLE void clearMappings();
     Q_INVOKABLE void saveMappings();

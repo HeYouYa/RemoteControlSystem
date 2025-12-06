@@ -25,11 +25,15 @@
 #include "../../services/device/CylinderService.h"
 #include "../../services/device/CameraService.h"
 #include "../../services/input/JoystickService.h"
+#include "../../services/user/UserService.h"
+#include "../../application/security/PermissionManager.h"
 #include "../../application/log/LogManager.h"
 #include "../../application/config/ConfigurationManager.h"
 #include "../../application/error/ErrorManager.h"
 #include "../../core/event/EventBus.h"
 #include "../../common/interfaces/IEvent.h"
+// Repository（ServiceContainer自动注入需要完整类型定义）
+#include "../../infrastructure/database/UserRepository.h"
 #include <QQmlContext>
 #include <QLoggingCategory>
 
@@ -173,7 +177,7 @@ bool ViewModelFactory::createDeveloperViewModels(QQmlApplicationEngine* engine) 
             return false;
         }
         
-        // 创建手动模式 ViewModel (Requirements 6.2, 6.3, 6.4)
+        // 创建手动模式 ViewModel 
         // 注意：必须在设备 ViewModels 创建之后创建，以便注入依赖
         auto manualModeViewModel = createManualModeViewModel(engine);
         if (!manualModeViewModel) {
@@ -376,6 +380,26 @@ UserManagementViewModel* ViewModelFactory::createUserManagementViewModel(QQmlApp
     qCInfo(viewModelFactoryLog) << "创建 UserManagementViewModel";
     
     auto viewModel = new UserManagementViewModel(this);
+    
+    // 显式注入 UserService 和 PermissionManager
+    if (m_container) {
+        auto userService = m_container->getService<UserService>();
+        if (userService) {
+            viewModel->setUserService(userService.get());
+            qCInfo(viewModelFactoryLog) << "  ✓ 注入 UserService";
+        } else {
+            qCWarning(viewModelFactoryLog) << "  ✗ UserService 未找到";
+        }
+        
+        auto permissionManager = m_container->getService<PermissionManager>();
+        if (permissionManager) {
+            viewModel->setPermissionManager(permissionManager.get());
+            qCInfo(viewModelFactoryLog) << "  ✓ 注入 PermissionManager";
+        } else {
+            qCWarning(viewModelFactoryLog) << "  ✗ PermissionManager 未找到";
+        }
+    }
+    
     injectDependencies(viewModel);
     registerToQmlContext(engine, "userManagementViewModel", viewModel);
     trackViewModel(viewModel);

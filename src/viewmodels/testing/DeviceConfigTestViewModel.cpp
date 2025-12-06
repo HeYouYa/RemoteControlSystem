@@ -648,7 +648,7 @@ QJsonObject DeviceConfigTestViewModel::getDefaultCameraConfig(const QString& cam
     // 根据ID设置默认IP
     QString ip = (cameraId == "cam01") ? "192.168.144.26" : "192.168.144.25";
     QString rtsp = QString("rtsp://%1:8554/main.264").arg(ip);
-    QString recPath = QString("/home/vip/视频/%1").arg(cameraId);
+    QString recPath = QString("./video/%1").arg(cameraId);
     
     config["ip"] = ip;
     config["port"] = 37260;
@@ -656,7 +656,6 @@ QJsonObject DeviceConfigTestViewModel::getDefaultCameraConfig(const QString& cam
     config["recording_path"] = recPath;
     config["panSpeed"] = 50;
     config["tiltSpeed"] = 50;
-    config["max_retry"] = 5;
     config["retry_interval_ms"] = 300;
     
     return config;

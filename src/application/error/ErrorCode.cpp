@@ -424,6 +424,19 @@ namespace ErrorCodes {
     
     const ErrorCode CYLINDER_CONTROL_FAILED(4301, ErrorLevel::Error, ErrorCategory::Device,
         "CYLINDER_CONTROL_FAILED", "油缸控制失败", RecoveryStrategy::Retry);
+    
+    // ========== AI跟踪错误 (4400-4499) ==========
+    const ErrorCode AI_TRACKER_NOT_FOUND(4400, ErrorLevel::Error, ErrorCategory::Device,
+        "AI_TRACKER_NOT_FOUND", "AI跟踪器未找到", RecoveryStrategy::UserAction);
+    
+    const ErrorCode AI_MODULE_NOT_CONNECTED(4401, ErrorLevel::Warning, ErrorCategory::Device,
+        "AI_MODULE_NOT_CONNECTED", "AI模块未连接", RecoveryStrategy::Retry);
+    
+    const ErrorCode AI_TRACKING_FAILED(4402, ErrorLevel::Error, ErrorCategory::Device,
+        "AI_TRACKING_FAILED", "AI跟踪失败", RecoveryStrategy::Retry);
+    
+    const ErrorCode AI_INVALID_BBOX(4403, ErrorLevel::Warning, ErrorCategory::Device,
+        "AI_INVALID_BBOX", "无效的边界框", RecoveryStrategy::UserAction);
 }
 
 } // namespace RCS

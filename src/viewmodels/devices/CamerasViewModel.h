@@ -76,6 +76,9 @@ class CamerasViewModel : public BaseMultiDeviceViewModel
     // ========== 兼容旧属性 ==========
     Q_PROPERTY(QVariantList cameraStates READ cameraStates NOTIFY cameraStatesChanged)
     
+    // ========== AI跟踪属性 ==========
+    Q_PROPERTY(bool isSelectionMode READ isSelectionMode NOTIFY selectionModeChanged)
+    
 public:
     explicit CamerasViewModel(QObject* parent = nullptr);
     ~CamerasViewModel() override;
@@ -180,6 +183,57 @@ public:
      */
     Q_INVOKABLE void stopRecording(int cameraId);
     
+    // ========== AI跟踪控制 ==========
+    
+    /**
+     * @brief 启动AI跟踪
+     * @param cameraId 相机ID (1-2)
+     * @param x 框选区域左上角X坐标
+     * @param y 框选区域左上角Y坐标
+     * @param width 框选区域宽度
+     * @param height 框选区域高度
+     * @return 是否成功启动
+     */
+    Q_INVOKABLE bool startTracking(int cameraId, qreal x, qreal y, qreal width, qreal height);
+    
+    /**
+     * @brief 停止AI跟踪
+     * @param cameraId 相机ID (1-2)
+     * @return 是否成功停止
+     */
+    Q_INVOKABLE bool stopTracking(int cameraId);
+    
+    /**
+     * @brief 进入框选模式
+     * @param cameraId 相机ID
+     */
+    Q_INVOKABLE void enterSelectionMode(int cameraId);
+    
+    /**
+     * @brief 退出框选模式
+     * @param cameraId 相机ID
+     */
+    Q_INVOKABLE void exitSelectionMode(int cameraId);
+    
+    /**
+     * @brief 检查是否在框选模式
+     */
+    bool isSelectionMode() const;
+    
+    /**
+     * @brief 获取跟踪状态
+     * @param cameraId 相机ID
+     * @return 跟踪状态字符串 (idle/selecting/tracking/lost)
+     */
+    Q_INVOKABLE QString getTrackingState(int cameraId) const;
+    
+    /**
+     * @brief 获取跟踪框坐标
+     * @param cameraId 相机ID
+     * @return 跟踪框 {x, y, width, height}
+     */
+    Q_INVOKABLE QVariantMap getTrackingBox(int cameraId) const;
+    
 signals:
     // 兼容旧信号
     void cameraStatesChanged();
@@ -190,6 +244,33 @@ signals:
      * @param cameraId 相机ID
      */
     void videoFrameUpdated(int cameraId);
+    
+    // ========== AI跟踪信号 ==========
+    
+    /**
+     * @brief 跟踪目标更新信号
+     * @param cameraId 相机ID
+     * @param box 跟踪框 {x, y, width, height, confidence}
+     */
+    void trackingUpdated(int cameraId, QVariantMap box);
+    
+    /**
+     * @brief 跟踪丢失信号
+     * @param cameraId 相机ID
+     */
+    void trackingLost(int cameraId);
+    
+    /**
+     * @brief 框选模式变化信号
+     */
+    void selectionModeChanged();
+    
+    /**
+     * @brief 跟踪状态变化信号
+     * @param cameraId 相机ID
+     * @param state 新状态 (idle/selecting/tracking/lost)
+     */
+    void trackingStateChanged(int cameraId, QString state);
     
 protected:
     /**
@@ -213,6 +294,19 @@ private slots:
      * @param frame 视频帧
      */
     void onVideoFrameReceived(quint8 cameraId, const QImage& frame);
+    
+    /**
+     * @brief 处理跟踪目标更新
+     * @param cameraId 相机ID
+     * @param target 跟踪目标信息
+     */
+    void onTrackingUpdated(quint8 cameraId, const TrackingTarget& target);
+    
+    /**
+     * @brief 处理跟踪丢失
+     * @param cameraId 相机ID
+     */
+    void onTrackingLost(quint8 cameraId);
     
 private:
     /**
@@ -256,6 +350,11 @@ private:
     // ========== ImageProvider ==========
     QMap<int, CameraImageProvider*> m_imageProviders;  ///< cameraId -> provider
     QQmlApplicationEngine* m_engine;  ///< QML 引擎引用
+    
+    // ========== AI跟踪状态 ==========
+    QMap<int, QString> m_trackingStates;    ///< cameraId -> state (idle/selecting/tracking/lost)
+    QMap<int, QVariantMap> m_trackingBoxes; ///< cameraId -> box {x, y, width, height, confidence}
+    int m_selectionModeCameraId = -1;       ///< 当前框选模式的相机ID，-1表示无
 };
 
 } // namespace RCS

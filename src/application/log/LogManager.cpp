@@ -1,8 +1,6 @@
 #include "LogManager.h"
 #include "../config/DefaultConfigs.h"
 #include "../../infrastructure/database/LogRepository.h"
-#include "../../core/event/EventBus.h"
-#include "../../events/LogEvents.h"
 #include <QStandardPaths>
 #include <QDir>
 #include <QFileInfo>
@@ -256,15 +254,6 @@ void LogManager::logOperation(const QString& userId,
         
         m_logRepository->saveOperationLog(log);
     }
-    
-    // 3. 发布事件
-    if (m_eventBus) {
-        QVariantMap data;
-        data["userId"] = userId;
-        data["operationType"] = operationType;
-        data["result"] = result;
-        publishLogEvent("OPERATION_LOG_WRITTEN", data);
-    }
 }
 
 void LogManager::logSecurity(const QString& eventType,
@@ -294,15 +283,6 @@ void LogManager::logSecurity(const QString& eventType,
         log.resolved = false;
         
         m_logRepository->saveSecurityLog(log);
-    }
-    
-    // 3. 发布事件
-    if (m_eventBus) {
-        QVariantMap data;
-        data["eventType"] = eventType;
-        data["severity"] = static_cast<int>(severity);
-        data["userId"] = userId;
-        publishLogEvent("SECURITY_LOG_WRITTEN", data);
     }
 }
 
@@ -680,36 +660,6 @@ QString LogManager::generateUuid() const
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
-void LogManager::publishLogEvent(const QString& eventType, const QVariantMap& data)
-{
-    if (!m_eventBus) {
-        return;
-    }
-    
-    // 根据事件类型创建不同的事件对象
-    std::shared_ptr<IEvent> event;
-    
-    if (eventType == "OPERATION_LOG_WRITTEN") {
-        event = std::make_shared<LogRecordedEvent>(
-            "operation",
-            "INFO",
-            data.value("operationType").toString(),
-            data.value("userId").toString()
-        );
-    }
-    else if (eventType == "SECURITY_LOG_WRITTEN") {
-        event = std::make_shared<LogRecordedEvent>(
-            "security",
-            QString::number(data.value("severity").toInt()),
-            data.value("eventType").toString(),
-            data.value("userId").toString()
-        );
-    }
-    
-    if (event) {
-        m_eventBus->publish(event);
-        qCDebug(logManager) << "发布日志事件:" << eventType;
-    }
-}
+// publishLogEvent 已移除 - 日志记录不需要发布事件，直接写入文件和数据库即可
 
 } // namespace RCS

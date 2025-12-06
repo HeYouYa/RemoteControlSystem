@@ -27,19 +27,8 @@ Rectangle {
     // 是否有未保存的更改
     property bool hasUnsavedChanges: false
     
-    // ==================== 权限控制 ====================
-    // 用户角色枚举值: Operator=0, Engineer=1, Developer=2
-    // 只有 Engineer(1) 和 Developer(2) 可以访问设置
+    // 用户角色（用于显示返回/登出按钮文字）
     property int userRole: rootViewModel ? rootViewModel.currentUserRole : 0
-    property bool hasPermission: userRole >= 1  // Engineer=1, Developer=2
-    
-    // 权限检查 - 组件加载时检查
-    Component.onCompleted: {
-        console.log("[SettingsPage] 初始化，用户角色:", userRole, "有权限:", hasPermission)
-        if (!hasPermission) {
-            console.warn("[SettingsPage] 权限不足，Operator 用户尝试访问设置界面")
-        }
-    }
     
     // ==================== 导航项数据模型 ====================
     // Requirements: 1.5 - 支持通过 ListModel 添加新导航项
@@ -50,83 +39,10 @@ Rectangle {
         // 可在此添加新的导航项，无需修改其他代码
     }
     
-    // ==================== 权限不足提示界面 ====================
-    Rectangle {
-        id: permissionDeniedOverlay
-        anchors.fill: parent
-        color: SettingsStyle.navigationSelected
-        visible: !root.hasPermission
-        z: 100  // 确保在最上层
-        
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: SettingsStyle.pageMargin + 4
-            
-            // 警告图标
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "🚫"
-                font.pixelSize: 72
-            }
-            
-            // 标题
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "权限不足"
-                font.pixelSize: 28
-                font.bold: true
-                color: SettingsStyle.dangerColor
-            }
-            
-            // 说明文字
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "您没有访问参数设置界面的权限"
-                font.pixelSize: 16
-                color: SettingsStyle.contentBackground
-            }
-            
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "请联系管理员获取 Engineer 或 Developer 权限"
-                font.pixelSize: SettingsStyle.navTextSize
-                color: SettingsStyle.textMuted
-            }
-            
-            // 返回按钮
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: SettingsStyle.pageMargin + 4
-                width: 120
-                height: 44
-                color: permissionBackMouseArea.containsMouse ? SettingsStyle.primaryColor : SettingsStyle.primaryHoverColor
-                radius: SettingsStyle.cardRadius
-                
-                MouseArea {
-                    id: permissionBackMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.backRequested()
-                }
-                
-                Text {
-                    anchors.centerIn: parent
-                    text: "返回"
-                    font.pixelSize: 16
-                    font.bold: true
-                    color: SettingsStyle.textWhite
-                }
-            }
-        }
-    }
-    
     // ==================== 主布局 ====================
-    // 仅在有权限时显示
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        visible: root.hasPermission
         
         // ==================== 顶部标题栏 (60px) ====================
         // Requirements: 1.3

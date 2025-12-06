@@ -14,7 +14,6 @@
 #include "../../infrastructure/serialport/SerialPortManager.h"
 #include "../../infrastructure/serialport/MessageProtocol.h"
 #include "../../infrastructure/udp/UdpManager.h"
-#include "../../events/UserEvents.h"
 #include <QApplication>
 #include <QLoggingCategory>
 #include <QDir>
@@ -221,6 +220,12 @@ void ApplicationBootstrap::onUserLoggedIn(const UserInfo& userInfo)
     qCInfo(bootstrap) << "权限:" << static_cast<int>(userInfo.permissions);
     
     try {
+        // 0. 设置当前用户到权限管理器
+        if (m_permissionManager) {
+            m_permissionManager->setCurrentUser(userInfo);
+            qCInfo(bootstrap) << "✓ 当前用户已设置到 PermissionManager";
+        }
+        
         // 1. 创建生命周期管理器（如果还未创建）
         if (!m_serviceLifecycleManager || !m_viewModelFactory) {
             createLifecycleManagers();
@@ -277,24 +282,31 @@ void ApplicationBootstrap::onUserLoggedOut()
     qCInfo(bootstrap) << "========== 用户登出，清理业务服务 ==========";
     
     try {
-        // 1. 停止所有业务服务
-        if (m_serviceLifecycleManager) {
-            qCInfo(bootstrap) << "停止所有业务服务";
-            m_serviceLifecycleManager->stopBusinessServices();
+        // 0. 标记用户已登出（防止后续错误通知显示）
+        m_isUserLoggedIn = false;
+        
+        // 1. 先通过 RootViewModel 通知 View 层返回登录界面
+        // 这样用户就看不到后续服务停止时可能产生的错误提示
+        if (m_rootViewModel) {
+            m_rootViewModel->handleUserLoggedOut();
         }
         
-        // 2. 清理所有ViewModel
+        // 2. 清除当前用户
+        if (m_permissionManager) {
+            m_permissionManager->clearCurrentUser();
+            qCInfo(bootstrap) << "✓ 当前用户已从 PermissionManager 清除";
+        }
+        
+        // 3. 清理所有ViewModel（在停止服务之前，避免ViewModel访问已停止的服务）
         if (m_viewModelFactory) {
             qCInfo(bootstrap) << "清理所有ViewModel";
             m_viewModelFactory->cleanupViewModels();
         }
         
-        // 3. 标记用户已登出
-        m_isUserLoggedIn = false;
-        
-        // 4. 通过 RootViewModel 通知 View 层返回登录界面
-        if (m_rootViewModel) {
-            m_rootViewModel->handleUserLoggedOut();
+        // 4. 停止所有业务服务（最后执行，此时界面已切换到登录页）
+        if (m_serviceLifecycleManager) {
+            qCInfo(bootstrap) << "停止所有业务服务";
+            m_serviceLifecycleManager->stopBusinessServices();
         }
         
         // 记录系统日志
@@ -465,15 +477,39 @@ bool ApplicationBootstrap::configureApplicationManagers()
         }
         qCDebug(bootstrap) << "✓ ConfigurationManager 初始化完成";
         
-        // 2. 创建并初始化日志管理器
+        // 2. 从配置读取日志路径
+        QString logsPath;
+        QJsonObject config = m_configManager->getDeviceConfig();
+        if (config.contains("paths") && config["paths"].isObject()) {
+            QJsonObject paths = config["paths"].toObject();
+            if (paths.contains("logs") && !paths["logs"].toString().isEmpty()) {
+                logsPath = paths["logs"].toString();
+                qCDebug(bootstrap) << "从配置读取日志路径:" << logsPath;
+            }
+        }
+        
+        // 如果配置中没有路径或为空，使用默认路径
+        if (logsPath.isEmpty()) {
+            QString appDataPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            logsPath = QDir(appDataPath).filePath("logs");
+            qCDebug(bootstrap) << "使用默认日志路径:" << logsPath;
+        }
+        
+        // 3. 创建并初始化日志管理器
         auto logManager = std::make_unique<LogManager>();
         m_logManager = logManager.get();
         
-        if (!m_logManager->initialize()) {
+        // 配置日志管理器
+        LogConfig logConfig;
+        logConfig.logFilePath = QDir(logsPath).filePath("app.log");
+        logConfig.targets = LogTarget::File;
+        logConfig.minLevel = LogLevel::Debug;
+        
+        if (!m_logManager->initialize(logConfig)) {
             qCCritical(bootstrap) << "日志管理器初始化失败";
             return false;
         }
-        qCDebug(bootstrap) << "✓ LogManager 初始化完成";
+        qCDebug(bootstrap) << "✓ LogManager 初始化完成，日志路径:" << logConfig.logFilePath;
         
         // 注入EventBus到LogManager
         auto eventBus = m_coreArchitecture->getEventBus();
@@ -517,24 +553,40 @@ bool ApplicationBootstrap::configureUserManagement()
     qCDebug(bootstrap) << "配置用户管理服务";
     
     try {
-        // 1. 创建UserRepository
-        m_userRepository = std::make_unique<UserRepository>(this);
-        
-        // 确保数据库目录存在
-        QString dataLocation = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        if (dataLocation.isEmpty()) {
-            dataLocation = QCoreApplication::applicationDirPath() + "/data";
-        }
-        
-        QDir dataDir(dataLocation);
-        if (!dataDir.exists()) {
-            if (!dataDir.mkpath(".")) {
-                qCCritical(bootstrap) << "无法创建数据目录:" << dataLocation;
-                return false;
+        // 1. 从配置读取数据库路径
+        QString databasePath;
+        QJsonObject config = m_configManager->getDeviceConfig();
+        if (config.contains("paths") && config["paths"].isObject()) {
+            QJsonObject paths = config["paths"].toObject();
+            if (paths.contains("database") && !paths["database"].toString().isEmpty()) {
+                databasePath = paths["database"].toString();
+                qCDebug(bootstrap) << "从配置读取数据库路径:" << databasePath;
             }
         }
         
-        QString databasePath = dataLocation + "/users.db";
+        // 如果配置中没有路径或为空，使用默认路径
+        if (databasePath.isEmpty()) {
+            QString dataLocation = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            if (dataLocation.isEmpty()) {
+                dataLocation = QCoreApplication::applicationDirPath() + "/data";
+            }
+            databasePath = dataLocation + "/users.db";
+            qCDebug(bootstrap) << "使用默认数据库路径:" << databasePath;
+        }
+        
+        // 确保数据库目录存在
+        QFileInfo dbFileInfo(databasePath);
+        QDir dbDir = dbFileInfo.dir();
+        if (!dbDir.exists()) {
+            if (!dbDir.mkpath(".")) {
+                qCCritical(bootstrap) << "无法创建数据库目录:" << dbDir.absolutePath();
+                return false;
+            }
+            qCDebug(bootstrap) << "数据库目录已创建:" << dbDir.absolutePath();
+        }
+        
+        // 2. 创建并初始化UserRepository
+        m_userRepository = std::make_unique<UserRepository>(this);
         
         if (!m_userRepository->initialize(databasePath)) {
             qCCritical(bootstrap) << "UserRepository 初始化失败";
@@ -663,30 +715,24 @@ void ApplicationBootstrap::subscribeToAuthEvents()
 {
     qCDebug(bootstrap) << "订阅登录/登出事件";
     
-    auto eventBus = m_coreArchitecture->getEventBus();
-    if (!eventBus) {
-        qCWarning(bootstrap) << "EventBus 为空，无法订阅事件";
-        return;
-    }
-    
-    // 订阅用户登录事件
-    eventBus->subscribe("UserLoggedIn", [this](std::shared_ptr<IEvent> event) {
-        qCInfo(bootstrap) << "收到用户登录事件";
-        
-        // 从LoginViewModel获取用户信息
-        if (m_loginViewModel) {
-            UserInfo userInfo = m_loginViewModel->getCurrentUserInfo();
+    // 使用 Qt 信号槽连接 UserService 的登录/登出信号
+    if (m_userService) {
+        // 订阅用户登录事件
+        connect(m_userService.get(), &UserService::userLoggedIn, this, [this](const UserInfo& userInfo) {
+            qCInfo(bootstrap) << "收到用户登录信号";
             onUserLoggedIn(userInfo);
-        }
-    });
-    
-    // 订阅用户登出事件
-    eventBus->subscribe("UserLoggedOut", [this](std::shared_ptr<IEvent>) {
-        qCInfo(bootstrap) << "收到用户登出事件";
-        onUserLoggedOut();
-    });
-    
-    qCInfo(bootstrap) << "✓ 登录/登出事件订阅完成";
+        });
+        
+        // 订阅用户登出事件
+        connect(m_userService.get(), &UserService::userLoggedOut, this, [this](const QString&) {
+            qCInfo(bootstrap) << "收到用户登出信号";
+            onUserLoggedOut();
+        });
+        
+        qCInfo(bootstrap) << "✓ 登录/登出信号连接完成（使用Qt信号槽）";
+    } else {
+        qCWarning(bootstrap) << "UserService 为空，无法连接登录/登出信号";
+    }
 }
 
 } // namespace RCS

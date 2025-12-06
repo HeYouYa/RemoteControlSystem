@@ -514,7 +514,7 @@ Rectangle {
             }
         }
         
-        property int userId: 0
+        property string userId: ""
         property string username: ""
         property string displayName: ""
         property int role: 0
@@ -639,7 +639,7 @@ Rectangle {
             }
         }
         
-        property int userId: 0
+        property string userId: ""
         property string username: ""
         
         contentItem: Item {

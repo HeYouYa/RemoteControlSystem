@@ -18,7 +18,7 @@ Item {
     id: root
     anchors.fill: parent
 
-    property string modelSource: "qrc:/models/MainAssembly_fixed.fbx"
+    property string modelSource: ""
     property string mappingPath: "config/3d_mapping.json"
 
     // 相机参数
@@ -28,6 +28,21 @@ Item {
     property real dragSensitivity: 0.12
 
     Component.onCompleted: {
+        // 从配置读取模型路径
+        if (typeof configManager !== 'undefined') {
+            var config = configManager.getConfig()
+            if (config && config.paths && config.paths.model) {
+                modelSource = config.paths.model
+                console.log("从配置读取3D模型路径:", modelSource)
+            }
+        }
+        
+        // 如果配置中没有路径，使用默认 qrc 路径
+        if (modelSource === "") {
+            modelSource = "qrc:/models/MainAssembly_fixed.fbx"
+            console.log("使用默认3D模型路径:", modelSource)
+        }
+        
         if (typeof threeDViewModel !== 'undefined') {
             threeDViewModel.initialize()
         }

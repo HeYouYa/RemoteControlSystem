@@ -53,11 +53,12 @@ void RootViewModel::handleUserLoggedOut()
 {
     qDebug() << "[RootViewModel] 用户已登出";
     
-    // 重置登录状态
-    setLoginState(false, "", UserRole::Operator);
-    
-    // 导航回登录界面
+    // 先导航回登录界面，再重置登录状态
+    // 这样可以避免在切换界面前触发权限检查导致的"权限不足"界面闪现
     setCurrentView("login");
+    
+    // 然后重置登录状态
+    setLoginState(false, "", UserRole::Operator);
 }
 
 void RootViewModel::navigateToLogin()

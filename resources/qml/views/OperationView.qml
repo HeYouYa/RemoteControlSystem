@@ -396,91 +396,6 @@ Rectangle {
                 }
             }
             
-            // 电机连接数 - 使用 DeviceStatusViewModel
-            Rectangle {
-                Layout.preferredWidth: motorCard.implicitWidth + 16
-                Layout.preferredHeight: 32
-                color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#d5f4e6" : "#fadbd8"
-                radius: 6
-                border.color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
-                border.width: 2
-                
-                Row {
-                    id: motorCard
-                    anchors.centerIn: parent
-                    spacing: 6
-                    
-                    Text {
-                        text: "⚙️"
-                        font.pixelSize: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    
-                    Text {
-                        text: "电机"
-                        color: "#2c3e50"
-                        font.pixelSize: 12
-                        font.bold: true
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    
-                    Text {
-                        text: deviceStatusViewModel ? deviceStatusViewModel.connectedMotorCount + "/6" : "0/6"
-                        color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
-                        font.bold: true
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-            }
-            
-            // 油缸连接数 - 使用 DeviceStatusViewModel
-            Rectangle {
-                Layout.preferredWidth: cylinderCard.implicitWidth + 16
-                Layout.preferredHeight: 32
-                color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#d5f4e6" : "#fadbd8"
-                radius: 6
-                border.color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
-                border.width: 2
-                
-                Row {
-                    id: cylinderCard
-                    anchors.centerIn: parent
-                    spacing: 6
-                    
-                    Text {
-                        text: "🔧"
-                        font.pixelSize: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    
-                    Text {
-                        text: "油缸"
-                        color: "#2c3e50"
-                        font.pixelSize: 12
-                        font.bold: true
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    
-                    Text {
-                        text: deviceStatusViewModel ? deviceStatusViewModel.connectedCylinderCount + "/6" : "0/6"
-                        color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
-                        font.bold: true
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-            }
-            
-            // 分隔线
-            Rectangle {
-                width: 2
-                Layout.fillHeight: true
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                color: "#bdc3c7"
-            }
-            
             // 左手柄状态 - 使用 DeviceStatusViewModel
             Rectangle {
                 Layout.preferredWidth: leftJoyCard.implicitWidth + 16
@@ -557,6 +472,91 @@ Rectangle {
                 }
             }
             
+            // 分隔线
+            Rectangle {
+                width: 2
+                Layout.fillHeight: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                color: "#bdc3c7"
+            }
+
+            // 电机连接数 - 使用 DeviceStatusViewModel
+            Rectangle {
+                Layout.preferredWidth: motorCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: motorCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "⚙️"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "电机"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: deviceStatusViewModel ? deviceStatusViewModel.connectedMotorCount + "/6" : "0/6"
+                        color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            
+            // 油缸连接数 - 使用 DeviceStatusViewModel
+            Rectangle {
+                Layout.preferredWidth: cylinderCard.implicitWidth + 16
+                Layout.preferredHeight: 32
+                color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#d5f4e6" : "#fadbd8"
+                radius: 6
+                border.color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
+                border.width: 2
+                
+                Row {
+                    id: cylinderCard
+                    anchors.centerIn: parent
+                    spacing: 6
+                    
+                    Text {
+                        text: "🔧"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: "油缸"
+                        color: "#2c3e50"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    
+                    Text {
+                        text: deviceStatusViewModel ? deviceStatusViewModel.connectedCylinderCount + "/6" : "0/6"
+                        color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
+                        font.pixelSize: 12
+                        font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+
             // 分隔线
             Rectangle {
                 width: 2
@@ -772,6 +772,15 @@ Rectangle {
                             position: "topLeft"
                             visible: camerasViewModel !== null
                         }
+                        
+                        // AI跟踪视频覆盖层（框选、跟踪框、状态栏）
+                        // Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 3.4
+                        CameraVideoOverlay {
+                            id: cam1VideoOverlay
+                            anchors.fill: parent
+                            camerasVM: camerasViewModel
+                            cameraId: cam1Id
+                        }
                     }
                 }
                 
@@ -825,21 +834,13 @@ Rectangle {
                             onTriggered: videoImage2.source = "image://camera2/frame?ts=" + Date.now()
                         }
                         
-                        // 相机ID标签
+                        // 相机ID标签（左上角，和相机1一样）
                         RowLayout {
                             anchors.top: parent.top
+                            anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.margins: 5
                             spacing: 8
-                            
-                            Text {
-                                Layout.fillWidth: true
-                                text: "📷 相机2" + (cam2State.isRecording ? " 🔴录制中" : "")
-                                color: "#ffffff"
-                                font.pixelSize: 12
-                                font.bold: true
-                                horizontalAlignment: Text.AlignRight
-                            }
                             
                             Rectangle {
                                 width: 12
@@ -849,18 +850,36 @@ Rectangle {
                                 border.width: 1
                                 border.color: "#999"
                             }
+                            
+                            Text {
+                                Layout.fillWidth: true
+                                text: "📷 相机2" + (cam2State.isRecording ? " 🔴录制中" : "")
+                                color: "#ffffff"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
                         }
                         
+                        // 相机参数覆盖显示（左上角，和相机1一样）
                         CameraParameterOverlay {
                             anchors.top: parent.top
-                            anchors.right: parent.right
+                            anchors.left: parent.left
                             anchors.margins: 8
                             anchors.topMargin: 35
                             camerasVM: camerasViewModel
                             cameraId: cam2Id
                             cameraTitle: "相机2"
-                            position: "topRight"
+                            position: "topLeft"
                             visible: camerasViewModel !== null
+                        }
+                        
+                        // AI跟踪视频覆盖层（框选、跟踪框、状态栏）
+                        // Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 3.4
+                        CameraVideoOverlay {
+                            id: cam2VideoOverlay
+                            anchors.fill: parent
+                            camerasVM: camerasViewModel
+                            cameraId: cam2Id
                         }
                     }
                 }

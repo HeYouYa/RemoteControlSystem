@@ -345,7 +345,7 @@ private:
     QString getDefaultLogFilePath() const;
     void ensureLogDirectory();
     QString generateUuid() const;
-    void publishLogEvent(const QString& eventType, const QVariantMap& data);
+
     
     // 配置和状态
     LogConfig m_config;

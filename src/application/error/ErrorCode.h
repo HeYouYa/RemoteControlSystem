@@ -249,6 +249,12 @@ namespace ErrorCodes {
     // 油缸错误 (4300-4399)
     extern const ErrorCode CYLINDER_NOT_CONNECTED;
     extern const ErrorCode CYLINDER_CONTROL_FAILED;
+    
+    // AI跟踪错误 (4400-4499)
+    extern const ErrorCode AI_TRACKER_NOT_FOUND;
+    extern const ErrorCode AI_MODULE_NOT_CONNECTED;
+    extern const ErrorCode AI_TRACKING_FAILED;
+    extern const ErrorCode AI_INVALID_BBOX;
 }
 
 } // namespace RCS

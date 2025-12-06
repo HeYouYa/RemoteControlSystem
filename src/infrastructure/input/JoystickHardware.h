@@ -23,6 +23,16 @@ struct ButtonPressState {
 };
 
 /**
+ * @brief 手柄硬件参数配置
+ */
+struct JoystickHardwareParams {
+    int longPressTime = 1000;         // 长按检测时间 (ms)
+    bool requireLongPress = false;    // 是否需要长按才触发（true=长按才发信号，false=按下即发信号）
+    double deadzone = 0.1;            // 轴死区值 (0.0-0.5)，小于此值的轴输入视为0
+    QString usbPort;                  // USB端口标识 (如 "3-2", "3-3")
+};
+
+/**
  * @brief 手柄硬件抽象层
  * 
  * 直接读取/dev/input/jsX设备文件，通过USB端口识别左右手柄
@@ -50,6 +60,26 @@ public:
     int getConnectedCount() const;
     // 获取指定手柄序列号
     QString getJoystickSerial(int joystickId) const;
+    
+    // ========== 参数配置 ==========
+    /**
+     * @brief 设置手柄硬件参数
+     * @param joystickId 手柄ID (0=左, 1=右)
+     * @param params 硬件参数
+     */
+    void setHardwareParams(int joystickId, const JoystickHardwareParams& params);
+    
+    /**
+     * @brief 启动热插拔扫描
+     * @details 启用 1s 周期定时器，定期检测设备变化
+     */
+    void startHotplugScanning();
+    
+    /**
+     * @brief 停止热插拔扫描
+     */
+    void stopHotplugScanning();
+
 
 signals:
     // ========== 信号 ==========
@@ -84,6 +114,10 @@ private:
     // 热插拔扫描
     QTimer* m_hotplugTimer;
     bool m_hotplugBusy = false;
+    // 硬件参数配置
+    QMap<int, JoystickHardwareParams> m_hardwareParams;  // key: joystickId
+    QString m_leftUsbPort = "3-2";   // 左手柄USB端口（可配置）
+    QString m_rightUsbPort = "3-3";  // 右手柄USB端口（可配置）
 
     // ========== 内部方法 ==========
     // 管理按钮状态与长按
@@ -99,9 +133,7 @@ private:
     QString getJoystickSerialFromPath(const QString& devicePath) const;
     QMap<QString, QString> getUsbPortMapping(const QStringList& devicePaths);
     QString getUsbPortFromDevice(const QString& devicePath);
-    // 热插拔扫描控制
-    void startHotplugScanning();
-    void stopHotplugScanning();
+    // 热插拔扫描控制（已移至 public）
     void refreshJoystickConnections();
 };
 
