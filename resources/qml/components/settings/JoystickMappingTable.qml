@@ -55,15 +55,15 @@ Rectangle {
         if (!targetId) return 0
         if (targetId === "all") return 13
         var map = {
-            "motor1":1, "motor2":2, "motor3":3, "motor4":4, "motor5":5, "motor6":6,
-            "cylinder1":7, "cylinder2":8, "cylinder3":9, "cylinder4":10, "cylinder5":11, "cylinder6":12
+            "motor_1":1, "motor_2":2, "motor_3":3, "motor_4":4, "motor_5":5, "motor_6":6,
+            "cylinder_1":7, "cylinder_2":8, "cylinder_3":9, "cylinder_4":10, "cylinder_5":11, "cylinder_6":12
         }
         return map[targetId] || 0
     }
     
     function targetToId(idx) {
-        var ids = ["", "motor1", "motor2", "motor3", "motor4", "motor5", "motor6",
-                   "cylinder1", "cylinder2", "cylinder3", "cylinder4", "cylinder5", "cylinder6", "all"]
+        var ids = ["", "motor_1", "motor_2", "motor_3", "motor_4", "motor_5", "motor_6",
+                   "cylinder_1", "cylinder_2", "cylinder_3", "cylinder_4", "cylinder_5", "cylinder_6", "all"]
         return ids[idx] || ""
     }
     

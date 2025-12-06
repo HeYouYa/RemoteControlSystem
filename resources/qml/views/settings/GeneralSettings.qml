@@ -31,8 +31,8 @@ Rectangle {
     property int currentLongPressTime: joysticksViewModel ? joysticksViewModel.currentLongPressTime : 500
     property bool currentRequireLongPress: joysticksViewModel ? joysticksViewModel.currentRequireLongPress : false
     property string modelPath: ""
-    property string recordingPath: ""
-    property string configPath: ""
+    property string logsPath: ""
+    property string databasePath: ""
     property bool hasUnsavedChanges: false
     
     // 手柄映射数据（用于绑定到 JoystickMappingTable）
@@ -65,8 +65,8 @@ Rectangle {
             var pathConfig = deviceConfigViewModel.getPathConfig()
             if (pathConfig) {
                 modelPath = pathConfig.model || ""
-                recordingPath = pathConfig.recording || ""
-                configPath = pathConfig.config || ""
+                logsPath = pathConfig.logs || ""
+                databasePath = pathConfig.database || ""
             }
         }
         
@@ -117,9 +117,9 @@ Rectangle {
             })
             
             deviceConfigViewModel.setPathConfig({
-                "model": modelPath, 
-                "recording": recordingPath,
-                "config": configPath
+                "model": modelPath,
+                "logs": logsPath,
+                "database": databasePath
             })
             
             success = deviceConfigViewModel.saveConfig()
@@ -191,16 +191,17 @@ Rectangle {
     
     function findTargetIndex(targetId) {
         if (!targetId) return 0
+        if (targetId === "all") return 13
         var map = {
-            "motor1":1, "motor2":2, "motor3":3, "motor4":4, "motor5":5, "motor6":6,
-            "cylinder1":7, "cylinder2":8, "cylinder3":9, "cylinder4":10, "cylinder5":11, "cylinder6":12
+            "motor_1":1, "motor_2":2, "motor_3":3, "motor_4":4, "motor_5":5, "motor_6":6,
+            "cylinder_1":7, "cylinder_2":8, "cylinder_3":9, "cylinder_4":10, "cylinder_5":11, "cylinder_6":12
         }
         return map[targetId] || 0
     }
     
     function targetToId(idx) {
-        var ids = ["", "motor1", "motor2", "motor3", "motor4", "motor5", "motor6",
-                   "cylinder1", "cylinder2", "cylinder3", "cylinder4", "cylinder5", "cylinder6"]
+        var ids = ["", "motor_1", "motor_2", "motor_3", "motor_4", "motor_5", "motor_6",
+                   "cylinder_1", "cylinder_2", "cylinder_3", "cylinder_4", "cylinder_5", "cylinder_6", "all"]
         return ids[idx] || ""
     }
     
@@ -275,7 +276,7 @@ Rectangle {
                         var item = {
                             "buttonId": btnIdx,
                             "buttonName": "B" + btnIdx,
-                            "targetId": mapping.target ? mapping.target.replace("_", "") : "",
+                            "targetId": mapping.target || "",
                             "controlAxis": mapping.control_axis !== undefined ? mapping.control_axis : -1,
                             "action": mapping.action || "forward",
                             "useFixed": mapping.use_fixed !== undefined ? mapping.use_fixed : true
@@ -478,7 +479,7 @@ Rectangle {
                             text: "模型路径:" 
                             font.pixelSize: SettingsStyle.labelSize 
                             color: SettingsStyle.textSecondary
-                            Layout.preferredWidth: 75
+                            Layout.preferredWidth: 90
                         }
                         TextField {
                             id: modelPathField
@@ -501,27 +502,27 @@ Rectangle {
                         }
                     }
                     
-                    // 录制路径
+                    // 日志路径
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: SettingsStyle.elementSpacing
                         
-                        Text { 
-                            text: "录制路径:" 
-                            font.pixelSize: SettingsStyle.labelSize 
+                        Text {
+                            text: "日志路径:"
+                            font.pixelSize: SettingsStyle.labelSize
                             color: SettingsStyle.textSecondary
-                            Layout.preferredWidth: 75
+                            Layout.preferredWidth: 90
                         }
                         TextField {
-                            id: recordingPathField
+                            id: logsPathField
                             Layout.fillWidth: true
                             Layout.preferredHeight: SettingsStyle.inputHeight
                             font.pixelSize: SettingsStyle.inputSize
-                            text: recordingPath
-                            placeholderText: "录制保存目录"
-                            onTextChanged: { 
-                                recordingPath = text
-                                markAsChanged() 
+                            text: logsPath
+                            placeholderText: "日志保存目录"
+                            onTextChanged: {
+                                logsPath = text
+                                markAsChanged()
                             }
                         }
                         ActionButton {
@@ -529,31 +530,31 @@ Rectangle {
                             buttonType: "secondary"
                             width: 40
                             height: SettingsStyle.inputHeight
-                            onClicked: recordingFolderDialog.open()
+                            onClicked: logsFolderDialog.open()
                         }
                     }
                     
-                    // 配置路径
+                    // 数据库路径
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: SettingsStyle.elementSpacing
                         
-                        Text { 
-                            text: "配置路径:" 
-                            font.pixelSize: SettingsStyle.labelSize 
+                        Text {
+                            text: "数据库路径:"
+                            font.pixelSize: SettingsStyle.labelSize
                             color: SettingsStyle.textSecondary
-                            Layout.preferredWidth: 75
+                            Layout.preferredWidth: 90
                         }
                         TextField {
-                            id: configPathField
+                            id: databasePathField
                             Layout.fillWidth: true
                             Layout.preferredHeight: SettingsStyle.inputHeight
                             font.pixelSize: SettingsStyle.inputSize
-                            text: configPath
-                            placeholderText: "配置文件目录"
-                            onTextChanged: { 
-                                configPath = text
-                                markAsChanged() 
+                            text: databasePath
+                            placeholderText: "数据库保存目录"
+                            onTextChanged: {
+                                databasePath = text
+                                markAsChanged()
                             }
                         }
                         ActionButton {
@@ -561,7 +562,7 @@ Rectangle {
                             buttonType: "secondary"
                             width: 40
                             height: SettingsStyle.inputHeight
-                            onClicked: configFolderDialog.open()
+                            onClicked: databaseFolderDialog.open()
                         }
                     }
                 }
@@ -821,26 +822,26 @@ Rectangle {
     }
     
     Platform.FolderDialog {
-        id: recordingFolderDialog
-        title: "选择录制目录"
+        id: logsFolderDialog
+        title: "选择日志目录"
         folder: Platform.StandardPaths.writableLocation(Platform.StandardPaths.HomeLocation)
-        onAccepted: { 
+        onAccepted: {
             var p = folder.toString()
             if (p.startsWith("file://")) p = p.substring(7)
-            recordingPath = p
-            markAsChanged() 
+            logsPath = p
+            markAsChanged()
         }
     }
     
     Platform.FolderDialog {
-        id: configFolderDialog
-        title: "选择配置目录"
+        id: databaseFolderDialog
+        title: "选择数据库目录"
         folder: Platform.StandardPaths.writableLocation(Platform.StandardPaths.HomeLocation)
-        onAccepted: { 
+        onAccepted: {
             var p = folder.toString()
             if (p.startsWith("file://")) p = p.substring(7)
-            configPath = p
-            markAsChanged() 
+            databasePath = p
+            markAsChanged()
         }
     }
     
