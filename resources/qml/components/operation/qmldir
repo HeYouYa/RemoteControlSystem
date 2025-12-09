@@ -4,3 +4,5 @@ PtzButton 1.0 PtzButton.qml
 CameraControlPanel 1.0 CameraControlPanel.qml
 AITrackingOverlay 1.0 AITrackingOverlay.qml
 CameraVideoOverlay 1.0 CameraVideoOverlay.qml
+ParameterChart 1.0 ParameterChart.qml
+MotorCurveDisplay 1.0 MotorCurveDisplay.qml

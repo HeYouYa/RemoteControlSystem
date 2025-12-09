@@ -1,12 +1,14 @@
 # RemoteControlSystem_V2.pro
 # 远程控制系统 V2 主项目文件
 
-QT += core gui widgets qml quick quickcontrols2 network serialport sql concurrent 3dcore 3drender 3dinput 3dextras
+QT += core gui widgets qml quick quickcontrols2 network serialport sql concurrent 3dcore 3drender 3dinput 3dextras charts
 
 CONFIG += c++17
 
 TARGET = RemoteControlSystem_V2
 TEMPLATE = app
+
+QT_CHARTS_USE_NAMESPACE
 
 # 版本信息
 VERSION = 2.0.0

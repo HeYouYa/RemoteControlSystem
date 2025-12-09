@@ -254,12 +254,22 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             
-            // 电机参数显示
+            // 电机参数数值显示 (Requirements 1.2: 数值显示模式)
             Rectangle {
+                id: valueDisplayArea
                 anchors.fill: parent
                 anchors.margins: 15
-                visible: controlType === "motor"
+                visible: controlType === "motor" && !showCurve
                 color: "transparent"
+                opacity: visible ? 1.0 : 0.0
+                
+                // 模式切换动画 (Requirements 1.3: 300ms内完成)
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.InOutQuad
+                    }
+                }
                 
                 ColumnLayout {
                     anchors.fill: parent
@@ -377,6 +387,47 @@ Rectangle {
                                 Text { text: "V"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
                             }
                         }
+                    }
+                }
+            }
+            
+            // 电机参数曲线显示 (Requirements 1.1, 2.1, 2.4)
+            MotorCurveDisplay {
+                id: motorCurveDisplay
+                anchors.fill: parent
+                anchors.margins: 2              // 最小边距
+                visible: controlType === "motor" && showCurve
+                opacity: visible ? 1.0 : 0.0
+                
+                // 模式切换动画 (Requirements 1.3: 300ms内完成)
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.InOutQuad
+                    }
+                }
+                
+                motorState: root.motorState
+                motorId: controlId ? parseInt(controlId) : -1
+                isConnected: motorState.isConnected || false
+            }
+            
+            // 监听 controlId 变化，清空曲线数据 (Requirements 5.1, 5.2)
+            Connections {
+                target: root
+                function onControlIdChanged() {
+                    if (motorCurveDisplay) {
+                        motorCurveDisplay.clearAllData()
+                    }
+                }
+            }
+            
+            // 监听 controlType 变化，清空曲线数据 (Requirements 5.3)
+            Connections {
+                target: root
+                function onControlTypeChanged() {
+                    if (motorCurveDisplay) {
+                        motorCurveDisplay.clearAllData()
                     }
                 }
             }

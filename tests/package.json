@@ -1,0 +1,16 @@
+{
+  "name": "motor-curve-display-tests",
+  "version": "1.0.0",
+  "description": "Property-based tests for motor curve display feature",
+  "scripts": {
+    "test": "mocha --require @babel/register './*.test.js'"
+  },
+  "devDependencies": {
+    "mocha": "^9.2.2",
+    "chai": "^4.3.7",
+    "fast-check": "^2.25.0",
+    "@babel/core": "^7.17.0",
+    "@babel/register": "^7.17.0",
+    "@babel/preset-env": "^7.16.0"
+  }
+}
