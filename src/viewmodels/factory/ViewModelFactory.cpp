@@ -817,6 +817,12 @@ void ViewModelFactory::trackViewModel(QObject* viewModel) {
 void ViewModelFactory::cleanupViewModels() {
     qCInfo(viewModelFactoryLog) << "清理 ViewModels，共" << m_createdViewModels.size() << "个";
     
+    // 重置临时控制模式（Requirements 3.7: 登出时重置所有临时控制模式）
+    if (m_motorsViewModel) {
+        qCInfo(viewModelFactoryLog) << "重置电机临时控制模式";
+        m_motorsViewModel->resetAllControlModes();
+    }
+    
     for (QObject* viewModel : m_createdViewModels) {
         if (viewModel) {
             qCDebug(viewModelFactoryLog) << "删除" << viewModel->metaObject()->className();

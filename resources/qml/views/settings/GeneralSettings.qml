@@ -39,10 +39,47 @@ Rectangle {
     property var leftJoystickMappings: []
     property var rightJoystickMappings: []
     
+    // 手柄连接状态（响应式属性，用于状态显示）
+    property bool leftJoystickConnected: false
+    property bool rightJoystickConnected: false
+    
     // ==================== 信号 ====================
     
     signal configSaved()
     signal configApplied()
+    
+    // ==================== 手柄状态监听 ====================
+    
+    // 监听 joysticksViewModel 的状态变化信号
+    Connections {
+        target: joysticksViewModel
+        enabled: joysticksViewModel !== null
+        
+        function onDeviceStatesChanged() {
+            root.updateJoystickConnectionStatus()
+        }
+        
+        function onJoystickStatesChanged() {
+            root.updateJoystickConnectionStatus()
+        }
+        
+        function onConnectedCountChanged() {
+            root.updateJoystickConnectionStatus()
+        }
+    }
+    
+    // 更新手柄连接状态的辅助函数
+    function updateJoystickConnectionStatus() {
+        if (joysticksViewModel) {
+            var leftState = joysticksViewModel.getDeviceState(0)
+            var rightState = joysticksViewModel.getDeviceState(1)
+            leftJoystickConnected = leftState && leftState.isConnected
+            rightJoystickConnected = rightState && rightState.isConnected
+        } else {
+            leftJoystickConnected = false
+            rightJoystickConnected = false
+        }
+    }
     
     // ==================== 生命周期 ====================
     
@@ -88,6 +125,9 @@ Rectangle {
         
         console.log("[GeneralSettings] 左手柄映射加载:", JSON.stringify(leftJoystickMappings))
         console.log("[GeneralSettings] 右手柄映射加载:", JSON.stringify(rightJoystickMappings))
+        
+        // 初始化手柄连接状态
+        updateJoystickConnectionStatus()
         
         hasUnsavedChanges = false
     }
@@ -615,11 +655,9 @@ Rectangle {
                             color: SettingsStyle.textSecondary
                         }
                         Text { 
-                            property bool isConnected: joysticksViewModel && joysticksViewModel.getDeviceState(0) && 
-                                   joysticksViewModel.getDeviceState(0).isConnected
-                            text: isConnected ? "已连接" : "未连接"
+                            text: root.leftJoystickConnected ? "已连接" : "未连接"
                             font.pixelSize: SettingsStyle.labelSize
-                            color: isConnected ? SettingsStyle.successColor : SettingsStyle.textMuted
+                            color: root.leftJoystickConnected ? SettingsStyle.successColor : SettingsStyle.textMuted
                         }
                     }
                     
@@ -632,11 +670,9 @@ Rectangle {
                             color: SettingsStyle.textSecondary
                         }
                         Text { 
-                            property bool isConnected: joysticksViewModel && joysticksViewModel.getDeviceState(1) && 
-                                   joysticksViewModel.getDeviceState(1).isConnected
-                            text: isConnected ? "已连接" : "未连接"
+                            text: root.rightJoystickConnected ? "已连接" : "未连接"
                             font.pixelSize: SettingsStyle.labelSize
-                            color: isConnected ? SettingsStyle.successColor : SettingsStyle.textMuted
+                            color: root.rightJoystickConnected ? SettingsStyle.successColor : SettingsStyle.textMuted
                         }
                     }
                     

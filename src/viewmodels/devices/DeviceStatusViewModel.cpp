@@ -4,6 +4,7 @@
 #include "../../services/device/CameraService.h"
 #include "../../services/input/JoystickService.h"
 #include <QDebug>
+#include <QTimer>
 
 namespace RCS {
 
@@ -66,7 +67,8 @@ void DeviceStatusViewModel::initialize()
     connectServiceSignals();
     
     // 主动查询当前手柄连接状态（因为手柄可能在 ViewModel 创建前已经连接）
-    syncJoystickStates();
+    // 使用延迟调用确保 JoystickService 已完成设备扫描
+    QTimer::singleShot(100, this, &DeviceStatusViewModel::syncJoystickStates);
     
     qDebug() << "[DeviceStatusViewModel] 初始化完成";
 }

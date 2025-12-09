@@ -294,17 +294,25 @@ void ManualModeViewModel::controlMotor(const DeviceMapping& mapping, double axis
     if (controlValue == 0) {
         m_motorsViewModel->stopMotor(mapping.targetId);
     } else {
-        // 根据控制模式调用对应的方法
-        // control_mode: 0=速度控制, 1=位置控制, 2=力矩控制
-        switch (params.control_mode) {
-            case 0:  // Speed
-                m_motorsViewModel->setMotorSpeed(mapping.targetId, controlValue);
-                break;
-            case 1:  // Position
+        // 获取临时控制模式（Requirements 3.4, 4.2）
+        // 使用 getCurrentControlMode 获取临时模式而非配置模式
+        int currentMode = m_motorsViewModel->getCurrentControlMode(mapping.targetId);
+        
+        // 根据临时控制模式调用对应的方法
+        // control_mode: 0=点动(位置控制), 1=长动(速度控制), 2=力矩控制
+        switch (currentMode) {
+            case 0:  // 点动 (Position)
                 m_motorsViewModel->setMotorPosition(mapping.targetId, controlValue);
                 break;
-            case 2:  // Torque
+            case 1:  // 长动 (Speed)
+                m_motorsViewModel->setMotorSpeed(mapping.targetId, controlValue);
+                break;
+            case 2:  // 力矩 (Torque)
                 m_motorsViewModel->setMotorTorque(mapping.targetId, controlValue);
+                break;
+            default:
+                qCWarning(manualModeViewModel) << QString("未知控制模式 %1，使用点动模式").arg(currentMode);
+                m_motorsViewModel->setMotorPosition(mapping.targetId, controlValue);
                 break;
         }
     }

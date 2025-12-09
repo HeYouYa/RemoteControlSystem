@@ -218,7 +218,7 @@ bool ServiceLifecycleManager::checkServicePermission(
     // ========================================
     // 不是权限继承关系，而是职责分离：
     // - Operator: 只启动设备控制服务（操作模式）
-    // - Engineer: 不启动设备控制服务（配置模式）
+    // - Engineer: 启动设备控制服务（配置模式，需要查看设备状态）
     // - Developer: 启动所有服务（开发模式，方便调试）
     
     switch (role) {
@@ -227,10 +227,9 @@ bool ServiceLifecycleManager::checkServicePermission(
             return info.minimumRole == UserRole::Operator;
             
         case UserRole::Engineer:
-            // 配置模式：不启动设备控制服务
-            // 配置管理、日志管理等由核心服务提供，不在这里控制
-            // 所以工程师不启动任何业务服务
-            return false;
+            // 配置模式：启动设备控制服务，以便查看设备状态和配置
+            // 工程师需要能够看到手柄连接状态、电机状态等
+            return info.minimumRole == UserRole::Operator;
             
         case UserRole::Developer:
             // 开发模式：启动所有服务，方便调试

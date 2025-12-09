@@ -56,6 +56,16 @@ Rectangle {
         }
     }
 
+    // 控制模式文字映射 (Requirements 2.1)
+    function getModeText(mode) {
+        switch (mode) {
+            case 0: return "点动"
+            case 1: return "长动"
+            case 2: return "力矩"
+            default: return "点动"
+        }
+    }
+
     function getControlIcon() {
         switch (controlType) {
         case "motor": return "⚙️"
@@ -190,6 +200,40 @@ Rectangle {
                         Text { text: showCurve ? "曲线" : "数值"; color: showCurve ? getStatusColor() : "#ffffff"; font.pixelSize: 11; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
                     }
                     onClicked: { showCurve = !showCurve; curveToggled(showCurve) }
+                }
+                
+                // 控制模式切换按钮 (Requirements 3.1, 3.2, 3.3)
+                Button {
+                    id: controlModeButton
+                    visible: controlType === "motor"
+                    Layout.preferredWidth: 80
+                    Layout.preferredHeight: 32
+                    
+                    property int currentMode: motorsVM ? motorsVM.getCurrentControlMode(parseInt(controlId)) : 0
+                    
+                    background: Rectangle {
+                        color: "transparent"
+                        border.color: "#ffffff"
+                        border.width: 2
+                        radius: 16
+                    }
+                    
+                    contentItem: Text {
+                        text: getModeText(controlModeButton.currentMode)
+                        color: "#ffffff"
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    
+                    onClicked: {
+                        // 循环切换: 0(点动) -> 1(长动) -> 2(力矩) -> 0
+                        var nextMode = (currentMode + 1) % 3
+                        if (motorsVM) {
+                            motorsVM.setCurrentControlMode(parseInt(controlId), nextMode)
+                        }
+                    }
                 }
                 
                 Rectangle {
@@ -449,6 +493,12 @@ Rectangle {
         function onMotorStatesChanged() {
             if (controlId) {
                 motorState = motorsVM.getMotorState(parseInt(controlId))
+            }
+        }
+        function onControlModeChanged(motorId, mode) {
+            // 更新控制模式按钮显示
+            if (controlId && parseInt(controlId) === motorId) {
+                controlModeButton.currentMode = mode
             }
         }
     }

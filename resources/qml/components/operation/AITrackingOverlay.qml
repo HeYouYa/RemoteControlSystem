@@ -92,20 +92,40 @@ Rectangle {
                 width: 70
                 height: 24
                 
-                onClicked: root.startTrackingClicked()
+                // 检查相机连接状态，未连接时禁用按钮
+                enabled: root.camerasVM !== null && 
+                         root.camerasVM.getCameraState(root.cameraId).isConnected === true
+                
+                onClicked: {
+                    // 双重检查（防御性编程）
+                    if (root.camerasVM) {
+                        var state = root.camerasVM.getCameraState(root.cameraId)
+                        if (!state.isConnected) {
+                            console.warn("[AITrackingOverlay] 相机" + root.cameraId + "未连接，无法启动跟踪")
+                            return
+                        }
+                        root.startTrackingClicked()
+                    }
+                }
                 
                 background: Rectangle {
-                    color: startButton.pressed ? "#1a8cff" : (startButton.hovered ? "#3399ff" : "#0080ff")
+                    // 未连接时显示灰色
+                    color: !startButton.enabled ? "#888888" :
+                           (startButton.pressed ? "#1a8cff" : (startButton.hovered ? "#3399ff" : "#0080ff"))
                     radius: 4
                 }
                 contentItem: Text {
                     text: startButton.text
-                    color: "white"
+                    color: startButton.enabled ? "white" : "#cccccc"
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: 10
                     font.bold: true
                 }
+                
+                // 未连接时显示提示
+                ToolTip.visible: !startButton.enabled && startButton.hovered
+                ToolTip.text: "相机未连接，无法启动跟踪"
             }
             
             // 停止跟踪按钮（跟踪中状态）

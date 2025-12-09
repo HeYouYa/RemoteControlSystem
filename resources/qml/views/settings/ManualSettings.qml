@@ -114,10 +114,10 @@ Rectangle {
     
     function getControlModeText(mode) {
         switch (mode) {
-            case 0: return "速度"
-            case 1: return "位置"
+            case 0: return "点动"
+            case 1: return "长动"
             case 2: return "力矩"
-            default: return "速度"
+            default: return "点动"
         }
     }
     
@@ -343,7 +343,7 @@ Rectangle {
                                     id: controlModeCombo
                                     Layout.preferredWidth: parent.width * 0.10
                                     Layout.preferredHeight: parent.inputHeight
-                                    model: ["速度", "位置", "力矩"]
+                                    model: ["点动", "长动", "力矩"]
                                     currentIndex: motorRow.rowData.control_mode || 0
                                     compact: false
                                     onActivated: function(selectedIndex) {

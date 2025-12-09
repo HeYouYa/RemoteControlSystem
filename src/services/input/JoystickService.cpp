@@ -152,6 +152,8 @@ bool JoystickService::loadMappingConfig()
     }
     
     // 解析左右手柄配置
+    // 使用 "left"/"right" 作为键来存储按钮映射，而不是 id
+    // 这样当 USB 端口互换时，按钮映射会跟随互换
     for (const QString& key : joysticks.keys()) {
         QJsonObject jsConfig = joysticks[key].toObject();
         int jsId = jsConfig["id"].toInt();
@@ -159,7 +161,7 @@ bool JoystickService::loadMappingConfig()
         // 读取USB端口配置
         QString usbPort = jsConfig["usb_port"].toString();
         
-        // 读取手柄参数
+        // 读取手柄参数 - 使用 "left"/"right" 作为键
         JoystickParams params;
         params.deadzone = jsConfig["deadzone"].toDouble(0.1);
         params.longPressTime = jsConfig["long_press_time"].toInt(500);
@@ -173,13 +175,20 @@ bool JoystickService::loadMappingConfig()
             hwParams.requireLongPress = params.requireLongPress;
             hwParams.deadzone = params.deadzone;
             hwParams.usbPort = usbPort;
+            
+            // 使用 key ("left"/"right") 来设置 USB 端口映射
+            // 这样 USB 端口与配置文件中的 left/right 节点绑定，而不是与 id 绑定
+            m_hardware->setHardwareParamsBySide(key, hwParams);
+            
+            // 同时设置按 id 索引的参数（用于长按检测等）
             m_hardware->setHardwareParams(jsId, hwParams);
         }
         
-        logDebug(QString("  手柄%1 参数: 死区=%2, 长按时间=%3ms, 需要长按=%4, USB端口=%5")
-            .arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress).arg(usbPort));
+        logDebug(QString("  手柄 %1 (id=%2) 参数: 死区=%3, 长按时间=%4ms, 需要长按=%5, USB端口=%6")
+            .arg(key).arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress).arg(usbPort));
         
-        // 按钮映射
+        // 按钮映射 - 使用 "left"/"right" 作为键，而不是 jsId
+        // 这样按钮映射与配置文件中的 left/right 节点绑定，而不是与 id 绑定
         QJsonObject btnMappings = jsConfig["button_mappings"].toObject();
         for (const QString& btnStr : btnMappings.keys()) {
             int button = btnStr.toInt();
@@ -187,7 +196,6 @@ bool JoystickService::loadMappingConfig()
             
             DeviceMapping devMap;
             
-            // 根据目标类型解析 ID
             // 解析 control_axis（-1=无，0=X轴，1=Y轴）
             devMap.controlAxis = mapping["control_axis"].toInt(-1);
             
@@ -229,16 +237,22 @@ bool JoystickService::loadMappingConfig()
                 continue;
             }
             
-            QString mapKey = QString("js%1_btn%2").arg(jsId).arg(button);
+            // 使用 "left"/"right" 作为键，而不是 jsId
+            // 这样当 USB 端口互换时，物理设备的 joystickId 会互换，
+            // 但按钮映射仍然按 left/right 来查找，从而实现正确的映射
+            QString mapKey = QString("%1_btn%2").arg(key).arg(button);
             m_buttonMappings[mapKey] = devMap;
             
             if (devMap.targetType == DeviceMapping::Motor) {
-                logDebug(QString("  手柄%1 按钮%2 → 电机%3, useFixed=%4")
-                    .arg(jsId).arg(button).arg(devMap.targetId).arg(devMap.useFixed));
-            } else {
-                logDebug(QString("  手柄%1 按钮%2 → 油缸%3 %4")
-                    .arg(jsId).arg(button).arg(devMap.targetId)
+                logDebug(QString("  %1 按钮%2 → 电机%3, useFixed=%4")
+                    .arg(key).arg(button).arg(devMap.targetId).arg(devMap.useFixed));
+            } else if (devMap.targetType == DeviceMapping::Cylinder) {
+                logDebug(QString("  %1 按钮%2 → 油缸%3 %4")
+                    .arg(key).arg(button).arg(devMap.targetId)
                     .arg(devMap.action == DeviceMapping::Extend ? "伸出" : "缩回"));
+            } else {
+                logDebug(QString("  %1 按钮%2 → 全部设备 停止")
+                    .arg(key).arg(button));
             }
         }
         
@@ -296,11 +310,13 @@ bool JoystickService::saveMappingConfig(const QString& filePath)
 
 bool JoystickService::setButtonMapping(int joystickId, int button, const DeviceMapping& mapping)
 {
-    QString key = QString("js%1_btn%2").arg(joystickId).arg(button);
+    // 将 joystickId 转换为 "left"/"right"
+    QString side = (joystickId == 0) ? "left" : "right";
+    QString key = QString("%1_btn%2").arg(side).arg(button);
     m_buttonMappings[key] = mapping;
     
-    logDebug(QString("设置按钮映射: js%1 btn%2 → %3 %4")
-            .arg(joystickId).arg(button)
+    logDebug(QString("设置按钮映射: %1 btn%2 → %3 %4")
+            .arg(side).arg(button)
             .arg(mapping.targetType == DeviceMapping::Motor ? "电机" : "油缸")
             .arg(mapping.targetId));
     
@@ -309,7 +325,10 @@ bool JoystickService::setButtonMapping(int joystickId, int button, const DeviceM
 
 DeviceMapping JoystickService::getButtonMapping(int joystickId, int button) const
 {
-    QString key = QString("js%1_btn%2").arg(joystickId).arg(button);
+    // 将 joystickId 转换为 "left"/"right"
+    // joystickId=0 对应左手柄，joystickId=1 对应右手柄
+    QString side = (joystickId == 0) ? "left" : "right";
+    QString key = QString("%1_btn%2").arg(side).arg(button);
     return m_buttonMappings.value(key, DeviceMapping());
 }
 

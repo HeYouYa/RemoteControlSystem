@@ -339,6 +339,13 @@ bool CamerasViewModel::startTracking(int cameraId, qreal x, qreal y, qreal width
         return false;
     }
     
+    // 检查相机连接状态 - 未连接时不允许启动跟踪
+    QVariantMap state = getCameraState(cameraId);
+    if (!state.value(QStringLiteral("isConnected"), false).toBool()) {
+        qWarning() << "CamerasViewModel::startTracking - Camera" << cameraId << "is not connected";
+        return false;
+    }
+    
     // 验证bbox有效性 - 宽高必须 >= 10像素 (Requirements: 1.6)
     if (width < 10.0 || height < 10.0) {
         qWarning() << "CamerasViewModel::startTracking - Invalid bbox: width=" << width << "height=" << height;

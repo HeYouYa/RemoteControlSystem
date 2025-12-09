@@ -36,7 +36,6 @@ struct JoystickHardwareParams {
  * @brief 手柄硬件抽象层
  * 
  * 直接读取/dev/input/jsX设备文件，通过USB端口识别左右手柄
- * 从V1移植并适配V2架构
  */
 class JoystickHardware : public QObject
 {
@@ -68,6 +67,13 @@ public:
      * @param params 硬件参数
      */
     void setHardwareParams(int joystickId, const JoystickHardwareParams& params);
+    
+    /**
+     * @brief 设置手柄硬件参数（按左右标识）
+     * @param side 手柄标识 ("left" 或 "right")
+     * @param params 硬件参数
+     */
+    void setHardwareParamsBySide(const QString& side, const JoystickHardwareParams& params);
     
     /**
      * @brief 启动热插拔扫描

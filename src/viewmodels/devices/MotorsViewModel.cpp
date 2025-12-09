@@ -295,4 +295,82 @@ int MotorsViewModel::deviceIndexToMotorId(int deviceIndex) const
     return deviceIndex + 1;
 }
 
+// ========== 临时控制模式方法 ==========
+
+int MotorsViewModel::getCurrentControlMode(int motorId) const
+{
+    if (!isValidMotorId(motorId)) {
+        qWarning() << "MotorsViewModel::getCurrentControlMode - Invalid motorId:" << motorId;
+        return 0;  // 默认返回点动模式
+    }
+    
+    // 如果设置了临时模式，返回临时模式
+    if (m_temporaryControlModes.contains(motorId)) {
+        return m_temporaryControlModes.value(motorId);
+    }
+    
+    // 否则返回配置文件中的模式
+    if (m_motorService) {
+        MotorParams params = m_motorService->getMotorParams(static_cast<quint8>(motorId));
+        return static_cast<int>(params.control_mode);
+    }
+    
+    return 0;  // 默认返回点动模式
+}
+
+void MotorsViewModel::setCurrentControlMode(int motorId, int mode)
+{
+    if (!isValidMotorId(motorId)) {
+        qWarning() << "MotorsViewModel::setCurrentControlMode - Invalid motorId:" << motorId;
+        return;
+    }
+    
+    // 验证模式值有效性 (0=点动, 1=长动, 2=力矩)
+    if (mode < 0 || mode > 2) {
+        qWarning() << "MotorsViewModel::setCurrentControlMode - Invalid mode:" << mode;
+        return;
+    }
+    
+    // 检查是否有变化
+    int currentMode = getCurrentControlMode(motorId);
+    if (currentMode == mode) {
+        return;  // 模式未变化，无需更新
+    }
+    
+    // 存储临时控制模式
+    m_temporaryControlModes[motorId] = mode;
+    
+    qDebug() << "MotorsViewModel::setCurrentControlMode - Motor" << motorId 
+             << "temporary mode set to" << mode;
+    
+    // 发出控制模式变化信号
+    emit controlModeChanged(motorId, mode);
+}
+
+void MotorsViewModel::resetAllControlModes()
+{
+    if (m_temporaryControlModes.isEmpty()) {
+        return;  // 没有临时模式需要重置
+    }
+    
+    // 记录被重置的电机ID，用于发出信号
+    QList<int> resetMotorIds = m_temporaryControlModes.keys();
+    
+    // 清除所有临时控制模式
+    m_temporaryControlModes.clear();
+    
+    qDebug() << "MotorsViewModel::resetAllControlModes - Reset" << resetMotorIds.size() 
+             << "temporary control modes";
+    
+    // 为每个被重置的电机发出信号，通知UI更新
+    for (int motorId : resetMotorIds) {
+        int configuredMode = 0;
+        if (m_motorService) {
+            MotorParams params = m_motorService->getMotorParams(static_cast<quint8>(motorId));
+            configuredMode = static_cast<int>(params.control_mode);
+        }
+        emit controlModeChanged(motorId, configuredMode);
+    }
+}
+
 } // namespace RCS

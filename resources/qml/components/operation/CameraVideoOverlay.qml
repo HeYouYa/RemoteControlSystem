@@ -235,9 +235,16 @@ Item {
                 if (success) {
                     root.isSelecting = false
                     root.trackingState = "tracking"
+                } else {
+                    // 启动失败时退出框选模式，恢复到空闲状态
+                    root.isSelecting = false
+                    root.trackingState = "idle"
+                    if (root.camerasVM) {
+                        root.camerasVM.exitSelectionMode(root.cameraId)
+                    }
+                    // 显示错误提示
+                    errorTip.show("启动跟踪失败，请检查相机连接状态")
                 }
-                // 注意：启动失败的错误由 CamerasViewModel 通过 ErrorManager 报告
-                // 会在全局 NotificationDialog 中显示
             }
             root.selectionRect = Qt.rect(0, 0, 0, 0)
         }

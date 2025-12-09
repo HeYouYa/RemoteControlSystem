@@ -726,19 +726,28 @@ void JoystickHardware::setHardwareParams(int joystickId, const JoystickHardwareP
     QMutexLocker locker(&m_mutex);
     m_hardwareParams[joystickId] = params;
     
-    // 根据 joystickId 设置对应的 USB 端口
-    if (!params.usbPort.isEmpty()) {
-        if (joystickId == 0) {
-            m_leftUsbPort = params.usbPort;
-        } else if (joystickId == 1) {
-            m_rightUsbPort = params.usbPort;
-        }
-    }
+    // 注意：此方法不再设置 m_leftUsbPort/m_rightUsbPort
+    // USB 端口应该通过 setHardwareParamsBySide() 设置
     
     qCDebug(joystickHardware) << "[手柄] 设置硬件参数 id=" << joystickId 
                               << " 长按时间=" << params.longPressTime << "ms"
-                              << " 死区=" << params.deadzone
-                              << " USB端口=" << params.usbPort;
+                              << " 死区=" << params.deadzone;
+}
+
+void JoystickHardware::setHardwareParamsBySide(const QString& side, const JoystickHardwareParams& params)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    // 根据 side ("left"/"right") 设置对应的 USB 端口
+    if (!params.usbPort.isEmpty()) {
+        if (side == "left") {
+            m_leftUsbPort = params.usbPort;
+            qCDebug(joystickHardware) << "[手柄] 设置左手柄 USB端口=" << params.usbPort;
+        } else if (side == "right") {
+            m_rightUsbPort = params.usbPort;
+            qCDebug(joystickHardware) << "[手柄] 设置右手柄 USB端口=" << params.usbPort;
+        }
+    }
 }
 
 } // namespace RCS

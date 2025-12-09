@@ -234,7 +234,7 @@ Rectangle {
         anchors.top: titleBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 45
+        height: 46
         
         // 渐变背景
         gradient: Gradient {
@@ -258,12 +258,12 @@ Rectangle {
         
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 8
+            anchors.margins: 6
             spacing: 15
             
             // 模式指示器
             Rectangle {
-                Layout.preferredWidth: modeRow.implicitWidth + 20
+                Layout.preferredWidth: modeRow.implicitWidth + 25
                 Layout.preferredHeight: 32
                 
                 gradient: Gradient {
@@ -304,7 +304,7 @@ Rectangle {
                     Text {
                         text: operationViewModel && operationViewModel.controlMode === "Auto" ? "自动模式" : "手动模式"
                         color: "#ffffff"
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -343,7 +343,7 @@ Rectangle {
                     Text {
                         text: "串口"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -351,7 +351,7 @@ Rectangle {
                     Text {
                         text: communicationStatusViewModel ? communicationStatusViewModel.serialStatus : "未连接"
                         color: communicationStatusViewModel && communicationStatusViewModel.serialConnected ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -381,7 +381,7 @@ Rectangle {
                     Text {
                         text: "UDP"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -389,7 +389,7 @@ Rectangle {
                     Text {
                         text: communicationStatusViewModel ? communicationStatusViewModel.udpStatus : "未连接"
                         color: communicationStatusViewModel && communicationStatusViewModel.udpConnected ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -419,7 +419,7 @@ Rectangle {
                     Text {
                         text: "左手柄"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -427,7 +427,7 @@ Rectangle {
                     Text {
                         text: deviceStatusViewModel && deviceStatusViewModel.leftJoystickConnected ? "在线" : "离线"
                         color: deviceStatusViewModel && deviceStatusViewModel.leftJoystickConnected ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -457,7 +457,7 @@ Rectangle {
                     Text {
                         text: "右手柄"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -465,7 +465,7 @@ Rectangle {
                     Text {
                         text: deviceStatusViewModel && deviceStatusViewModel.rightJoystickConnected ? "在线" : "离线"
                         color: deviceStatusViewModel && deviceStatusViewModel.rightJoystickConnected ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -504,7 +504,7 @@ Rectangle {
                     Text {
                         text: "电机"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -512,7 +512,7 @@ Rectangle {
                     Text {
                         text: deviceStatusViewModel ? deviceStatusViewModel.connectedMotorCount + "/6" : "0/6"
                         color: deviceStatusViewModel && deviceStatusViewModel.connectedMotorCount > 0 ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -542,7 +542,7 @@ Rectangle {
                     Text {
                         text: "油缸"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -550,7 +550,7 @@ Rectangle {
                     Text {
                         text: deviceStatusViewModel ? deviceStatusViewModel.connectedCylinderCount + "/6" : "0/6"
                         color: deviceStatusViewModel && deviceStatusViewModel.connectedCylinderCount > 0 ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -589,7 +589,7 @@ Rectangle {
                     Text {
                         text: "相机1"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -597,7 +597,7 @@ Rectangle {
                     Text {
                         text: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "在线" : "离线"
                         color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam1Id) ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -627,7 +627,7 @@ Rectangle {
                     Text {
                         text: "相机2"
                         color: "#2c3e50"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -635,7 +635,7 @@ Rectangle {
                     Text {
                         text: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "在线" : "离线"
                         color: deviceStatusViewModel && deviceStatusViewModel.isCameraConnected(cam2Id) ? "#27ae60" : "#e74c3c"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -646,7 +646,7 @@ Rectangle {
             
             // 系统时间卡片
             Rectangle {
-                Layout.preferredWidth: timeText.implicitWidth + 20
+                Layout.preferredWidth: timeText.implicitWidth + 40
                 Layout.preferredHeight: 32
                 color: "#34495e"
                 radius: 6
@@ -659,14 +659,14 @@ Rectangle {
                     
                     Text {
                         text: "🕐"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                     }
                     
                     Text {
                         id: timeText
                         text: Qt.formatDateTime(new Date(), "hh:mm:ss")
                         color: "#ecf0f1"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         font.bold: true
                         
                         Timer {
@@ -689,7 +689,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: 12
+        anchors.margins: 10
         spacing: 8
         
         // 上部区域 - 双相机横向布局
