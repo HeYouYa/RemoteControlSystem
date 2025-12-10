@@ -183,6 +183,52 @@ public:
      */
     Q_INVOKABLE void stopRecording(int cameraId);
     
+    // ========== 变焦控制 ==========
+    
+    /**
+     * @brief 放大变焦
+     * @param cameraId 相机ID (1-2)
+     * Requirements: 4.6
+     */
+    Q_INVOKABLE void zoomIn(int cameraId);
+    
+    /**
+     * @brief 缩小变焦
+     * @param cameraId 相机ID (1-2)
+     * Requirements: 4.7
+     */
+    Q_INVOKABLE void zoomOut(int cameraId);
+    
+    /**
+     * @brief 停止变焦
+     * @param cameraId 相机ID (1-2)
+     * Requirements: 4.8
+     */
+    Q_INVOKABLE void zoomStop(int cameraId);
+    
+    // ========== 设备控制 ==========
+    
+    /**
+     * @brief 重启相机
+     * @param cameraId 相机ID (1-2)
+     * Requirements: 5.5
+     */
+    Q_INVOKABLE void rebootCamera(int cameraId);
+    
+    /**
+     * @brief 重启云台
+     * @param cameraId 相机ID (1-2)
+     * Requirements: 5.6
+     */
+    Q_INVOKABLE void rebootGimbal(int cameraId);
+    
+    /**
+     * @brief 刷新设备信息
+     * @param cameraId 相机ID (1-2)
+     * Requirements: 6.2
+     */
+    Q_INVOKABLE void refreshDeviceInfo(int cameraId);
+    
     // ========== AI跟踪控制 ==========
     
     /**

@@ -2,7 +2,7 @@
     "cameras": [
         {
             "ai_tracking": {
-                "enabled": false,
+                "enabled": true,
                 "ip": "192.168.144.60",
                 "port": 37260,
                 "type": "hardware"
@@ -13,10 +13,11 @@
             "frameRate": 25,
             "id": "cam01",
             "ip": "192.168.144.26",
+            "motion_mode": 0,
             "name": "相机1",
             "panSpeed": 50,
             "port": 37260,
-            "recording_path": "./video/cam01",
+            "recording_path": "/home/vip/Qt_project/RemoteControlSystem_V2/video",
             "resolution": "1920x1080",
             "retry_interval_ms": 300,
             "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
@@ -35,10 +36,11 @@
             "frameRate": 25,
             "id": "cam02",
             "ip": "192.168.144.25",
+            "motion_mode": 0,
             "name": "相机2",
             "panSpeed": 50,
             "port": 37260,
-            "recording_path": "./video/cam02",
+            "recording_path": "/home/vip/Qt_project/RemoteControlSystem_V2/video",
             "resolution": "1920x1080",
             "retry_interval_ms": 300,
             "rtsp_url": "rtsp://192.168.144.25:8554/main.264",

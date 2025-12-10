@@ -407,6 +407,9 @@ struct CameraParams {
     // 录制路径
     QString recording_path;          // 录制文件保存路径
 
+    // 云台运动模式
+    int motionMode;                  // 运动模式 (0=锁定, 1=跟随, 2=FPV)
+
     // 默认构造函数
     CameraParams()
         : camera_id(0)
@@ -419,6 +422,7 @@ struct CameraParams {
         , flip_vertical(false)
         , retry_interval_ms(300)
         , recording_path("/tmp/recordings")
+        , motionMode(0)
     {}
 };
 
@@ -433,6 +437,14 @@ struct CameraInfo {
     // ==================== 新的两层状态模型 ====================
     CameraConnectionState connectionState;  // Layer 1: 相机连接状态 (Offline/Probing/Online)
     VideoState videoState;                  // Layer 2: 视频状态 (Stopped/Playing/Recording)
+
+    // ==================== 设备信息 ====================
+    QString cameraFirmwareVer;       // 相机固件版本
+    QString gimbalFirmwareVer;       // 云台固件版本
+    QString hardwareId;              // 硬件ID
+    QString mountingDirection;       // 安装方向 (正常/倒立)
+    float zoomMax;                   // 最大变倍
+    int motionMode;                  // 运动模式 (0=锁定, 1=跟随, 2=FPV)
 
     // ==================== PTZ当前状态 ====================
     float currentPan;                // 当前水平角度
@@ -466,6 +478,12 @@ struct CameraInfo {
         : camera_id(0)
         , connectionState(CameraConnectionState::Offline)
         , videoState(VideoState::Stopped)
+        , cameraFirmwareVer("")
+        , gimbalFirmwareVer("")
+        , hardwareId("")
+        , mountingDirection("")
+        , zoomMax(1.0f)
+        , motionMode(0)
         , currentPan(0.0f)
         , currentTilt(0.0f)
         , currentZoom(1.0f)

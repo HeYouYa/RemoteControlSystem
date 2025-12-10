@@ -5,6 +5,7 @@
         <file>qml/views/settings/SettingsPage.qml</file>
         <file>qml/views/settings/GeneralSettings.qml</file>
         <file>qml/views/settings/ManualSettings.qml</file>
+        <file>qml/views/settings/CameraSettings.qml</file>
         <file>qml/views/OperationView.qml</file>
         <file>qml/components/operation/CameraControlPanel.qml</file>
         <file>qml/components/operation/PtzButton.qml</file>
@@ -44,6 +45,7 @@
         <file>qml/components/settings/JoystickMappingTable.qml</file>
         <file>qml/components/settings/StyledSpinBox.qml</file>
         <file>qml/components/settings/StyledComboBox.qml</file>
+        <file>qml/components/settings/CameraPanel.qml</file>
         <file>qml/components/settings/qmldir</file>
         <file>qml/styles/AppStyle.qml</file>
         <file>qml/styles/SettingsStyle.qml</file>

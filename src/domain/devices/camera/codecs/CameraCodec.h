@@ -77,6 +77,32 @@ public:
      */
     static QByteArray buildZoomPayload(qint16 zoomSpeed);
     
+    /**
+     * @brief 构造系统参数载荷（运动模式）
+     * @param motionMode 运动模式 (0=锁定, 1=跟随, 2=FPV)
+     * @return 系统参数命令的DATA部分
+     */
+    static QByteArray buildSystemParamsPayload(int motionMode);
+    
+    /**
+     * @brief 构造编码参数载荷
+     * @param codec 编码类型 ("h264" 或 "h265")
+     * @param resolution 分辨率 ("1920x1080" 或 "1280x720")
+     * @param frameRate 帧率 (1-30)
+     * @return 编码参数命令的DATA部分
+     */
+    static QByteArray buildEncodingParamsPayload(const QString& codec, 
+                                                  const QString& resolution, 
+                                                  int frameRate);
+    
+    /**
+     * @brief 构造重启命令载荷
+     * @param rebootCamera 是否重启相机
+     * @param rebootGimbal 是否重启云台
+     * @return 重启命令的DATA部分 (0x01=相机, 0x02=云台, 0x03=全部)
+     */
+    static QByteArray buildRebootPayload(bool rebootCamera, bool rebootGimbal);
+    
 private:
     /**
      * @brief 计算CRC16校验码

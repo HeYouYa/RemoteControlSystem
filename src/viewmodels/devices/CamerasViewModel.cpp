@@ -101,7 +101,7 @@ void CamerasViewModel::initialize(QQmlApplicationEngine* engine)
     connect(m_cameraService, &CameraService::videoFrameReady,
             this, &CamerasViewModel::onVideoFrameReceived);
     
-    // 连接 AI跟踪信号 (Requirements: 4.1)
+    // 连接 AI跟踪信号
     connect(m_cameraService, &CameraService::trackingUpdated,
             this, &CamerasViewModel::onTrackingUpdated);
     connect(m_cameraService, &CameraService::trackingLost,
@@ -329,6 +329,100 @@ void CamerasViewModel::stopRecording(int cameraId)
     m_cameraService->stopRecording(static_cast<quint8>(cameraId));
 }
 
+// ========== 变焦控制 ==========
+
+void CamerasViewModel::zoomIn(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::zoomIn - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::zoomIn - CameraService not set";
+        return;
+    }
+    
+    m_cameraService->setManualZoom(static_cast<quint8>(cameraId), 1);
+}
+
+void CamerasViewModel::zoomOut(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::zoomOut - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::zoomOut - CameraService not set";
+        return;
+    }
+    
+    m_cameraService->setManualZoom(static_cast<quint8>(cameraId), -1);
+}
+
+void CamerasViewModel::zoomStop(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::zoomStop - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::zoomStop - CameraService not set";
+        return;
+    }
+    
+    m_cameraService->setManualZoom(static_cast<quint8>(cameraId), 0);
+}
+
+// ========== 设备控制 ==========
+
+void CamerasViewModel::rebootCamera(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::rebootCamera - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::rebootCamera - CameraService not set";
+        return;
+    }
+    
+    m_cameraService->rebootCamera(static_cast<quint8>(cameraId));
+}
+
+void CamerasViewModel::rebootGimbal(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::rebootGimbal - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::rebootGimbal - CameraService not set";
+        return;
+    }
+    
+    m_cameraService->rebootGimbal(static_cast<quint8>(cameraId));
+}
+
+void CamerasViewModel::refreshDeviceInfo(int cameraId)
+{
+    if (!isValidCameraId(cameraId)) {
+        qWarning() << "CamerasViewModel::refreshDeviceInfo - Invalid cameraId:" << cameraId;
+        return;
+    }
+    
+    if (!m_cameraService) {
+        qWarning() << "CamerasViewModel::refreshDeviceInfo - CameraService not set";
+        return;
+    }
+    
+    m_cameraService->requestDeviceInfo(static_cast<quint8>(cameraId));
+}
+
 // ========== AI跟踪控制 ==========
 
 bool CamerasViewModel::startTracking(int cameraId, qreal x, qreal y, qreal width, qreal height)
@@ -533,6 +627,15 @@ QVariantMap CamerasViewModel::createDefaultDeviceState(int deviceId) const
     state[QStringLiteral("zoom")] = 1.0;
     state[QStringLiteral("errorCode")] = 0;
     state[QStringLiteral("errorMessage")] = QString();
+    
+    // 设备信息字段默认值 (Requirements: 3.1, 3.2, 3.3, 3.4, 3.5)
+    state[QStringLiteral("cameraFirmwareVer")] = QString();
+    state[QStringLiteral("gimbalFirmwareVer")] = QString();
+    state[QStringLiteral("hardwareId")] = QString();
+    state[QStringLiteral("mountingDirection")] = QString();
+    state[QStringLiteral("zoomMax")] = 1.0;
+    state[QStringLiteral("motionMode")] = 0;
+    
     return state;
 }
 
@@ -565,6 +668,14 @@ void CamerasViewModel::onCameraStateChanged(quint8 cameraId, const CameraInfo& i
     stateMap[QStringLiteral("zoom")] = static_cast<double>(info.currentZoom);
     stateMap[QStringLiteral("errorCode")] = 0;
     stateMap[QStringLiteral("errorMessage")] = QString();
+    
+    // 设备信息字段 (Requirements: 3.1, 3.2, 3.3, 3.4, 3.5)
+    stateMap[QStringLiteral("cameraFirmwareVer")] = info.cameraFirmwareVer;
+    stateMap[QStringLiteral("gimbalFirmwareVer")] = info.gimbalFirmwareVer;
+    stateMap[QStringLiteral("hardwareId")] = info.hardwareId;
+    stateMap[QStringLiteral("mountingDirection")] = info.mountingDirection;
+    stateMap[QStringLiteral("zoomMax")] = static_cast<double>(info.zoomMax);
+    stateMap[QStringLiteral("motionMode")] = info.motionMode;
     
     // 使用基类方法更新状态
     updateDeviceState(deviceIndex, stateMap);

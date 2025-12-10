@@ -82,6 +82,14 @@ public:
      * @brief 从配置文件重新加载相机配置
      */
     void reloadCameraConfigs();
+    
+    /**
+     * @brief 请求相机设备信息
+     * @param cameraId 相机ID
+     * 批量请求所有设备信息（固件版本、硬件ID、系统信息、变倍信息）
+     * Requirements: 3.1, 3.2, 3.3, 3.4, 3.5
+     */
+    void requestDeviceInfo(quint8 cameraId);
 
 protected:
     // 实现 BaseService 的虚函数
@@ -140,6 +148,31 @@ public:
      * @brief 重置云台位置
      */
     bool resetGimbalPosition(quint8 cameraId);
+    
+    /**
+     * @brief 手动变焦控制
+     * @param cameraId 相机ID
+     * @param direction 变焦方向 (1=放大, -1=缩小, 0=停止)
+     * @return 成功返回true
+     * Requirements: 4.1, 4.2, 4.3, 4.4, 4.5
+     */
+    bool setManualZoom(quint8 cameraId, int direction);
+    
+    /**
+     * @brief 重启相机
+     * @param cameraId 相机ID
+     * @return 成功返回true
+     * Requirements: 5.1, 5.3, 5.4
+     */
+    bool rebootCamera(quint8 cameraId);
+    
+    /**
+     * @brief 重启云台
+     * @param cameraId 相机ID
+     * @return 成功返回true
+     * Requirements: 5.2, 5.3, 5.4
+     */
+    bool rebootGimbal(quint8 cameraId);
     
     // ==================== 自动跟踪 ====================
     
@@ -302,6 +335,29 @@ private:
      * Requirements: 3.1, 3.2, 3.3, 3.4
      */
     void registerAITrackerForCamera(quint8 cameraId, const AITrackingConfig& config);
+    
+    // ==================== 设备参数设置私有方法 ====================
+    
+    /**
+     * @brief 设置云台运动模式
+     * @param cameraId 相机ID
+     * @param mode 运动模式 (0=锁定, 1=跟随, 2=FPV)
+     * @return 成功返回true
+     * Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6
+     */
+    bool setGimbalMotionMode(quint8 cameraId, int mode);
+    
+    /**
+     * @brief 设置视频编码参数
+     * @param cameraId 相机ID
+     * @param codec 编码类型 ("h264" 或 "h265")
+     * @param resolution 分辨率 ("1920x1080" 或 "1280x720")
+     * @param frameRate 帧率 (1-30)
+     * @return 成功返回true
+     * Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6
+     */
+    bool setEncodingParams(quint8 cameraId, const QString& codec, 
+                           const QString& resolution, int frameRate);
     
     // 成员变量
     QMap<quint8, CameraContext> m_cameras;      // 相机上下文映射

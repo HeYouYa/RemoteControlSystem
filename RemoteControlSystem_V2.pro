@@ -250,11 +250,71 @@ unix:!macx {
     
     # FFmpeg库链接（用于视频解码/编码）
     LIBS += -lavformat -lavcodec -lavutil -lswscale
+    
+    # ============================================================================
+    # OpenCV配置 (用于软件区域跟踪)
+    # Requirements: 0.1, 0.2, 0.3
+    # ============================================================================
+    # 使用pkg-config查找OpenCV
+    CONFIG += link_pkgconfig
+    packagesExist(opencv4) {
+        PKGCONFIG += opencv4
+        DEFINES += OPENCV_AVAILABLE=1
+        message("OpenCV 4.x found via pkg-config")
+    } else {
+        # 尝试手动配置OpenCV
+        exists(/usr/include/opencv4/opencv2/core.hpp) {
+            INCLUDEPATH += /usr/include/opencv4
+            LIBS += -lopencv_core -lopencv_imgproc -lopencv_video -lopencv_tracking
+            DEFINES += OPENCV_AVAILABLE=1
+            message("OpenCV found at /usr/include/opencv4")
+        } else:exists(/usr/local/include/opencv4/opencv2/core.hpp) {
+            INCLUDEPATH += /usr/local/include/opencv4
+            LIBS += -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_video -lopencv_tracking
+            DEFINES += OPENCV_AVAILABLE=1
+            message("OpenCV found at /usr/local/include/opencv4")
+        } else {
+            warning("OpenCV 4.x not found. Software region tracking will be disabled.")
+            warning("To enable software tracking, please install OpenCV:")
+            warning("  Ubuntu/Debian: sudo apt install libopencv-dev")
+            warning("  Fedora: sudo dnf install opencv-devel")
+        }
+    }
 }
 
 macx {
     # macOS配置
     ICON = $$PWD/resources/icons/app.icns
+    
+    # ============================================================================
+    # OpenCV配置 (用于软件区域跟踪)
+    # Requirements: 0.1, 0.2, 0.3
+    # ============================================================================
+    # 使用pkg-config查找OpenCV (Homebrew安装)
+    CONFIG += link_pkgconfig
+    packagesExist(opencv4) {
+        PKGCONFIG += opencv4
+        DEFINES += OPENCV_AVAILABLE=1
+        message("OpenCV 4.x found via pkg-config")
+    } else {
+        # 尝试Homebrew默认路径
+        exists(/usr/local/opt/opencv/include/opencv4/opencv2/core.hpp) {
+            INCLUDEPATH += /usr/local/opt/opencv/include/opencv4
+            LIBS += -L/usr/local/opt/opencv/lib -lopencv_core -lopencv_imgproc -lopencv_video -lopencv_tracking
+            DEFINES += OPENCV_AVAILABLE=1
+            message("OpenCV found at /usr/local/opt/opencv")
+        } else:exists(/opt/homebrew/opt/opencv/include/opencv4/opencv2/core.hpp) {
+            # Apple Silicon Homebrew路径
+            INCLUDEPATH += /opt/homebrew/opt/opencv/include/opencv4
+            LIBS += -L/opt/homebrew/opt/opencv/lib -lopencv_core -lopencv_imgproc -lopencv_video -lopencv_tracking
+            DEFINES += OPENCV_AVAILABLE=1
+            message("OpenCV found at /opt/homebrew/opt/opencv")
+        } else {
+            warning("OpenCV 4.x not found. Software region tracking will be disabled.")
+            warning("To enable software tracking, please install OpenCV:")
+            warning("  macOS: brew install opencv")
+        }
+    }
 }
 
 # 输出信息

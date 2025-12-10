@@ -64,6 +64,7 @@ Button {
     Layout.fillWidth: fillWidth
     Layout.preferredHeight: buttonHeight
     implicitHeight: buttonHeight
+    implicitWidth: 50  // 统一的基础宽度，确保 fillWidth 时平分空间
     
     enabled: !loading
     

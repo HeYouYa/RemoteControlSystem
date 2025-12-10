@@ -1,4 +1,5 @@
 #include "CameraCodec.h"
+#include <QString>
 
 namespace RCS {
 
@@ -156,6 +157,66 @@ QByteArray CameraCodec::buildZoomPayload(qint16 zoomSpeed)
     qint8 zoom8 = static_cast<qint8>(qBound(-127, static_cast<int>(zoomSpeed), 127));
     
     payload.append(static_cast<char>(zoom8));
+    
+    return payload;
+}
+
+QByteArray CameraCodec::buildSystemParamsPayload(int motionMode)
+{
+    QByteArray payload;
+    
+    // 运动模式占1字节: 0=锁定, 1=跟随, 2=FPV
+    // 限制在有效范围内
+    quint8 mode = static_cast<quint8>(qBound(0, motionMode, 2));
+    
+    payload.append(static_cast<char>(mode));
+    
+    return payload;
+}
+
+QByteArray CameraCodec::buildEncodingParamsPayload(const QString& codec, 
+                                                    const QString& resolution, 
+                                                    int frameRate)
+{
+    QByteArray payload;
+    
+    // codec: h264=0, h265=1
+    quint8 codecByte = 0;
+    if (codec.toLower() == "h265" || codec.toLower() == "hevc") {
+        codecByte = 1;
+    }
+    
+    // resolution: 1920x1080=0, 1280x720=1
+    quint8 resByte = 0;
+    if (resolution == "1280x720" || resolution == "720p") {
+        resByte = 1;
+    }
+    
+    // frameRate: 限制在1-30范围内
+    quint8 fpsByte = static_cast<quint8>(qBound(1, frameRate, 30));
+    
+    payload.append(static_cast<char>(codecByte));
+    payload.append(static_cast<char>(resByte));
+    payload.append(static_cast<char>(fpsByte));
+    
+    return payload;
+}
+
+QByteArray CameraCodec::buildRebootPayload(bool rebootCamera, bool rebootGimbal)
+{
+    QByteArray payload;
+    
+    // rebootType: 0x01=相机, 0x02=云台, 0x03=全部
+    quint8 rebootType = 0;
+    if (rebootCamera && rebootGimbal) {
+        rebootType = 0x03;  // 全部重启
+    } else if (rebootCamera) {
+        rebootType = 0x01;  // 仅重启相机
+    } else if (rebootGimbal) {
+        rebootType = 0x02;  // 仅重启云台
+    }
+    
+    payload.append(static_cast<char>(rebootType));
     
     return payload;
 }

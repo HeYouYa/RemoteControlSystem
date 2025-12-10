@@ -1,5 +1,26 @@
 # 源代码CMakeLists.txt
 
+# ============================================================================
+# OpenCV配置 (用于软件区域跟踪)
+# Requirements: 0.1, 0.2, 0.3
+# ============================================================================
+find_package(OpenCV 4.0 COMPONENTS core imgproc video tracking)
+
+if(NOT OpenCV_FOUND)
+    message(WARNING "OpenCV 4.x not found. Software region tracking will be disabled.\n"
+                    "To enable software tracking, please install OpenCV:\n"
+                    "  Ubuntu/Debian: sudo apt install libopencv-dev\n"
+                    "  Fedora: sudo dnf install opencv-devel\n"
+                    "  macOS: brew install opencv\n"
+                    "  Windows: Download from https://opencv.org/releases/")
+    set(OPENCV_AVAILABLE OFF)
+else()
+    message(STATUS "OpenCV ${OpenCV_VERSION} found")
+    message(STATUS "OpenCV include dirs: ${OpenCV_INCLUDE_DIRS}")
+    message(STATUS "OpenCV libraries: ${OpenCV_LIBS}")
+    set(OPENCV_AVAILABLE ON)
+endif()
+
 # 收集所有源文件
 file(GLOB_RECURSE CORE_SOURCES
     "core/*.cpp"
@@ -67,6 +88,20 @@ target_link_libraries(${PROJECT_NAME}
     Qt5::Multimedia
     Qt5::MultimediaWidgets
 )
+
+# 链接OpenCV库 (如果可用)
+if(OPENCV_AVAILABLE)
+    target_link_libraries(${PROJECT_NAME}
+        ${OpenCV_LIBS}
+    )
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        ${OpenCV_INCLUDE_DIRS}
+    )
+    target_compile_definitions(${PROJECT_NAME} PRIVATE
+        OPENCV_AVAILABLE=1
+    )
+    message(STATUS "OpenCV support enabled for ${PROJECT_NAME}")
+endif()
 
 # 设置目标属性
 set_target_properties(${PROJECT_NAME} PROPERTIES

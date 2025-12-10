@@ -35,6 +35,7 @@ Rectangle {
     ListModel {
         id: navigationModel
         ListElement { name: "通用设置"; icon: "⚙️" }
+        ListElement { name: "相机设置"; icon: "📷" }
         ListElement { name: "手动模式设置"; icon: "🔧" }
         // 可在此添加新的导航项，无需修改其他代码
     }
@@ -346,6 +347,11 @@ Rectangle {
                         id: generalSettings
                     }
                     
+                    // 相机设置界面 (Requirements: 1.2)
+                    CameraSettings {
+                        id: cameraSettings
+                    }
+                    
                     // 手动模式设置界面
                     ManualSettings {
                         id: manualSettings
@@ -355,11 +361,11 @@ Rectangle {
                     // Requirements: 1.5 - 添加新界面只需在此处添加组件并在 navigationModel 中添加条目
                 }
                 
-                // 绑定未保存更改状态
+                // 绑定未保存更改状态 (Requirements: 4.5)
                 Binding {
                     target: root
                     property: "hasUnsavedChanges"
-                    value: generalSettings.hasUnsavedChanges || manualSettings.hasUnsavedChanges
+                    value: generalSettings.hasUnsavedChanges || cameraSettings.hasUnsavedChanges || manualSettings.hasUnsavedChanges
                 }
             }
         }

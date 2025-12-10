@@ -7,3 +7,4 @@ SettingsTable 1.0 SettingsTable.qml
 JoystickMappingTable 1.0 JoystickMappingTable.qml
 StyledSpinBox 1.0 StyledSpinBox.qml
 StyledComboBox 1.0 StyledComboBox.qml
+CameraPanel 1.0 CameraPanel.qml

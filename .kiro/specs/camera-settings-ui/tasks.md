@@ -1,0 +1,155 @@
+# Implementation Plan
+
+- [x] 1. 扩展相机数据结构和服务支持设备信息
+  - [x] 1.1 扩展 CameraInfo 结构体
+    - 在 src/common/types/CoreTypes.h 中添加设备信息字段
+    - 添加 cameraFirmwareVer (QString) - 相机固件版本
+    - 添加 gimbalFirmwareVer (QString) - 云台固件版本
+    - 添加 hardwareId (QString) - 硬件ID
+    - 添加 mountingDirection (QString) - 安装方向
+    - 添加 zoomMax (float) - 最大变倍
+    - 添加 motionMode (int) - 运动模式 (0=锁定, 1=跟随, 2=FPV)
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 6.1_
+  - [x] 1.2 在 CameraService 中实现设备信息获取
+    - 参考 old/Remote_demo/models/camera/cameradriverworker.cpp 中的实现
+    - 添加 requestDeviceInfo(quint8 cameraId) 方法 - 批量请求所有设备信息（固件版本、硬件ID、系统信息、变倍信息）
+    - 添加响应解析逻辑，更新 CameraInfo 中的设备信息字段
+    - 在相机连接成功后自动调用 requestDeviceInfo
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
+  - [x] 1.3 更新 CamerasViewModel 状态映射
+    - 在 onCameraStateChanged 中添加新字段到 stateMap
+    - 在 createDefaultDeviceState 中添加新字段的默认值
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
+
+- [x] 2. 创建 CameraPanel.qml 组件
+  - [x] 2.1 创建组件基础结构
+    - 定义 cameraIndex、cameraConfig、cameraState 属性
+    - 使用 ScrollView 包装内容支持垂直滚动
+    - _Requirements: 2.5, 2.8_
+  - [x] 2.2 实现状态与设备信息区域
+    - 使用 SettingsCard 包装
+    - 显示连接状态指示灯（绿色/红色）- 使用 camerasViewModel.getCameraState(cameraId).isConnected
+    - 显示相机固件版本、云台固件版本、硬件ID、安装方向、最大变倍、当前变倍
+    - 数据来源：camerasViewModel.getCameraState(cameraId) 中的对应字段
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7_
+  - [x] 2.3 实现连接设置区域
+    - 使用 SettingsCard 包装
+    - 相机名称输入框
+    - IP地址输入框（带 IPv4 格式验证）
+    - 命令端口输入框（范围 1-65535）
+    - 重试间隔输入框
+    - _Requirements: 4.1, 4.2, 4.3, 4.4_
+  - [x] 2.4 编写属性测试：IPv4 地址格式验证
+    - **Property 1: IPv4 地址格式验证**
+    - **Validates: Requirements 4.2**
+  - [x] 2.5 编写属性测试：端口号范围验证
+    - **Property 2: 端口号范围验证**
+    - **Validates: Requirements 4.3**
+  - [x] 2.6 实现视频设置区域
+    - 使用 SettingsCard 包装
+    - RTSP URL 输入框
+    - 编码类型选择器（H264/H265）
+    - 分辨率选择器（1920x1080/1280x720）
+    - 帧率输入框（范围 1-25）
+    - 录制路径输入框
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
+  - [x] 2.7 编写属性测试：帧率范围验证
+    - **Property 3: 帧率范围验证**
+    - **Validates: Requirements 5.4**
+  - [x] 2.8 实现云台设置区域
+    - 使用 SettingsCard 包装
+    - 运动模式选择器（锁定模式/跟随模式/FPV模式）
+    - 水平转向速度滑块（0-100）带数值显示
+    - 俯仰转向速度滑块（0-100）带数值显示
+    - 垂直翻转开关
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
+  - [x] 2.9 编写属性测试：速度范围验证
+    - **Property 4: 速度范围验证**
+    - **Validates: Requirements 6.2**
+  - [x] 2.10 实现 AI 跟踪设置区域
+    - 使用 SettingsCard 包装
+    - 启用/禁用开关
+    - 跟踪类型选择器（硬件跟踪/软件跟踪）
+    - IP 地址输入框
+    - 端口输入框
+    - 实现禁用逻辑：AI跟踪禁用时禁用所有子控件
+    - 实现禁用逻辑：软件跟踪时禁用 IP 和端口
+    - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6_
+  - [x] 2.11 编写属性测试：AI跟踪控件状态
+    - **Property 6: AI跟踪禁用时控件状态**
+    - **Property 7: 软件跟踪时控件状态**
+    - **Validates: Requirements 7.5, 7.6**
+
+- [x] 3. Checkpoint - 确保所有测试通过
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 4. 创建 CameraSettings.qml 主界面
+  - [x] 4.1 创建组件基础结构
+    - 定义 hasUnsavedChanges 属性
+    - 定义 configSaved、configApplied 信号
+    - 使用 SettingsStyle 颜色规范
+    - _Requirements: 9.1_
+  - [x] 4.2 实现左右分栏布局
+    - 使用 RowLayout 创建左右分栏
+    - 左侧 CameraPanel (cameraIndex: 0)
+    - 右侧 CameraPanel (cameraIndex: 1)
+    - 各占 50% 宽度，中间保持间距
+    - _Requirements: 2.1, 2.2, 2.4_
+  - [x] 4.3 实现底部操作按钮行
+    - 使用 ActionButton 组件
+    - 保存配置按钮
+    - 应用配置按钮
+    - 重置按钮
+    - 高度 50px，右对齐
+    - _Requirements: 2.3, 9.3_
+  - [x] 4.4 实现配置加载功能
+    - loadCurrentConfig() 方法
+    - 从 deviceConfigViewModel 加载配置
+    - 初始化两个 CameraPanel 的数据
+    - _Requirements: 8.3_
+  - [x] 4.5 实现配置保存功能
+    - saveConfig() 方法
+    - 显示确认对话框
+    - 调用 deviceConfigViewModel.saveConfig()
+    - 显示操作结果提示
+    - _Requirements: 8.1, 8.4, 8.5_
+  - [x] 4.6 实现配置应用功能
+    - applyConfig() 方法
+    - 显示确认对话框
+    - 应用配置到相机服务
+    - 显示操作结果提示
+    - _Requirements: 8.2, 8.4, 8.5_
+  - [x] 4.7 实现配置重置功能
+    - resetToDefault() 方法
+    - 显示确认对话框
+    - 重新加载上次保存的配置
+    - _Requirements: 8.3, 8.5_
+  - [x] 4.8 编写属性测试：未保存更改标记
+    - **Property 5: 未保存更改标记**
+    - **Validates: Requirements 4.5**
+  - [x] 4.9 编写属性测试：配置重置恢复
+    - **Property 9: 配置重置恢复**
+    - **Validates: Requirements 8.3**
+
+- [x] 5. 集成到 SettingsPage
+  - [x] 5.1 更新 SettingsPage.qml 导航模型
+    - 在 navigationModel 中添加"相机设置"项，位于第二位
+    - 图标使用 "📷"
+    - _Requirements: 1.1, 1.3_
+  - [x] 5.2 在 StackLayout 中添加 CameraSettings
+    - 在 GeneralSettings 和 ManualSettings 之间添加
+    - 确保 currentIndex 正确映射
+    - _Requirements: 1.2_
+  - [x] 5.3 更新 hasUnsavedChanges 绑定
+    - 包含 CameraSettings 的未保存状态
+    - _Requirements: 4.5_
+
+- [x] 6. 更新 qml.qrc 资源文件
+  - [x] 6.1 添加 CameraSettings.qml 到资源文件
+    - 路径：resources/qml/views/settings/CameraSettings.qml
+  - [x] 6.2 添加 CameraPanel.qml 到资源文件（如果作为独立组件）
+    - 路径：resources/qml/components/settings/CameraPanel.qml
+
+- [x] 7. Final Checkpoint - 确保所有测试通过
+  - Ensure all tests pass, ask the user if questions arise.
+
