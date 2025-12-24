@@ -24,25 +24,6 @@ Item {
     property bool useRealJoystick: false
     property int joystickId: -1
     
-    // 调试信息 - 增强版
-    Component.onCompleted: {
-        console.log("========================================")
-        console.log("[GamepadButton] 组件初始化完成")
-        console.log("[GamepadButton] joystickId =", joystickId)
-        console.log("[GamepadButton] useRealJoystick =", useRealJoystick)
-        console.log("[GamepadButton] joystickViewModel =", joystickViewModel)
-        console.log("[GamepadButton] Connections.enabled =", connectionsToViewModel.enabled)
-        console.log("========================================")
-    }
-    
-    onJoystickIdChanged: {
-        console.log("[GamepadButton] ⚠️ joystickId变化: 旧值 → 新值 =", joystickId)
-    }
-    
-    onJoystickViewModelChanged: {
-        console.log("[GamepadButton] ⚠️ joystickViewModel变化:", joystickViewModel)
-    }
-    
     // 信号定义
     signal buttonPressed(int buttonIndex)
     signal buttonReleased(int buttonIndex)
@@ -165,21 +146,11 @@ Item {
         target: joystickViewModel
         enabled: joystickViewModel !== null && joystickId >= 0
         
-        // 添加调试信息
-        Component.onCompleted: {
-            console.log("[GamepadButton.Connections] 初始化")
-            console.log("[GamepadButton.Connections] target =", target)
-            console.log("[GamepadButton.Connections] enabled =", enabled)
-        }
-        
         function onButtonPressed(jsId, button) {
-            console.log("[GamepadButton.Connections] 🔥 收到buttonPressed信号: jsId=" + jsId + ", button=" + button + ", 我的joystickId=" + joystickId)
             if (jsId !== joystickId) {
-                console.log("[GamepadButton.Connections] ❌ joystickId不匹配，忽略")
                 return
             }
             if (button >= 0 && button < 7) {
-                console.log("[GamepadButton.Connections] ✅ 更新按钮状态: button=" + button)
                 var newStates = buttonStates.slice()
                 newStates[button] = true
                 buttonStates = newStates
@@ -190,10 +161,8 @@ Item {
         }
         
         function onButtonReleased(jsId, button) {
-            console.log("[GamepadButton.Connections] 🔥 收到buttonReleased信号: jsId=" + jsId + ", button=" + button)
             if (jsId !== joystickId) return
             if (button >= 0 && button < 7) {
-                console.log("[GamepadButton.Connections] ✅ 释放按钮状态: button=" + button)
                 var newStates = buttonStates.slice()
                 newStates[button] = false
                 buttonStates = newStates
@@ -241,10 +210,7 @@ Item {
     
     // 绑定到JoystickViewModel
     function bindToJoystickViewModel(viewModel) {
-        console.log("[GamepadButton] bindToJoystickViewModel被调用, viewModel =", viewModel)
         joystickViewModel = viewModel
         useRealJoystick = (viewModel !== null)
-        console.log("[GamepadButton] 绑定完成, joystickViewModel =", joystickViewModel, ", useRealJoystick =", useRealJoystick)
-    }
-    
+    } 
 }

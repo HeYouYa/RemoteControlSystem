@@ -89,7 +89,7 @@ bool CommunicationService::doInitialize()
             config.name = QString("相机%1 UDP").arg(camId);
             config.parameters["remoteAddress"] = ip;
             config.parameters["remotePort"] = port;
-            config.parameters["localPort"] = port;
+            config.parameters["localPort"] = 0;  // 本地端口设为0，让系统自动分配
             
             if (createConnectionObject(config)) {
                 logInfo(QString("UDP连接对象已创建: %1 (%2:%3)").arg(config.connectionId).arg(ip).arg(port));

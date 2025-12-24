@@ -19,6 +19,8 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QQmlContext>
+#include <QHostAddress>
+#include <QAbstractSocket>
 
 Q_LOGGING_CATEGORY(bootstrap, "RCS.Bootstrap")
 
@@ -411,6 +413,10 @@ void ApplicationBootstrap::registerMetaTypes()
     qRegisterMetaType<RCS::ConnectionState>("RCS::ConnectionState");
     qRegisterMetaType<RCS::CommunicationType>("CommunicationType");
     qRegisterMetaType<RCS::CommunicationType>("RCS::CommunicationType");
+    
+    // 注册Qt网络相关类型（用于UDP跨线程信号槽）
+    qRegisterMetaType<QHostAddress>("QHostAddress");
+    qRegisterMetaType<QAbstractSocket::SocketError>("QAbstractSocket::SocketError");
     
     // 注册协议相关类型（用于串口数据跨线程传递）
     qRegisterMetaType<RCS::CommunicationMessage>("CommunicationMessage");

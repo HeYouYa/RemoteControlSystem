@@ -42,6 +42,10 @@ class DeviceStatusViewModel : public BaseViewModel
     // ========== 相机连接状态 ==========
     Q_PROPERTY(int connectedCameraCount READ connectedCameraCount 
                NOTIFY connectedCameraCountChanged)
+    Q_PROPERTY(bool camera1Connected READ camera1Connected 
+               NOTIFY camera1ConnectedChanged)
+    Q_PROPERTY(bool camera2Connected READ camera2Connected 
+               NOTIFY camera2ConnectedChanged)
     
     // ========== 手柄连接状态 ==========
     Q_PROPERTY(int connectedJoystickCount READ connectedJoystickCount 
@@ -84,6 +88,8 @@ public:
     int connectedMotorCount() const;
     int connectedCylinderCount() const;
     int connectedCameraCount() const;
+    bool camera1Connected() const;
+    bool camera2Connected() const;
     int connectedJoystickCount() const;
     bool leftJoystickConnected() const;
     bool rightJoystickConnected() const;
@@ -103,6 +109,8 @@ signals:
     void connectedMotorCountChanged();
     void connectedCylinderCountChanged();
     void connectedCameraCountChanged();
+    void camera1ConnectedChanged();
+    void camera2ConnectedChanged();
     void connectedJoystickCountChanged();
     void leftJoystickConnectedChanged();
     void rightJoystickConnectedChanged();

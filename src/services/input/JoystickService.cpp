@@ -396,8 +396,10 @@ void JoystickService::onAxisChanged(int joystickId, int axis, double value)
     QString axisKey = QString("js%1_axis%2").arg(joystickId).arg(axis);
     m_axisValues[axisKey] = value;
     
-    // 发送信号
-    emit axisChanged(joystickId, axis, value);
+    if (axis != 2) {
+        // 发送信号
+        emit axisChanged(joystickId, axis, value);
+    }
 }
 
 } // namespace RCS

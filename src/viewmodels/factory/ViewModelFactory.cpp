@@ -19,6 +19,8 @@
 #include "../configuration/DeviceConfigViewModel.h"
 // 操作 ViewModel
 #include "../operation/ManualModeViewModel.h"
+// 3D ViewModel
+#include "../ThreeDViewModel.h"
 // 服务（ServiceContainer模板实例化需要完整类型定义）
 #include "../../services/communication/CommunicationService.h"
 #include "../../services/device/MotorService.h"
@@ -182,6 +184,14 @@ bool ViewModelFactory::createDeveloperViewModels(QQmlApplicationEngine* engine) 
         auto manualModeViewModel = createManualModeViewModel(engine);
         if (!manualModeViewModel) {
             qCCritical(viewModelFactoryLog) << "创建 ManualModeViewModel 失败";
+            return false;
+        }
+        
+        // 创建 3D ViewModel (Requirements 4.1, 4.2, 4.3)
+        // 注意：需要 MotorService 和 CylinderService 依赖注入
+        auto threeDViewModel = createThreeDViewModel(engine);
+        if (!threeDViewModel) {
+            qCCritical(viewModelFactoryLog) << "创建 ThreeDViewModel 失败";
             return false;
         }
         
@@ -773,6 +783,41 @@ ManualModeViewModel* ViewModelFactory::createManualModeViewModel(QQmlApplication
     return viewModel;
 }
 
+ThreeDViewModel* ViewModelFactory::createThreeDViewModel(QQmlApplicationEngine* engine) {
+    qCInfo(viewModelFactoryLog) << "创建 ThreeDViewModel";
+    
+    auto viewModel = new ThreeDViewModel(this);
+    
+    // 显式注入 MotorService 和 CylinderService (Requirements 4.1, 4.2)
+    if (m_container) {
+        auto motorService = m_container->getService<MotorService>();
+        if (motorService) {
+            viewModel->setMotorService(motorService.get());
+            qCInfo(viewModelFactoryLog) << "  ✓ 注入 MotorService";
+        } else {
+            qCWarning(viewModelFactoryLog) << "  ✗ MotorService 未找到";
+        }
+        
+        auto cylinderService = m_container->getService<CylinderService>();
+        if (cylinderService) {
+            viewModel->setCylinderService(cylinderService.get());
+            qCInfo(viewModelFactoryLog) << "  ✓ 注入 CylinderService";
+        } else {
+            qCWarning(viewModelFactoryLog) << "  ✗ CylinderService 未找到";
+        }
+    }
+    
+    injectDependencies(viewModel);
+    registerToQmlContext(engine, "threeDViewModel", viewModel);
+    trackViewModel(viewModel);
+    
+    // 缓存用于生命周期管理
+    m_threeDViewModel = viewModel;
+    
+    qCInfo(viewModelFactoryLog) << "✓ ThreeDViewModel 创建完成";
+    return viewModel;
+}
+
 void ViewModelFactory::injectDependencies(QObject* viewModel) {
     if (!viewModel) {
         qCWarning(viewModelFactoryLog) << "ViewModel 为空，无法注入依赖";
@@ -836,6 +881,7 @@ void ViewModelFactory::cleanupViewModels() {
     m_motorsViewModel = nullptr;
     m_cylindersViewModel = nullptr;
     m_joysticksViewModel = nullptr;
+    m_threeDViewModel = nullptr;
     
     qCInfo(viewModelFactoryLog) << "✓ ViewModels 清理完成";
 }

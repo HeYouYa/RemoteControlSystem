@@ -221,6 +221,16 @@ int DeviceStatusViewModel::connectedCameraCount() const
     return count;
 }
 
+bool DeviceStatusViewModel::camera1Connected() const
+{
+    return m_cameraConnections.value(1, false);
+}
+
+bool DeviceStatusViewModel::camera2Connected() const
+{
+    return m_cameraConnections.value(2, false);
+}
+
 int DeviceStatusViewModel::connectedJoystickCount() const
 {
     int count = 0;
@@ -329,12 +339,26 @@ void DeviceStatusViewModel::onCameraStateChanged(quint8 cameraId, const CameraIn
     // 根据 CameraInfo.connectionState 判断连接状态
     bool connected = (state.connectionState != CameraConnectionState::Offline);
     
+    qDebug() << "[DeviceStatusViewModel] 收到相机状态变化: cameraId=" << cameraId
+             << "connectionState=" << static_cast<int>(state.connectionState)
+             << "connected=" << connected;
+    
     // 检查是否有变化
     bool oldConnected = m_cameraConnections.value(cameraId, false);
     if (oldConnected != connected) {
+        qDebug() << "[DeviceStatusViewModel] 相机连接状态变化: cameraId=" << cameraId
+                 << "oldConnected=" << oldConnected << "newConnected=" << connected;
         m_cameraConnections[cameraId] = connected;
         emit cameraConnectionChanged(cameraId, connected);
         emit connectedCameraCountChanged();
+        
+        // 发出特定相机的连接状态变化信号
+        if (cameraId == 1) {
+            emit camera1ConnectedChanged();
+        } else if (cameraId == 2) {
+            emit camera2ConnectedChanged();
+        }
+        
         updateOverallStatus();
     }
 }

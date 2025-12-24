@@ -521,10 +521,18 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
         qDebug() << "[CameraService] ✅ 收到connected信号，相机:" << cameraId;
         QMutexLocker locker(&m_mutex);
         if (m_cameras.contains(cameraId)) {
-            m_cameras[cameraId].state.streamState = VideoStreamState::Streaming;
-            qDebug() << "[CameraService] ✅ 设置streamState为Streaming，相机:" << cameraId;
-            // 发出事件通知ViewModel
-            qDebug() << "[CameraService] ✅ 发出CAMERA_STATE_CHANGED事件";
+            auto& ctx = m_cameras[cameraId];
+            ctx.state.streamState = VideoStreamState::Streaming;
+            // 同步更新 videoState 以便 ViewModel 正确显示
+            if (ctx.state.recordingState == RecordingState::Recording) {
+                ctx.state.videoState = VideoState::Recording;
+            } else {
+                ctx.state.videoState = VideoState::Playing;
+            }
+            qDebug() << "[CameraService] ✅ 设置streamState为Streaming，videoState为Playing，相机:" << cameraId;
+            // 发出状态变化信号通知ViewModel
+            emit cameraStateChanged(cameraId, ctx.state);
+            qDebug() << "[CameraService] ✅ 发出cameraStateChanged信号";
             
             if (logManager()) {
                 logManager()->logDevice(QString::number(cameraId), "camera", "video_stream_connected",
@@ -539,7 +547,11 @@ bool CameraService::startVideoDecoder(quint8 cameraId)
             this, [this, cameraId]() {
         QMutexLocker locker(&m_mutex);
         if (m_cameras.contains(cameraId)) {
-            m_cameras[cameraId].state.streamState = VideoStreamState::Idle;
+            auto& ctx = m_cameras[cameraId];
+            ctx.state.streamState = VideoStreamState::Idle;
+            ctx.state.videoState = VideoState::Stopped;
+            // 发出状态变化信号通知ViewModel
+            emit cameraStateChanged(cameraId, ctx.state);
         }
     }, Qt::QueuedConnection);
     
@@ -712,8 +724,9 @@ bool CameraService::stopVideoStreamInternal(quint8 cameraId)
     // 停止解码器
     stopVideoDecoder(cameraId);
     
-    // 立即设置状态为Idle
+    // 立即设置状态为Idle/Stopped
     ctx.state.streamState = VideoStreamState::Idle;
+    ctx.state.videoState = VideoState::Stopped;
     
     // 记录日志
     logInfo(QString("相机%1停止视频流").arg(cameraId));
@@ -872,6 +885,11 @@ bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
         qDebug() << "[CameraService] 云台控制:" << cameraId 
                  << "Pan:" << control.panSpeed 
                  << "Tilt:" << control.tiltSpeed;
+        
+        // 延迟请求姿态更新（云台转动命令不返回姿态数据）
+        QTimer::singleShot(100, this, [this, cameraId]() {
+            requestGimbalAttitude(cameraId);
+        });
     }
     
     return success;
@@ -1524,210 +1542,231 @@ void CameraService::onDecoderError(const QString& errorMessage)
 
 void CameraService::onUdpDataReceived(const QString& connectionId, const QByteArray& data)
 {
-    qDebug() << "[CameraService] UDP数据接收:" << connectionId << data.size() << "bytes";
-    
-    // 查找对应的相机并更新最后响应时间（新增）
+    // 查找对应的相机并更新最后响应时间
     QMutexLocker locker(&m_mutex);
+    quint8 targetCameraId = 0;
     for (auto it = m_cameras.begin(); it != m_cameras.end(); ++it) {
         if (it.value().udpConnectionId == connectionId) {
-            quint8 cameraId = it.key();
+            targetCameraId = it.key();
             it.value().lastUdpResponseTime = QDateTime::currentDateTime();
             it.value().probeFailureCount = 0;  // 重置失败计数
             
             // 更新连接状态
-            updateConnectionState(cameraId);
+            updateConnectionState(targetCameraId);
             break;
         }
     }
     locker.unlock();
     
-    // 解析PTZ响应
-    quint8 cmdId;
-    QByteArray payload;
+    if (targetCameraId == 0) {
+        return;
+    }
     
-    if (CameraCodec::parsePacket(data, cmdId, payload)) {
-        qDebug() << "[CameraService] 解析UDP响应成功, CMD ID:" << QString::number(cmdId, 16);
-        
-        // 查找对应的相机ID
-        quint8 targetCameraId = 0;
-        locker.relock();
-        for (auto it = m_cameras.begin(); it != m_cameras.end(); ++it) {
-            if (it.value().udpConnectionId == connectionId) {
-                targetCameraId = it.key();
+    // 支持粘包解析：循环解析数据中的所有响应包
+    int offset = 0;
+    while (offset < data.size()) {
+        // 查找下一个STX (0x55 0x66)
+        int stxPos = -1;
+        for (int i = offset; i < data.size() - 1; ++i) {
+            if (static_cast<quint8>(data[i]) == 0x55 && 
+                static_cast<quint8>(data[i + 1]) == 0x66) {
+                stxPos = i;
                 break;
             }
         }
-        locker.unlock();
         
-        // 根据命令ID处理响应
-        switch (cmdId) {
-            case CameraCodec::CMD_GET_FIRMWARE_VERSION:
-                // 固件版本响应
-                if (payload.size() >= 8 && targetCameraId > 0) {
-                    // 解析相机固件版本 (前3字节)
-                    QString cameraFirmwareVer = QString("v%1.%2.%3")
-                        .arg(static_cast<quint8>(payload[2]))
-                        .arg(static_cast<quint8>(payload[1]))
-                        .arg(static_cast<quint8>(payload[0]));
-                    
-                    // 解析云台固件版本 (字节4-6)
-                    QString gimbalFirmwareVer = QString("v%1.%2.%3")
-                        .arg(static_cast<quint8>(payload[6]))
-                        .arg(static_cast<quint8>(payload[5]))
-                        .arg(static_cast<quint8>(payload[4]));
-                    
-                    qCInfo(cameraService) << "[CameraService] 相机" << targetCameraId
-                                          << "固件版本: 相机=" << cameraFirmwareVer
-                                          << "云台=" << gimbalFirmwareVer;
-                    
-                    // 更新CameraInfo
-                    locker.relock();
-                    if (m_cameras.contains(targetCameraId)) {
-                        m_cameras[targetCameraId].state.cameraFirmwareVer = cameraFirmwareVer;
-                        m_cameras[targetCameraId].state.gimbalFirmwareVer = gimbalFirmwareVer;
-                        emit cameraStateChanged(targetCameraId, m_cameras[targetCameraId].state);
-                    }
-                    locker.unlock();
-                }
-                break;
-                
-            case CameraCodec::CMD_GET_HARDWARE_ID:
-                // 硬件ID响应
-                if (payload.size() >= 10 && targetCameraId > 0) {
-                    QString hardwareId = QString::fromLatin1(payload.constData(), 10);
-                    
-                    // 提取产品类型编码
-                    QString productCode = hardwareId.left(2);
-                    QString deviceType;
-                    
-                    // 映射产品类型
-                    if (productCode == "6B") deviceType = "ZR10 ";
-                    else if (productCode == "73") deviceType = "A8 mini ";
-                    else if (productCode == "75") deviceType = "A2 mini ";
-                    else if (productCode == "78") deviceType = "ZR30 ";
-                    else if (productCode == "7A") deviceType = "四光 ";
-                    else deviceType = "";
-                    
-                    QString fullHardwareId = deviceType + hardwareId;
-                    
-                    qCInfo(cameraService) << "[CameraService] 相机" << targetCameraId
-                                          << "硬件ID:" << fullHardwareId;
-                    
-                    // 更新CameraInfo
-                    locker.relock();
-                    if (m_cameras.contains(targetCameraId)) {
-                        m_cameras[targetCameraId].state.hardwareId = fullHardwareId;
-                        emit cameraStateChanged(targetCameraId, m_cameras[targetCameraId].state);
-                    }
-                    locker.unlock();
-                }
-                break;
-                
-            case CameraCodec::CMD_GET_SYSTEM_INFO:
-                // 系统信息响应
-                if (payload.size() >= 6 && targetCameraId > 0) {
-                    // 解析运动模式 (字节4)
-                    int motionMode = static_cast<quint8>(payload[4]);
-                    
-                    // 解析安装方向 (字节5)
-                    quint8 mountingDir = static_cast<quint8>(payload[5]);
-                    QString mountingDirection;
-                    switch (mountingDir) {
-                        case 0x01: mountingDirection = "正常"; break;
-                        case 0x02: mountingDirection = "倒立"; break;
-                        default: mountingDirection = "未知"; break;
-                    }
-                    
-                    qCInfo(cameraService) << "[CameraService] 相机" << targetCameraId
-                                          << "系统信息: 运动模式=" << motionMode
-                                          << "安装方向=" << mountingDirection;
-                    
-                    // 更新CameraInfo
-                    locker.relock();
-                    if (m_cameras.contains(targetCameraId)) {
-                        m_cameras[targetCameraId].state.motionMode = motionMode;
-                        m_cameras[targetCameraId].state.mountingDirection = mountingDirection;
-                        emit cameraStateChanged(targetCameraId, m_cameras[targetCameraId].state);
-                    }
-                    locker.unlock();
-                }
-                break;
-                
-            case CameraCodec::CMD_GET_ZOOM_MAX:
-                // 最大变倍响应
-                if (payload.size() >= 2 && targetCameraId > 0) {
-                    quint8 zoomMaxInt = static_cast<quint8>(payload[0]);
-                    quint8 zoomMaxFloat = static_cast<quint8>(payload[1]);
-                    float zoomMax = zoomMaxInt + zoomMaxFloat / 10.0f;
-                    
-                    qCInfo(cameraService) << "[CameraService] 相机" << targetCameraId
-                                          << "最大变倍:" << zoomMax;
-                    
-                    // 更新CameraInfo
-                    locker.relock();
-                    if (m_cameras.contains(targetCameraId)) {
-                        m_cameras[targetCameraId].state.zoomMax = zoomMax;
-                        emit cameraStateChanged(targetCameraId, m_cameras[targetCameraId].state);
-                    }
-                    locker.unlock();
-                }
-                break;
-                
-            case CameraCodec::CMD_GET_ZOOM:
-                // 当前变倍响应
-                if (payload.size() >= 2 && targetCameraId > 0) {
-                    quint8 zoomCurInt = static_cast<quint8>(payload[0]);
-                    quint8 zoomCurFloat = static_cast<quint8>(payload[1]);
-                    if (zoomCurFloat > 9) {
-                        zoomCurFloat = zoomCurFloat % 10;
-                    }
-                    float currentZoom = zoomCurInt + zoomCurFloat / 10.0f;
-                    
-                    qCInfo(cameraService) << "[CameraService] 相机" << targetCameraId
-                                          << "当前变倍:" << currentZoom;
-                    
-                    // 更新CameraInfo
-                    locker.relock();
-                    if (m_cameras.contains(targetCameraId)) {
-                        m_cameras[targetCameraId].state.currentZoom = currentZoom;
-                        emit cameraStateChanged(targetCameraId, m_cameras[targetCameraId].state);
-                    }
-                    locker.unlock();
-                }
-                break;
-                
-            case CameraCodec::CMD_GET_GIMBAL_ATTITUDE:
-                // 云台姿态响应
-                if (payload.size() >= 4 && targetCameraId > 0) {
-                    qint16 pan = static_cast<quint8>(payload[0]) |
-                                (static_cast<quint8>(payload[1]) << 8);
-                    qint16 tilt = static_cast<quint8>(payload[2]) |
-                                 (static_cast<quint8>(payload[3]) << 8);
-                    
-                    // 根据协议，数据除以10后为实际角度
-                    float realPan = static_cast<float>(pan) / 10.0f;
-                    float realTilt = static_cast<float>(tilt) / 10.0f;
-                    
-                    qDebug() << "[CameraService] 云台当前姿态: Pan=" << realPan << "Tilt=" << realTilt;
-                    
-                    // 更新CameraInfo
-                    locker.relock();
-                    if (m_cameras.contains(targetCameraId)) {
-                        m_cameras[targetCameraId].state.currentPan = realPan;
-                        m_cameras[targetCameraId].state.currentTilt = realTilt;
-                        emit cameraStateChanged(targetCameraId, m_cameras[targetCameraId].state);
-                    }
-                    locker.unlock();
-                }
-                break;
-                
-            default:
-                // 其他响应
-                qDebug() << "[CameraService] 未处理的响应类型:" << QString::number(cmdId, 16);
-                break;
+        if (stxPos < 0) {
+            break;
         }
-    } else {
-        qWarning() << "[CameraService] UDP响应解析失败";
+        
+        // 从STX位置开始解析
+        QByteArray remaining = data.mid(stxPos);
+        
+        // 检查是否有足够的数据来读取长度字段
+        if (remaining.size() < 10) {
+            break;
+        }
+        
+        // 读取LEN字段 (位置3-4, 小端序)
+        quint16 payloadLen = static_cast<quint8>(remaining[3]) | 
+                            (static_cast<quint8>(remaining[4]) << 8);
+        
+        // 计算完整包长度: 头部(8) + payload + CRC(2)
+        int packetLen = 8 + payloadLen + 2;
+        
+        if (remaining.size() < packetLen) {
+            break;
+        }
+        
+        // 提取单个数据包
+        QByteArray packet = remaining.left(packetLen);
+        
+        // 解析这个数据包
+        quint8 cmdId;
+        QByteArray payload;
+        
+        if (CameraCodec::parsePacket(packet, cmdId, payload)) {
+            processUdpResponse(targetCameraId, cmdId, payload);
+        }
+        
+        // 移动到下一个包
+        offset = stxPos + packetLen;
+    }
+}
+
+void CameraService::processUdpResponse(quint8 cameraId, quint8 cmdId, const QByteArray& payload)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    // 根据命令ID处理响应
+    switch (cmdId) {
+        case CameraCodec::CMD_GET_FIRMWARE_VERSION:
+            // 固件版本响应
+            if (payload.size() >= 8) {
+                QString cameraFirmwareVer = QString("v%1.%2.%3")
+                    .arg(static_cast<quint8>(payload[2]))
+                    .arg(static_cast<quint8>(payload[1]))
+                    .arg(static_cast<quint8>(payload[0]));
+                
+                QString gimbalFirmwareVer = QString("v%1.%2.%3")
+                    .arg(static_cast<quint8>(payload[6]))
+                    .arg(static_cast<quint8>(payload[5]))
+                    .arg(static_cast<quint8>(payload[4]));
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.cameraFirmwareVer = cameraFirmwareVer;
+                    m_cameras[cameraId].state.gimbalFirmwareVer = gimbalFirmwareVer;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+            }
+            break;
+            
+        case CameraCodec::CMD_GET_HARDWARE_ID:
+            // 硬件ID响应
+            if (payload.size() >= 10) {
+                QString hardwareId = QString::fromLatin1(payload.constData(), 10);
+                QString productCode = hardwareId.left(2);
+                QString deviceType;
+                
+                if (productCode == "6B") deviceType = "ZR10 ";
+                else if (productCode == "73") deviceType = "A8 mini ";
+                else if (productCode == "75") deviceType = "A2 mini ";
+                else if (productCode == "78") deviceType = "ZR30 ";
+                else if (productCode == "7A") deviceType = "四光 ";
+                else deviceType = "";
+                
+                QString fullHardwareId = deviceType + hardwareId;
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.hardwareId = fullHardwareId;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+            }
+            break;
+            
+        case CameraCodec::CMD_GET_SYSTEM_INFO:
+            // 系统信息响应
+            if (payload.size() >= 6) {
+                int motionMode = static_cast<quint8>(payload[4]);
+                quint8 mountingDir = static_cast<quint8>(payload[5]);
+                QString mountingDirection;
+                switch (mountingDir) {
+                    case 0x01: mountingDirection = "正常"; break;
+                    case 0x02: mountingDirection = "倒立"; break;
+                    default: mountingDirection = "未知"; break;
+                }
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.motionMode = motionMode;
+                    m_cameras[cameraId].state.mountingDirection = mountingDirection;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+            }
+            break;
+            
+        case CameraCodec::CMD_GET_ENCODING_PARAMS:
+            // 编码参数响应
+            if (payload.size() >= 9) {
+                quint8 videoFrameRate = static_cast<quint8>(payload[8]);
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.currentFps = videoFrameRate;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+            }
+            break;
+            
+        case CameraCodec::CMD_GET_ZOOM_MAX:
+            // 最大变倍响应
+            if (payload.size() >= 2) {
+                quint8 zoomMaxInt = static_cast<quint8>(payload[0]);
+                quint8 zoomMaxFloat = static_cast<quint8>(payload[1]);
+                float zoomMax = zoomMaxInt + zoomMaxFloat / 10.0f;
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.zoomMax = zoomMax;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+            }
+            break;
+            
+        case CameraCodec::CMD_GET_ZOOM:
+            // 当前变倍响应
+            if (payload.size() >= 2) {
+                quint8 zoomCurInt = static_cast<quint8>(payload[0]);
+                quint8 zoomCurFloat = static_cast<quint8>(payload[1]);
+                if (zoomCurFloat > 9) {
+                    zoomCurFloat = zoomCurFloat % 10;
+                }
+                float currentZoom = zoomCurInt + zoomCurFloat / 10.0f;
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.currentZoom = currentZoom;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+            }
+            break;
+            
+        case CameraCodec::CMD_GET_GIMBAL_ATTITUDE:
+        case CameraCodec::CMD_SET_GIMBAL_ATTITUDE:
+            // 云台姿态响应
+            if (payload.size() >= 6) {
+                float pitchDeg, yawDeg, rollDeg;
+                if (CameraCodec::parseGimbalAttitudeAck(payload, pitchDeg, yawDeg, rollDeg)) {
+                    if (m_cameras.contains(cameraId)) {
+                        m_cameras[cameraId].state.currentPan = yawDeg;
+                        m_cameras[cameraId].state.currentTilt = pitchDeg;
+                        emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                    }
+                    
+                    locker.unlock();
+                    emit gimbalAttitudeUpdated(cameraId, pitchDeg, yawDeg, rollDeg);
+                    return;
+                }
+            } else if (payload.size() >= 4) {
+                // 兼容旧格式
+                qint16 pan = static_cast<quint8>(payload[0]) |
+                            (static_cast<quint8>(payload[1]) << 8);
+                qint16 tilt = static_cast<quint8>(payload[2]) |
+                             (static_cast<quint8>(payload[3]) << 8);
+                
+                float realPan = static_cast<float>(pan) / 10.0f;
+                float realTilt = static_cast<float>(tilt) / 10.0f;
+                
+                if (m_cameras.contains(cameraId)) {
+                    m_cameras[cameraId].state.currentPan = realPan;
+                    m_cameras[cameraId].state.currentTilt = realTilt;
+                    emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
+                }
+                
+                locker.unlock();
+                emit gimbalAttitudeUpdated(cameraId, realTilt, realPan, 0.0f);
+                return;
+            }
+            break;
+            
+        default:
+            break;
     }
 }
 
@@ -1792,27 +1831,75 @@ void CameraService::sendHeartbeatPacket(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
-    qCInfo(cameraService) << "[CameraService] 🔵 发送心跳包，相机:" << cameraId
+    qCDebug(cameraService) << "[CameraService] 🔵 发送心跳包（设备信息请求），相机:" << cameraId
                           << "连接ID:" << ctx.udpConnectionId;
     
-    // 构建心跳命令（获取系统信息）
-    QByteArray heartbeatPacket = CameraCodec::buildCommand(
+    // 心跳包发送完整的设备信息请求（与V1版本一致）
+    // 1. 请求固件版本
+    QByteArray firmwareCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_FIRMWARE_VERSION,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    bool sent1 = sendPtzCommand(cameraId, firmwareCmd);
+    
+    // 2. 请求硬件ID
+    QByteArray hardwareIdCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_HARDWARE_ID,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    bool sent2 = sendPtzCommand(cameraId, hardwareIdCmd);
+    
+    // 3. 请求系统信息（包含安装方向、运动模式等）
+    QByteArray systemInfoCmd = CameraCodec::buildCommand(
         CameraCodec::CMD_GET_SYSTEM_INFO,
         QByteArray(),
         m_sequenceNumber++
     );
+    bool sent3 = sendPtzCommand(cameraId, systemInfoCmd);
     
-    qCInfo(cameraService) << "[CameraService] 🔵 心跳包已构建，大小:" << heartbeatPacket.size() << "bytes";
+    // 4. 请求编码参数
+    QByteArray encodingCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_ENCODING_PARAMS,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    bool sent4 = sendPtzCommand(cameraId, encodingCmd);
     
-    // 发送心跳包
-    bool sent = sendPtzCommand(cameraId, heartbeatPacket);
+    // 5. 请求最大变倍
+    QByteArray zoomMaxCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_ZOOM_MAX,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    bool sent5 = sendPtzCommand(cameraId, zoomMaxCmd);
     
-    if (!sent) {
+    // 6. 请求当前变倍
+    QByteArray zoomCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_ZOOM,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    bool sent6 = sendPtzCommand(cameraId, zoomCmd);
+    
+    // 7. 请求云台姿态
+    QByteArray attitudeCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_GIMBAL_ATTITUDE,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    bool sent7 = sendPtzCommand(cameraId, attitudeCmd);
+    
+    // 检查发送结果
+    bool allSent = sent1 && sent2 && sent3 && sent4 && sent5 && sent6 && sent7;
+    
+    if (!allSent) {
         ctx.probeFailureCount++;
-        qCWarning(cameraService) << "[CameraService] ❌ 心跳包发送失败，相机:" << cameraId
+        qCWarning(cameraService) << "[CameraService] ❌ 心跳包部分发送失败，相机:" << cameraId
                                  << "失败次数:" << ctx.probeFailureCount;
     } else {
-        qCInfo(cameraService) << "[CameraService] ✅ 心跳包发送成功，相机:" << cameraId;
+        qCDebug(cameraService) << "[CameraService] ✅ 心跳包发送成功（7条命令），相机:" << cameraId;
     }
     
     // 统一由updateConnectionState判断状态
@@ -1906,8 +1993,15 @@ void CameraService::updateConnectionState(quint8 cameraId)
         }
     }
     
+    // ✅ 关键修复：同步更新 CameraInfo.connectionState
+    ctx.state.connectionState = ctx.connectionState;
+    ctx.state.lastUpdate = QDateTime::currentDateTime();
+    
     // 如果状态发生变化，发布事件
     if (oldState != ctx.connectionState) {
+        qCInfo(cameraService) << "[CameraService] 相机连接状态变化:" << cameraId
+                              << "从" << static_cast<int>(oldState)
+                              << "到" << static_cast<int>(ctx.connectionState);
         emit cameraStateChanged(cameraId, ctx.state);
     }
 }
@@ -2183,21 +2277,22 @@ bool CameraService::setManualZoom(quint8 cameraId, int direction)
     }
     
     // direction: 1=放大, -1=缩小, 0=停止
-    // 转换为变焦速度：放大用正值，缩小用负值，停止用0
-    qint16 zoomSpeed = 0;
+    // A8Mini协议使用 1/-1/0 作为变焦方向
+    qint8 zoomDir = 0;
     if (direction > 0) {
-        zoomSpeed = 50;  // 放大速度
+        zoomDir = 1;   // 放大
     } else if (direction < 0) {
-        zoomSpeed = -50; // 缩小速度
+        zoomDir = -1;  // 缩小
     }
-    // direction == 0 时 zoomSpeed 保持为 0（停止）
+    // direction == 0 时 zoomDir 保持为 0（停止）
     
     qCInfo(cameraService) << "[CameraService] 设置手动变焦:" << cameraId
                           << "direction=" << direction
-                          << "zoomSpeed=" << zoomSpeed;
+                          << "zoomDir=" << zoomDir;
     
-    // 使用 CameraCodec::buildZoomPayload 构建载荷
-    QByteArray payload = CameraCodec::buildZoomPayload(zoomSpeed);
+    // 直接构建载荷（1字节方向值）
+    QByteArray payload;
+    payload.append(static_cast<char>(zoomDir));
     
     // 使用 CameraCodec::buildCommand(CMD_SET_MANUAL_ZOOM, payload, seq) 构建命令
     QByteArray command = CameraCodec::buildCommand(
@@ -2211,6 +2306,11 @@ bool CameraService::setManualZoom(quint8 cameraId, int direction)
     
     if (success) {
         qCInfo(cameraService) << "[CameraService] 变焦命令发送成功:" << cameraId;
+        
+        // 延迟请求当前变焦值更新
+        QTimer::singleShot(150, this, [this, cameraId]() {
+            requestCurrentZoom(cameraId);
+        });
     } else {
         qCWarning(cameraService) << "[CameraService] 变焦命令发送失败:" << cameraId;
     }
@@ -2310,6 +2410,46 @@ bool CameraService::rebootGimbal(quint8 cameraId)
     return success;
 }
 
+bool CameraService::setGimbalAttitude(quint8 cameraId, float pitch, float yaw)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        qCWarning(cameraService) << "[CameraService] 设置云台姿态失败：相机不存在，ID:" << cameraId;
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 检查连接状态
+    if (ctx.connectionState != CameraConnectionState::Online) {
+        qCWarning(cameraService) << "[CameraService] 相机未连接，无法设置云台姿态:" << cameraId;
+        return false;
+    }
+    
+    qCDebug(cameraService) << "[CameraService] 设置云台姿态:" << cameraId
+                           << "pitch=" << pitch << "yaw=" << yaw;
+    
+    // 使用 CameraCodec::buildSetGimbalAttitudePayload 构建载荷
+    QByteArray payload = CameraCodec::buildSetGimbalAttitudePayload(pitch, yaw, 0.0f);
+    
+    // 使用 CameraCodec::buildCommand(CMD_SET_GIMBAL_ATTITUDE, payload, seq) 构建命令
+    QByteArray command = CameraCodec::buildCommand(
+        CameraCodec::CMD_SET_GIMBAL_ATTITUDE,
+        payload,
+        m_sequenceNumber++
+    );
+    
+    // 调用 sendPtzCommand 发送命令
+    bool success = sendPtzCommand(cameraId, command);
+    
+    if (!success) {
+        qCWarning(cameraService) << "[CameraService] 云台姿态命令发送失败:" << cameraId;
+    }
+    
+    return success;
+}
+
 // ==================== 设备信息请求 ====================
 
 void CameraService::requestDeviceInfo(quint8 cameraId)
@@ -2322,6 +2462,13 @@ void CameraService::requestDeviceInfo(quint8 cameraId)
     }
     
     auto& ctx = m_cameras[cameraId];
+    
+    // 检查连接状态
+    if (ctx.connectionState != CameraConnectionState::Online) {
+        qCWarning(cameraService) << "[CameraService] 请求设备信息失败：相机未连接，ID:" << cameraId
+                                 << "状态:" << static_cast<int>(ctx.connectionState);
+        return;
+    }
     
     qCInfo(cameraService) << "[CameraService] 请求相机设备信息:" << cameraId;
     
@@ -2366,7 +2513,65 @@ void CameraService::requestDeviceInfo(quint8 cameraId)
     );
     sendPtzCommand(cameraId, zoomCmd);
     
-    qCInfo(cameraService) << "[CameraService] 设备信息请求已发送:" << cameraId;
+    // 6. 请求云台姿态（偏航角、俯仰角）- 确保初始状态不为0
+    QByteArray attitudeCmd = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_GIMBAL_ATTITUDE,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    sendPtzCommand(cameraId, attitudeCmd);
+    
+    qCInfo(cameraService) << "[CameraService] 设备信息请求已发送（含云台姿态）:" << cameraId;
+}
+
+void CameraService::requestGimbalAttitude(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 检查连接状态
+    if (ctx.connectionState != CameraConnectionState::Online) {
+        return;
+    }
+    
+    // 发送云台姿态查询命令 (0x0D)
+    QByteArray command = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_GIMBAL_ATTITUDE,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    
+    sendPtzCommand(cameraId, command);
+}
+
+void CameraService::requestCurrentZoom(quint8 cameraId)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 检查连接状态
+    if (ctx.connectionState != CameraConnectionState::Online) {
+        return;
+    }
+    
+    // 发送当前变焦查询命令 (0x18)
+    QByteArray command = CameraCodec::buildCommand(
+        CameraCodec::CMD_GET_ZOOM,
+        QByteArray(),
+        m_sequenceNumber++
+    );
+    
+    sendPtzCommand(cameraId, command);
 }
 
 } // namespace RCS

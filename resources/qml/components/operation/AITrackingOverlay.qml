@@ -50,6 +50,7 @@ Rectangle {
         }
         
         // 状态显示
+        // Requirements: 7.1, 7.2, 7.3
         Text {
             id: statusText
             text: {
@@ -57,14 +58,16 @@ Rectangle {
                     case "idle": return "状态: 空闲"
                     case "selecting": return "状态: 请框选目标"
                     case "tracking": return "状态: 跟踪中"
-                    case "lost": return "状态: 跟踪丢失"
+                    case "searching": return "状态: 搜索中"  // 临时丢失
+                    case "lost": return "状态: Tracking Lost"  // Requirements: 7.3
                     default: return "状态: 未知"
                 }
             }
             color: {
                 switch(root.trackingState) {
-                    case "tracking": return "#00FF00"   // 绿色 - 跟踪中
-                    case "lost": return "#FF4444"       // 红色 - 丢失
+                    case "tracking": return "#00FF00"   // 绿色 - 跟踪中 (Requirements: 7.1)
+                    case "searching": return "#FFFF00"  // 黄色 - 临时丢失 (Requirements: 7.2)
+                    case "lost": return "#FF0000"       // 红色 - 跟踪失败 (Requirements: 7.3)
                     case "selecting": return "#FFD700"  // 金色 - 框选中
                     default: return "#FFFFFF"           // 白色 - 空闲
                 }

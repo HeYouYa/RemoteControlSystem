@@ -14,175 +14,176 @@
     - 验证基本cv::Mat操作正常工作
     - _需求: 0.1_
 
-- [ ] 2. 实现SoftwareAITracker核心类
-  - [ ] 2.1 创建SoftwareAITracker头文件和源文件
+- [x] 2. 实现SoftwareAITracker核心类
+  - [x] 2.1 创建SoftwareAITracker头文件和源文件
     - 定义类结构，包含TrackerType枚举 (CSRT/KCF)
     - 添加状态管理 (Idle, Recognizing, Tracking, TrackingLost)
     - 添加配置设置器 (deadZone, slewRate, Kp, FOV表)
     - 纯跟踪逻辑，不包含线程管理（线程由AITrackingService管理）
     - _需求: 2.1, 6.1, 6.3_
-  - [ ] 2.2 实现OpenCV跟踪器初始化
+  - [x] 2.2 实现OpenCV跟踪器初始化
     - 根据配置创建cv::TrackerCSRT或cv::TrackerKCF
     - 实现qImageToMat转换
     - 实现带验证的startTracking(bbox)
     - _需求: 1.5, 2.1_
-  - [ ] 2.3 编写边界框验证属性测试 (Property 1)
+  - [x] 2.3 编写边界框验证属性测试 (Property 1)
     - **Property 1: 边界框验证拒绝无效输入**
     - 生成宽度<20或高度<20的随机边界框
     - 验证startTracking返回false
     - **验证: 需求 1.3**
-  - [ ] 2.4 编写边界框裁剪属性测试 (Property 2)
+  - [x] 2.4 编写边界框裁剪属性测试 (Property 2)
     - **Property 2: 边界框裁剪保持有效区域**
     - 生成超出帧边界的随机边界框
     - 验证裁剪结果在帧内且面积为正
     - **验证: 需求 1.4**
 
-- [ ] 3. 实现帧处理和跟踪循环
-  - [ ] 3.1 实现processFrame槽函数
+- [x] 3. 实现帧处理和跟踪循环
+  - [x] 3.1 实现processFrame槽函数
     - 将QImage转换为cv::Mat（在跟踪器线程中执行）
     - 调用tracker->update()获取新边界框
     - 处理跟踪成功/失败
     - 通过Qt::QueuedConnection发出trackingTargetUpdated信号到主线程
     - 确保25fps全帧处理，无需跳帧
     - _需求: 2.1, 2.2, 2.4_
-  - [ ] 3.2 实现跟踪丢失检测
+  - [x] 3.2 实现跟踪丢失检测
     - 计数连续丢失帧数
     - 10帧后转换到TrackingLost状态
     - 发出trackingLost信号
     - _需求: 2.3_
-  - [ ] 3.3 编写跟踪丢失属性测试 (Property 5)
+  - [x] 3.3 编写跟踪丢失属性测试 (Property 5)
     - **Property 5: 连续失败后跟踪丢失**
     - 模拟10+次连续跟踪器失败
     - 验证状态转换到TrackingLost
     - **验证: 需求 2.3**
 
-- [ ] 4. 检查点 - 确保所有测试通过
+- [x] 4. 检查点 - 确保所有测试通过
   - 确保所有测试通过，如有问题询问用户。
 
-- [ ] 5. 实现像素到角度映射
-  - [ ] 5.1 实现FOV插值
+- [x] 5. 实现像素到角度映射
+  - [x] 5.1 实现FOV插值
     - 存储FOV标定表
     - 实现变焦级别的线性插值
     - _需求: 6.5_
-  - [ ] 5.2 实现像素偏移到角度误差计算
+  - [x] 5.2 实现像素偏移到角度误差计算
     - 计算归一化偏移ex, ey在[-1, 1]范围内
     - 应用基于FOV的角度映射
     - _需求: 3.1_
-  - [ ] 5.3 编写FOV插值单元测试
-    - 测试已知变焦级别的插值 (1x, 5x, 10x)
-    - 测试标定点之间的插值
+  - [x] 5.3 编写FOV插值单元测试
+    - 测试已知变焦级别的插值 (1x, 5x)
+    - 测试标定点之间的插值 (如2.5x)
+    - A8mini最大变焦倍数为5倍
     - _需求: 6.5_
 
-- [ ] 6. 实现云台控制逻辑
-  - [ ] 6.1 实现死区检测
+- [x] 6. 实现云台控制逻辑
+  - [x] 6.1 实现死区检测
     - 检查目标中心是否在帧中心deadZonePixels范围内
     - 在死区内跳过云台命令
     - _需求: 3.3_
-  - [ ] 6.2 实现带限速的比例控制
+  - [x] 6.2 实现带限速的比例控制
     - 计算目标角度: yaw_set = yaw_cur + Kp * errYaw
     - 应用限速: 每帧最大3°变化
     - 应用指数平滑
     - _需求: 3.2, 6.2_
-  - [ ] 6.3 实现角度限位和软边界
+  - [x] 6.3 实现角度限位和软边界
     - 将角度限制在云台限位内 (Yaw ±135°, Pitch -90°~+25°)
     - 应用5°软边界
     - 到达限位时发出gimbalLimitReached信号
     - _需求: 3.4_
-  - [ ] 6.4 编写死区属性测试 (Property 4)
+  - [x] 6.4 编写死区属性测试 (Property 4)
     - **Property 4: 死区停止云台移动**
     - 生成中心50px范围内的目标位置
     - 验证与上一帧相比角度无变化
     - **验证: 需求 3.3**
-  - [ ] 6.5 编写目标角度边界属性测试 (Property 3)
+  - [x] 6.5 编写目标角度边界属性测试 (Property 3)
     - **Property 3: 目标角度有界**
     - 生成随机像素偏移和变焦级别
     - 验证计算的角度在限位减去软边界范围内
     - **验证: 需求 3.2, 3.4**
-  - [ ] 6.6 编写限速属性测试 (Property 7)
+  - [x] 6.6 编写限速属性测试 (Property 7)
     - **Property 7: 限速限制角度变化**
     - 生成连续帧计算
     - 验证每帧角度变化 <= 3°
     - **验证: 需求 3.5**
 
-- [ ] 7. 实现带ACK反馈的角度控制
-  - [ ] 7.1 扩展CameraCodec支持0x0E命令
+- [x] 7. 实现带ACK反馈的角度控制
+  - [x] 7.1 扩展CameraCodec支持0x0E命令
     - 实现buildSetGimbalAttitudePayload(pitch, yaw, roll)
     - 实现parseGimbalAttitudeAck()
     - _需求: 3.2_
-  - [ ] 7.2 实现ACK反馈处理
+  - [x] 7.2 实现ACK反馈处理
     - 连接CameraService的gimbalAttitudeUpdated信号
     - 从ACK更新当前yaw/pitch
     - 跟踪ACK超时
     - _需求: 3.2_
-  - [ ] 7.3 实现速度回退模式
+  - [x] 7.3 实现速度回退模式
     - 计数连续ACK超时次数
     - 5次失败后切换到速度控制 (0x07)
     - ACK恢复时切换回角度控制
     - _需求: 3.6_
-  - [ ] 7.4 编写ACK超时回退属性测试 (Property 8)
+  - [x] 7.4 编写ACK超时回退属性测试 (Property 8)
     - **Property 8: ACK超时触发回退**
     - 模拟5次连续ACK超时
     - 验证控制模式切换到VelocityFallback
     - **验证: 需求 3.6**
 
-- [ ] 8. 检查点 - 确保所有测试通过
+- [x] 8. 检查点 - 确保所有测试通过
   - 确保所有测试通过，如有问题询问用户。
 
-- [ ] 9. 集成到AITrackingService
-  - [ ] 9.1 添加跟踪器线程管理
+- [x] 9. 集成到AITrackingService
+  - [x] 9.1 添加跟踪器线程管理
     - 在AITrackingService中添加m_trackerThread成员
     - 实现线程创建/销毁逻辑
     - 将SoftwareAITracker移到独立线程 (moveToThread)
     - 使用Qt::QueuedConnection连接跨线程信号
     - _需求: 2.4, 5.1_
-  - [ ] 9.2 添加SoftwareAITracker注册
+  - [x] 9.2 添加SoftwareAITracker注册
     - 在AITrackingService中添加registerSoftwareTracker()方法
     - 将跟踪器存储在tracker map中
     - _需求: 5.1_
-  - [ ] 9.3 实现跟踪器委托
+  - [x] 9.3 实现跟踪器委托
     - 将startTracking调用路由到SoftwareAITracker
     - 转发trackingTargetUpdated和trackingLost信号
     - _需求: 5.2, 5.3, 5.4_
-  - [ ] 9.4 添加基于配置的跟踪器创建
+  - [x] 9.4 添加基于配置的跟踪器创建
     - 检查配置中的跟踪器类型 ("software" vs "hardware")
     - 创建相应的跟踪器实例
     - _需求: 5.5_
 
-- [ ] 10. 实现停止跟踪和清理
-  - [ ] 10.1 实现stopTracking方法
+- [x] 10. 实现停止跟踪和清理
+  - [x] 10.1 实现stopTracking方法
     - 释放OpenCV跟踪器资源
     - 重置状态为Idle
     - 停止云台移动
     - _需求: 4.1, 4.3_
-  - [ ] 10.2 实现模式恢复
+  - [x] 10.2 实现模式恢复
     - 将相机控制模式切换回Manual
     - 清除跟踪覆盖层
     - _需求: 4.2, 4.3_
-  - [ ] 10.3 实现重新跟踪支持
+  - [x] 10.3 实现重新跟踪支持
     - 新请求到达时停止当前跟踪
     - 使用新边界框开始新跟踪
     - _需求: 4.4_
-  - [ ] 10.4 编写停止跟踪属性测试 (Property 6)
+  - [x] 10.4 编写停止跟踪属性测试 (Property 6)
     - **Property 6: 停止跟踪恢复手动模式**
     - 开始跟踪，然后停止
     - 验证相机控制模式为Manual
     - **验证: 需求 4.2**
 
-- [ ] 11. 实现UI跟踪状态显示
-  - [ ] 11.1 扩展CamerasViewModel添加跟踪属性
+- [x] 11. 实现UI跟踪状态显示
+  - [x] 11.1 扩展CamerasViewModel添加跟踪属性
     - 添加isTracking, trackingStatus, trackingBox, trackingConfidence属性
     - 连接SoftwareAITracker信号
     - _需求: 7.1, 7.2, 7.3, 7.4_
-  - [ ] 11.2 更新CameraVideoOverlay.qml
+  - [x] 11.2 更新CameraVideoOverlay.qml
     - 添加根据状态变色的跟踪框Rectangle
     - 添加置信度百分比Text
     - 添加"跟踪丢失"消息
     - _需求: 7.1, 7.2, 7.3, 7.4_
-  - [ ] 11.3 编写跟踪状态属性测试 (Property 9)
+  - [x] 11.3 编写跟踪状态属性测试 (Property 9)
     - **Property 9: 跟踪状态反映状态机**
     - 将跟踪器设置为各状态 (Tracking, TrackingLost, Idle)
     - 验证trackingStatus返回正确字符串
     - **验证: 需求 7.1, 7.2, 7.3**
 
-- [ ] 12. 最终检查点 - 确保所有测试通过
+- [x] 12. 最终检查点 - 确保所有测试通过
   - 确保所有测试通过，如有问题询问用户。

@@ -174,6 +174,33 @@ public:
      */
     bool rebootGimbal(quint8 cameraId);
     
+    /**
+     * @brief 设置云台姿态 (角度控制 0x0E)
+     * @param cameraId 相机ID
+     * @param pitch Pitch角度 (度)
+     * @param yaw Yaw角度 (度)
+     * @return 成功返回true
+     * Requirements: 3.2
+     */
+    bool setGimbalAttitude(quint8 cameraId, float pitch, float yaw);
+    
+    /**
+     * @brief 请求云台姿态 (查询命令 0x0D)
+     * @param cameraId 相机ID
+     * @return 成功返回true
+     * 
+     * 发送姿态查询命令，响应会通过 cameraStateChanged 信号返回
+     */
+    void requestGimbalAttitude(quint8 cameraId);
+    
+    /**
+     * @brief 请求当前变焦值 (查询命令 0x18)
+     * @param cameraId 相机ID
+     * 
+     * 发送变焦查询命令，响应会通过 cameraStateChanged 信号返回
+     */
+    void requestCurrentZoom(quint8 cameraId);
+    
     // ==================== 自动跟踪 ====================
     
     /**
@@ -247,6 +274,16 @@ signals:
      */
     void cameraError(quint8 cameraId, const QString& errorMessage);
     
+    /**
+     * @brief 云台姿态更新信号 (从0x0E/0x0D ACK)
+     * @param cameraId 相机ID
+     * @param pitch Pitch角度 (度)
+     * @param yaw Yaw角度 (度)
+     * @param roll Roll角度 (度)
+     * Requirements: 3.2
+     */
+    void gimbalAttitudeUpdated(quint8 cameraId, float pitch, float yaw, float roll);
+    
 private slots:
     /**
      * @brief 处理视频帧
@@ -314,6 +351,14 @@ private:
     
     bool sendPtzCommand(quint8 cameraId, const QByteArray& command);
     QByteArray buildPtzControlPacket(quint8 cameraId, const GimbalControl& control);
+    
+    /**
+     * @brief 处理单个UDP响应包
+     * @param cameraId 相机ID
+     * @param cmdId 命令ID
+     * @param payload 数据载荷
+     */
+    void processUdpResponse(quint8 cameraId, quint8 cmdId, const QByteArray& payload);
     
     QString generateRecordingFilename(quint8 cameraId);
     

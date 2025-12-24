@@ -33,9 +33,11 @@ Button {
             } else if (commandType === "panRight") {
                 camerasVM.controlPTZ(cameraId, panSpeed, 0, 0)
             } else if (commandType === "zoomIn") {
-                camerasVM.controlPTZ(cameraId, 0, 0, zoomSpeed)
+                // 使用专门的变焦方法
+                camerasVM.zoomIn(cameraId)
             } else if (commandType === "zoomOut") {
-                camerasVM.controlPTZ(cameraId, 0, 0, -zoomSpeed)
+                // 使用专门的变焦方法
+                camerasVM.zoomOut(cameraId)
             }
         }
     }
@@ -43,7 +45,13 @@ Button {
     // 释放时停止
     onReleased: {
         if (camerasVM) {
-            camerasVM.stopPTZ(cameraId)
+            if (commandType === "zoomIn" || commandType === "zoomOut") {
+                // 变焦停止
+                camerasVM.zoomStop(cameraId)
+            } else {
+                // 云台停止
+                camerasVM.stopPTZ(cameraId)
+            }
         }
     }
     

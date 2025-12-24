@@ -132,11 +132,13 @@ qint64 UdpManager::sendDatagram(const QByteArray& data, const QHostAddress& addr
 {
     QMutexLocker locker(&m_mutex);
     
-    if (!m_socket || m_socket->state() == QAbstractSocket::UnconnectedState) {
-        m_lastError = "UDP 套接字未绑定";
+    if (!m_socket) {
+        m_lastError = "UDP 套接字未初始化";
         return -1;
     }
     
+    // 不检查绑定状态，让Qt自动处理（与V1版本一致）
+    // writeDatagram() 会自动绑定到随机本地端口
     qint64 bytesWritten = m_socket->writeDatagram(data, address, port);
     if (bytesWritten == -1) {
         m_lastError = QString("发送数据报失败: %1").arg(m_socket->errorString());

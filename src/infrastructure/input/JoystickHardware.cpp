@@ -458,7 +458,7 @@ void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event&
     {
         bool pressed = event.value != 0;
         int button = event.number;
-        
+
         // 检查是否需要长按才触发
         bool requireLongPress = false;
         {
@@ -486,7 +486,7 @@ void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event&
     {
         int axis = event.number;
         double value = event.value / 32767.0; // 转换为-1.0到1.0范围
-        
+
         // 应用死区过滤
         double deadzone = 0.1; // 默认值
         {
@@ -499,7 +499,9 @@ void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event&
             value = 0.0;
         }
 
-        emit joystickAxisChanged(deviceId, axis, value);
+        if (axis != 2) {
+            emit joystickAxisChanged(deviceId, axis, value);
+        }
     }
         break;
     default:

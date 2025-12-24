@@ -32,6 +32,9 @@ class DeviceConfigViewModel;
 // 操作 ViewModel 前向声明
 class ManualModeViewModel;
 
+// 3D ViewModel 前向声明
+class ThreeDViewModel;
+
 /**
  * @brief ViewModel 工厂类
  * 
@@ -214,6 +217,14 @@ private:
     ManualModeViewModel* createManualModeViewModel(QQmlApplicationEngine* engine);
     
     /**
+     * @brief 创建 ThreeDViewModel
+     * @param engine QML 引擎
+     * @return ViewModel 实例
+     * @note Requirements 4.1, 4.2, 4.3: 注入 MotorService, CylinderService
+     */
+    ThreeDViewModel* createThreeDViewModel(QQmlApplicationEngine* engine);
+    
+    /**
      * @brief 为 ViewModel 注入依赖
      * @param viewModel ViewModel 实例
      */
@@ -242,6 +253,9 @@ private:
     MotorsViewModel* m_motorsViewModel = nullptr;
     CylindersViewModel* m_cylindersViewModel = nullptr;
     JoysticksViewModel* m_joysticksViewModel = nullptr;
+    
+    // 缓存 ThreeDViewModel 用于生命周期管理
+    ThreeDViewModel* m_threeDViewModel = nullptr;
 };
 
 } // namespace RCS

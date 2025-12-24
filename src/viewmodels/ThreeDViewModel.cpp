@@ -1,4 +1,6 @@
 #include "ThreeDViewModel.h"
+#include "../services/device/MotorService.h"
+#include "../services/device/CylinderService.h"
 #include <QDebug>
 
 namespace RCS {
@@ -52,6 +54,22 @@ void ThreeDViewModel::setAutoUpdate(bool enabled)
     }
 }
 
+void ThreeDViewModel::setMotorService(MotorService* motorService)
+{
+    if (!motorService) {
+        qWarning() << "[ThreeDViewModel] setMotorService: motorService is null, operating in manual-only mode";
+    }
+    m_motorService = motorService;
+}
+
+void ThreeDViewModel::setCylinderService(CylinderService* cylinderService)
+{
+    if (!cylinderService) {
+        qWarning() << "[ThreeDViewModel] setCylinderService: cylinderService is null, operating in manual-only mode";
+    }
+    m_cylinderService = cylinderService;
+}
+
 
 
 void ThreeDViewModel::initialize()
@@ -89,14 +107,40 @@ void ThreeDViewModel::stopMonitoring()
 
 void ThreeDViewModel::subscribeToEvents()
 {
-    // TODO: 改用信号槽连接 MotorService/CylinderService
-    qDebug() << "[ThreeDViewModel] subscribeToEvents - 待实现信号槽连接";
+    // 连接 MotorService::motorStateChanged 信号
+    if (m_motorService) {
+        connect(m_motorService, &MotorService::motorStateChanged,
+                this, &ThreeDViewModel::onMotorStateChanged);
+        qDebug() << "[ThreeDViewModel] 已连接 MotorService::motorStateChanged 信号";
+    } else {
+        qWarning() << "[ThreeDViewModel] subscribeToEvents: MotorService is null, motor updates disabled";
+    }
+    
+    // 连接 CylinderService::cylinderPositionChanged 信号
+    if (m_cylinderService) {
+        connect(m_cylinderService, &CylinderService::cylinderPositionChanged,
+                this, &ThreeDViewModel::onCylinderPositionChanged);
+        qDebug() << "[ThreeDViewModel] 已连接 CylinderService::cylinderPositionChanged 信号";
+    } else {
+        qWarning() << "[ThreeDViewModel] subscribeToEvents: CylinderService is null, cylinder updates disabled";
+    }
 }
 
 void ThreeDViewModel::unsubscribeFromEvents()
 {
-    // TODO: 断开信号槽连接
-    qDebug() << "[ThreeDViewModel] unsubscribeFromEvents";
+    // 断开 MotorService::motorStateChanged 信号
+    if (m_motorService) {
+        disconnect(m_motorService, &MotorService::motorStateChanged,
+                   this, &ThreeDViewModel::onMotorStateChanged);
+        qDebug() << "[ThreeDViewModel] 已断开 MotorService::motorStateChanged 信号";
+    }
+    
+    // 断开 CylinderService::cylinderPositionChanged 信号
+    if (m_cylinderService) {
+        disconnect(m_cylinderService, &CylinderService::cylinderPositionChanged,
+                   this, &ThreeDViewModel::onCylinderPositionChanged);
+        qDebug() << "[ThreeDViewModel] 已断开 CylinderService::cylinderPositionChanged 信号";
+    }
 }
 
 void ThreeDViewModel::onStateChanged(const QString &key, const QVariant &value)
@@ -150,30 +194,31 @@ bool ThreeDViewModel::loadMapping(const QString &path)
 void ThreeDViewModel::syncAllFromState()
 {
     if (!m_sceneAdapter) return;
-    // TODO: 从其他来源获取状态，不再使用 StateStore
-    QVariantMap all; // 空状态
-    // 同步电机
-    if (all.contains("devices.motors")) {
-        QVariantMap motors = all["devices.motors"].toMap();
-        for (auto it = motors.begin(); it != motors.end(); ++it) {
-            int motorId = it.key().toInt();
-            QVariantMap m = it.value().toMap();
-            if (m.contains("position")) {
-                m_pendingMotorPositions[motorId] = m["position"].toDouble();
-            }
+    
+    // 从 MotorService 获取所有电机状态
+    if (m_motorService) {
+        QList<quint8> motorIds = m_motorService->getAllMotorIds();
+        for (quint8 motorId : motorIds) {
+            MotorInfo info = m_motorService->getMotorState(motorId);
+            m_pendingMotorPositions[motorId] = info.position;
         }
+        qDebug() << "[ThreeDViewModel] syncAllFromState: 同步了" << motorIds.size() << "个电机状态";
+    } else {
+        qWarning() << "[ThreeDViewModel] syncAllFromState: MotorService is null, skipping motor sync";
     }
-    // 同步油缸
-    if (all.contains("devices.cylinders")) {
-        QVariantMap cylinders = all["devices.cylinders"].toMap();
-        for (auto it = cylinders.begin(); it != cylinders.end(); ++it) {
-            int cylinderId = it.key().toInt();
-            QVariantMap c = it.value().toMap();
-            if (c.contains("position")) {
-                m_pendingCylinderPositions[cylinderId] = c["position"].toDouble();
-            }
+    
+    // 从 CylinderService 获取所有油缸状态
+    if (m_cylinderService) {
+        QList<quint8> cylinderIds = m_cylinderService->getAllCylinderIds();
+        for (quint8 cylinderId : cylinderIds) {
+            float position = m_cylinderService->getCylinderPosition(cylinderId);
+            m_pendingCylinderPositions[cylinderId] = position;
         }
+        qDebug() << "[ThreeDViewModel] syncAllFromState: 同步了" << cylinderIds.size() << "个油缸状态";
+    } else {
+        qWarning() << "[ThreeDViewModel] syncAllFromState: CylinderService is null, skipping cylinder sync";
     }
+    
     // 立即刷新一次，随后交给定时器节流
     flushPending();
     qDebug() << "[ThreeDViewModel] 已完成一次全量状态同步到3D场景（批量刷新）";
@@ -182,6 +227,22 @@ void ThreeDViewModel::syncAllFromState()
 void ThreeDViewModel::onFlushTimer()
 {
     flushPending();
+}
+
+void ThreeDViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& info)
+{
+    if (!m_autoUpdate) return;
+    
+    // 从 MotorInfo 提取 position（单位：度）存入 pending queue
+    m_pendingMotorPositions[motorId] = info.position;
+}
+
+void ThreeDViewModel::onCylinderPositionChanged(quint8 cylinderId, float position)
+{
+    if (!m_autoUpdate) return;
+    
+    // 直接将 position（单位：mm）存入 pending queue
+    m_pendingCylinderPositions[cylinderId] = position;
 }
 
 void ThreeDViewModel::startFlushTimer()

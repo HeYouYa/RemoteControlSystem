@@ -1,0 +1,155 @@
+@startuml RemoteControlSystem_Architecture
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam componentStyle rectangle
+skinparam defaultFontSize 12
+skinparam packageStyle rectangle
+
+title 远程控制系统 V2 - 软件架构图
+
+' 定义颜色
+skinparam package {
+    BackgroundColor<<View>> #E3F2FD
+    BackgroundColor<<ViewModel>> #E8F5E9
+    BackgroundColor<<Service>> #FFF3E0
+    BackgroundColor<<Infrastructure>> #FCE4EC
+    BackgroundColor<<Core>> #F3E5F5
+    BackgroundColor<<Application>> #FFFDE7
+}
+
+package "View Layer (视图层)" <<View>> {
+    [main.qml] as MainQML
+    [OperationView.qml] as OpView
+    [LoginView.qml] as LoginView
+    [SettingsView.qml] as SettingsView
+    [DeveloperView.qml] as DevView
+}
+
+package "ViewModel Layer (视图模型层)" <<ViewModel>> {
+    package "Base" {
+        [BaseViewModel] as BaseVM
+    }
+    package "Devices" {
+        [MotorViewModel] as MotorVM
+        [CylinderViewModel] as CylinderVM
+        [CameraViewModel] as CameraVM
+        [JoystickViewModel] as JoyVM
+    }
+    package "Operation" {
+        [OperationViewModel] as OpVM
+        [AutoModeViewModel] as AutoVM
+        [ManualModeViewModel] as ManualVM
+    }
+    package "Auth" {
+        [LoginViewModel] as LoginVM
+        [UserManagementViewModel] as UserMgmtVM
+    }
+    package "Visualization" {
+        [ThreeDViewModel] as ThreeDVM
+        [VideoImageProvider] as VideoProvider
+    }
+    package "System" {
+        [SystemStateViewModel] as SysStateVM
+        [LogViewModel] as LogVM
+    }
+}
+
+package "Service Layer (服务层)" <<Service>> {
+    package "Device Services" {
+        [MotorService] as MotorSvc
+        [CylinderService] as CylinderSvc
+        [CameraService] as CameraSvc
+    }
+    package "Communication" {
+        [CommunicationService] as CommSvc
+    }
+    package "User" {
+        [UserService] as UserSvc
+    }
+    package "Input" {
+        [JoystickService] as JoySvc
+    }
+    package "AI" {
+        [AITrackingService] as AISvc
+    }
+}
+
+package "Infrastructure Layer (基础设施层)" <<Infrastructure>> {
+    package "Serial Communication" {
+        [SerialPortManager] as SerialMgr
+        [MessageProtocol] as MsgProto
+    }
+    package "Network" {
+        [UdpManager] as UdpMgr
+    }
+    package "Database" {
+        [UserRepository] as UserRepo
+        [LogRepository] as LogRepo
+    }
+    package "Hardware" {
+        [JoystickHardware] as JoyHW
+    }
+}
+
+package "Core Layer (核心层)" <<Core>> {
+    [EventBus\n(发布/订阅)] as EventBus
+    [ServiceContainer\n(依赖注入)] as Container
+    [CoreArchitecture\n(核心管理)] as CoreArch
+}
+
+package "Application Layer (应用层)" <<Application>> {
+    [ApplicationBootstrap\n(启动器)] as Bootstrap
+    [ConfigurationManager] as ConfigMgr
+    [ErrorManager] as ErrorMgr
+    [LogManager] as LogMgr
+    [PermissionManager] as PermMgr
+    [ViewModelFactory] as VMFactory
+}
+
+' View -> ViewModel 关系
+MainQML ..> OpVM : 属性绑定
+MainQML ..> LoginVM : 属性绑定
+OpView ..> OpVM : 属性绑定
+OpView ..> ThreeDVM : 属性绑定
+LoginView ..> LoginVM : 属性绑定
+DevView ..> MotorVM : 属性绑定
+
+' ViewModel 继承关系
+MotorVM --|> BaseVM
+CylinderVM --|> BaseVM
+CameraVM --|> BaseVM
+OpVM --|> BaseVM
+LoginVM --|> BaseVM
+ThreeDVM --|> BaseVM
+
+' ViewModel -> Service 关系
+MotorVM --> MotorSvc : 调用
+CylinderVM --> CylinderSvc : 调用
+CameraVM --> CameraSvc : 调用
+ThreeDVM --> MotorSvc : 调用
+ThreeDVM --> CylinderSvc : 调用
+LoginVM --> UserSvc : 调用
+JoyVM --> JoySvc : 调用
+
+' Service -> Infrastructure 关系
+MotorSvc --> CommSvc : 使用
+CylinderSvc --> CommSvc : 使用
+CameraSvc --> CommSvc : 使用
+CommSvc --> SerialMgr : 使用
+CommSvc --> UdpMgr : 使用
+UserSvc --> UserRepo : 使用
+JoySvc --> JoyHW : 使用
+
+' Core 层关系
+EventBus <.. MotorSvc : 发布事件
+EventBus <.. MotorVM : 订阅事件
+Container <.. Bootstrap : 管理服务
+CoreArch --> EventBus : 包含
+CoreArch --> Container : 包含
+
+' Application 层关系
+Bootstrap --> VMFactory : 创建ViewModel
+Bootstrap --> ConfigMgr : 配置
+Bootstrap --> CoreArch : 初始化
+
+@enduml

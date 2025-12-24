@@ -407,11 +407,10 @@ private:
     float m_maxPitch = 25.0f;
     float m_softMargin = 5.0f;
     
-    // FOV标定表 (A8mini 1倍: 水平81°, 垂直~52°)
+    // FOV标定表 (A8mini 1倍: 水平81°, 垂直~52°, 最大5倍变焦)
     QVector<FovCalibrationPoint> m_fovTable = {
         {1.0f, 81.0f, 52.0f},
-        {5.0f, 16.2f, 10.4f},
-        {10.0f, 8.1f, 5.2f}
+        {5.0f, 16.2f, 10.4f}
     };
     
     // 控制参数
@@ -505,11 +504,10 @@ struct SoftwareTrackingConfig {
     float maxPitch = 25.0f;
     float softMarginDeg = 5.0f;
     
-    // FOV标定表 (A8mini 1倍: 对角93°, 水平81°)
+    // FOV标定表 (A8mini 1倍: 对角93°, 水平81°, 最大5倍变焦)
     QVector<FovCalibrationPoint> fovTable = {
         {1.0f, 81.0f, 52.0f},   // 1倍变焦：水平81°，垂直约52°
-        {5.0f, 16.2f, 10.4f},  // 5倍变焦
-        {10.0f, 8.1f, 5.2f}    // 10倍变焦
+        {5.0f, 16.2f, 10.4f}   // 5倍变焦（最大）
     };
     
     // ACK超时配置
@@ -560,9 +558,8 @@ FOV插值（根据变焦倍数）：
 |---------|---------|---------|---------|
 | 1.0x | 81° | ~52° | 93° |
 | 5.0x | ~16° | ~10° | - |
-| 10.0x | ~8° | ~5° | - |
 
-注：垂直FOV根据16:9画幅比例计算
+注：A8mini最大变焦倍数为5倍，垂直FOV根据16:9画幅比例计算
 
 ### 角度外环控制律
 

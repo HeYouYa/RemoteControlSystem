@@ -221,4 +221,58 @@ QByteArray CameraCodec::buildRebootPayload(bool rebootCamera, bool rebootGimbal)
     return payload;
 }
 
+QByteArray CameraCodec::buildSetGimbalAttitudePayload(float pitchDeg, float yawDeg, float rollDeg)
+{
+    QByteArray payload;
+    
+    // Convert degrees to 0.1°/LSB units (int16, little-endian)
+    // Protocol format: Pitch(int16) + Yaw(int16) + Roll(int16)
+    qint16 pitchRaw = static_cast<qint16>(qRound(pitchDeg * 10.0f));
+    qint16 yawRaw = static_cast<qint16>(qRound(yawDeg * 10.0f));
+    qint16 rollRaw = static_cast<qint16>(qRound(rollDeg * 10.0f));
+    
+    // Pitch (little-endian)
+    payload.append(static_cast<char>(pitchRaw & 0xFF));
+    payload.append(static_cast<char>((pitchRaw >> 8) & 0xFF));
+    
+    // Yaw (little-endian)
+    payload.append(static_cast<char>(yawRaw & 0xFF));
+    payload.append(static_cast<char>((yawRaw >> 8) & 0xFF));
+    
+    // Roll (little-endian)
+    payload.append(static_cast<char>(rollRaw & 0xFF));
+    payload.append(static_cast<char>((rollRaw >> 8) & 0xFF));
+    
+    return payload;
+}
+
+bool CameraCodec::parseGimbalAttitudeAck(const QByteArray& payload, 
+                                          float& pitchOut, float& yawOut, float& rollOut)
+{
+    // ACK payload format: Pitch(int16) + Yaw(int16) + Roll(int16), 0.1°/LSB, little-endian
+    // Minimum payload size: 6 bytes
+    if (payload.size() < 6) {
+        return false;
+    }
+    
+    // Parse Pitch (little-endian, signed)
+    qint16 pitchRaw = static_cast<quint8>(payload[0]) | 
+                      (static_cast<qint8>(payload[1]) << 8);
+    
+    // Parse Yaw (little-endian, signed)
+    qint16 yawRaw = static_cast<quint8>(payload[2]) | 
+                    (static_cast<qint8>(payload[3]) << 8);
+    
+    // Parse Roll (little-endian, signed)
+    qint16 rollRaw = static_cast<quint8>(payload[4]) | 
+                     (static_cast<qint8>(payload[5]) << 8);
+    
+    // Convert from 0.1°/LSB to degrees
+    pitchOut = pitchRaw / 10.0f;
+    yawOut = yawRaw / 10.0f;
+    rollOut = rollRaw / 10.0f;
+    
+    return true;
+}
+
 } // namespace RCS

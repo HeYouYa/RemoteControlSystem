@@ -103,7 +103,7 @@ Item {
     }
     
     // ========== 跟踪框显示 ==========
-    // Requirements: 2.1, 2.2, 2.3, 2.4
+    // Requirements: 7.1, 7.2, 7.3, 7.4
     Rectangle {
         id: trackingBoxDisplay
         visible: (root.trackingState === "tracking" || root.trackingState === "lost") && 
@@ -114,12 +114,19 @@ Item {
         height: root.trackingBox.height || 0
         color: "transparent"
         
-        // Requirements: 2.2 绿色（正常跟踪）, 2.3 黄色（间歇丢失）
-        border.color: root.trackingState === "tracking" ? "#00FF00" : "#FFFF00"
+        // Requirements: 7.1 绿色（正常跟踪）, 7.2 黄色（临时丢失）, 7.3 红色（跟踪失败）
+        border.color: {
+            switch(root.trackingState) {
+                case "tracking": return "#00FF00"   // 绿色 - 正常跟踪
+                case "searching": return "#FFFF00" // 黄色 - 临时丢失
+                case "lost": return "#FF0000"      // 红色 - 跟踪失败
+                default: return "transparent"
+            }
+        }
         border.width: 2
         radius: 2
         
-        // Requirements: 2.3 闪烁动画（丢失状态）
+        // Requirements: 7.3 闪烁动画（丢失状态）
         SequentialAnimation on opacity {
             id: blinkAnimation
             running: root.trackingState === "lost"
@@ -152,6 +159,28 @@ Item {
             anchors.bottom: parent.bottom
             anchors.right: parent.right
             color: parent.border.color
+        }
+    }
+    
+    // ========== 置信度显示 ==========
+    // Requirements: 7.4
+    Rectangle {
+        id: confidenceDisplay
+        visible: root.trackingState === "tracking" && root.trackingBox.width > 0
+        anchors.top: trackingBoxDisplay.bottom
+        anchors.left: trackingBoxDisplay.left
+        anchors.topMargin: 4
+        width: confidenceText.width + 12
+        height: confidenceText.height + 6
+        color: "#AA000000"
+        radius: 3
+        
+        Text {
+            id: confidenceText
+            anchors.centerIn: parent
+            text: "置信度: " + Math.round((root.trackingBox.confidence || 0) * 100) + "%"
+            color: "white"
+            font.pixelSize: 11
         }
     }
 
@@ -329,7 +358,7 @@ Item {
     }
     
     // ========== 跟踪丢失提示 ==========
-    // Requirements: 2.4
+    // Requirements: 7.3 - 跟踪失败时显示红色边界框和"Tracking Lost"消息
     Rectangle {
         id: lostTip
         visible: root.trackingState === "lost"
@@ -338,7 +367,7 @@ Item {
         height: lostContent.height + 20
         color: "#DD000000"
         radius: 8
-        border.color: "#FF4444"
+        border.color: "#FF0000"  // 红色边框 (Requirements: 7.3)
         border.width: 2
         z: 99  // 确保在上层但低于错误提示
         
@@ -357,9 +386,10 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 
+                // Requirements: 7.3 - "Tracking Lost" 消息
                 Text {
-                    text: "跟踪丢失"
-                    color: "#FF4444"
+                    text: "Tracking Lost"
+                    color: "#FF0000"  // 红色文字
                     font.pixelSize: 16
                     font.bold: true
                     anchors.verticalCenter: parent.verticalCenter

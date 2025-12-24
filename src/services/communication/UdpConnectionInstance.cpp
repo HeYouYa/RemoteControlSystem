@@ -164,22 +164,8 @@ void UdpConnectionInstance::disconnect()
 
 bool UdpConnectionInstance::sendMessage(const CommunicationMessage& message)
 {
-    // 检查连接状态
-    {
-        QMutexLocker locker(&m_mutex);
-        
-        if (m_state != ConnectionState::Connected) {
-            qCWarning(udpConnection) << "连接未建立，无法发送消息:" << m_config.connectionId;
-            
-            // 异步发射失败信号
-            QTimer::singleShot(0, this, [this, message]() {
-                emit messageSent(message.messageId, message.payload, false);
-                emit errorOccurred("连接未建立，无法发送消息");
-            });
-            
-            return false;
-        }
-    }
+    // 不检查连接状态，让Qt自动处理（与V1版本一致）
+    // writeDatagram() 会自动绑定到随机本地端口
     
     // 异步发送：发射信号，立即返回
     // 实际的发送会在工作线程中完成

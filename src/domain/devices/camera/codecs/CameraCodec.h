@@ -103,6 +103,30 @@ public:
      */
     static QByteArray buildRebootPayload(bool rebootCamera, bool rebootGimbal);
     
+    /**
+     * @brief 构造云台姿态设置命令载荷 (0x0E)
+     * @param pitchDeg Pitch角度 (度)
+     * @param yawDeg Yaw角度 (度)
+     * @param rollDeg Roll角度 (度，通常为0)
+     * @return 命令载荷
+     * 
+     * 协议格式：Pitch(int16) + Yaw(int16) + Roll(int16)，单位0.1°/LSB，小端序
+     * Requirements: 3.2
+     */
+    static QByteArray buildSetGimbalAttitudePayload(float pitchDeg, float yawDeg, float rollDeg = 0.0f);
+    
+    /**
+     * @brief 解析云台姿态ACK (0x0E/0x0D响应)
+     * @param payload ACK载荷
+     * @param pitchOut 输出Pitch角度 (度)
+     * @param yawOut 输出Yaw角度 (度)
+     * @param rollOut 输出Roll角度 (度)
+     * @return 解析是否成功
+     * Requirements: 3.2
+     */
+    static bool parseGimbalAttitudeAck(const QByteArray& payload, 
+                                        float& pitchOut, float& yawOut, float& rollOut);
+    
 private:
     /**
      * @brief 计算CRC16校验码

@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QMutex>
 #include <QSize>
+#include <QThread>
+#include <QImage>
 #include <memory>
 #include <map>
 #include <QLoggingCategory>
@@ -16,7 +18,41 @@ namespace RCS {
 
 // 前向声明
 class CommunicationService;
+class CameraService;
 class HardwareAITracker;
+class SoftwareAITracker;
+
+/**
+ * @brief 软件跟踪配置
+ * Requirements: 6.1, 6.2, 6.3, 6.4, 6.5
+ */
+struct SoftwareTrackingConfig {
+    bool enabled = false;
+    QString trackerType = "csrt";  // "csrt" 或 "kcf"
+    QString controlMode = "angle_preferred";  // "angle_preferred" | "velocity_fallback" | "velocity_only"
+    
+    // 控制参数
+    int deadZonePixels = 50;       // 死区像素
+    float slewRateDegPerFrame = 3.0f;  // 目标角限速
+    float smoothingAlpha = 0.7f;   // 指数平滑系数
+    
+    // 比例增益
+    float kpYaw = 0.8f;
+    float kpPitch = 0.8f;
+    
+    // 云台限位 (A8mini: Yaw ±135°, Pitch -90°~+25°)
+    float minYaw = -135.0f;
+    float maxYaw = 135.0f;
+    float minPitch = -90.0f;
+    float maxPitch = 25.0f;
+    float softMarginDeg = 5.0f;
+    
+    // ACK超时配置
+    int ackTimeoutMs = 120;
+    int ackFailFallbackCount = 5;
+    
+    bool isValid() const { return enabled; }
+};
 
 /**
  * @brief AI跟踪服务
@@ -46,6 +82,12 @@ public:
      */
     void setCommunicationService(CommunicationService* service);
     
+    /**
+     * @brief 设置相机服务（用于软件跟踪器的云台控制）
+     * @param service 相机服务实例
+     */
+    void setCameraService(CameraService* service);
+    
     // ========== 跟踪器管理 ==========
     /**
      * @brief 注册硬件AI跟踪器
@@ -55,6 +97,15 @@ public:
      * Requirements: 3.1, 3.2
      */
     bool registerHardwareTracker(quint8 cameraId, const AITrackingConfig& config);
+
+    /**
+     * @brief 注册软件AI跟踪器
+     * @param cameraId 相机ID
+     * @param config 软件跟踪配置
+     * @return 注册是否成功
+     * Requirements: 5.1
+     */
+    bool registerSoftwareTracker(quint8 cameraId, const SoftwareTrackingConfig& config);
 
     /**
      * @brief 注销跟踪器
@@ -139,11 +190,29 @@ protected:
     void doStop() override;
     void doShutdown() override;
 
+public slots:
+    /**
+     * @brief 处理视频帧（转发给软件跟踪器）
+     * @param cameraId 相机ID
+     * @param frame 视频帧
+     * Requirements: 2.4
+     */
+    void onVideoFrameReady(quint8 cameraId, const QImage& frame);
+
 private slots:
     void onTrackerTargetUpdated(const RCS::AITrackingTargetInfo& target);
     void onTrackerStateChanged(RCS::AITrackingState state);
     void onTrackerLost();
     void onTrackerError(const QString& error);
+    
+    // 软件跟踪器信号处理
+    void onSoftwareTrackerTargetUpdated(const RCS::AITrackingTargetInfo& target);
+    void onSoftwareTrackerStateChanged(RCS::AITrackingState state);
+    void onSoftwareTrackerLost();
+    void onSoftwareTrackerError(const QString& error);
+    
+    // 云台控制请求处理（转换信号参数）
+    void onRequestSetGimbalSpeed(quint8 cameraId, float panSpeed, float tiltSpeed);
 
 private:
     // ========== 辅助方法 ==========
@@ -163,20 +232,58 @@ private:
     quint8 findCameraIdByTracker(HardwareAITracker* tracker) const;
     
     /**
+     * @brief 获取软件跟踪器对应的相机ID
+     * @param tracker 跟踪器指针
+     * @return 相机ID，未找到返回255
+     */
+    quint8 findCameraIdBySoftwareTracker(SoftwareAITracker* tracker) const;
+    
+    /**
      * @brief 连接跟踪器信号
      * @param tracker 跟踪器指针
      */
     void connectTrackerSignals(HardwareAITracker* tracker);
     
+    /**
+     * @brief 连接软件跟踪器信号
+     * @param tracker 跟踪器指针
+     * Requirements: 5.3, 5.4
+     */
+    void connectSoftwareTrackerSignals(SoftwareAITracker* tracker);
+    
+    /**
+     * @brief 创建并启动跟踪器线程
+     * @param cameraId 相机ID
+     * @return 线程指针
+     * Requirements: 2.4
+     */
+    QThread* createTrackerThread(quint8 cameraId);
+    
+    /**
+     * @brief 停止并销毁跟踪器线程
+     * @param cameraId 相机ID
+     */
+    void destroyTrackerThread(quint8 cameraId);
+    
     // 最小边界框尺寸（像素）
     static constexpr int MIN_BBOX_SIZE = 10;
     
-    // 跟踪器映射表 (使用std::map支持unique_ptr)
+    // 硬件跟踪器映射表 (使用std::map支持unique_ptr)
     std::map<quint8, std::unique_ptr<HardwareAITracker>> m_trackers;
+    
+    // 软件跟踪器映射表
+    // Requirements: 5.1 - 将跟踪器存储在tracker map中
+    std::map<quint8, std::unique_ptr<SoftwareAITracker>> m_softwareTrackers;
+    
+    // 跟踪器线程映射表
+    // Requirements: 2.4 - 跟踪器运行在独立线程
+    std::map<quint8, QThread*> m_trackerThreads;
+    
     mutable QMutex m_mutex;
     
     // 依赖项
     CommunicationService* m_communicationService = nullptr;
+    CameraService* m_cameraService = nullptr;
 };
 
 } // namespace RCS

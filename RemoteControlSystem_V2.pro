@@ -82,6 +82,7 @@ SOURCES += \
     # 服务层 - AI跟踪服务
     $$PWD/src/services/ai/AITrackingService.cpp \
     $$PWD/src/services/ai/HardwareAITracker.cpp \
+    $$PWD/src/services/ai/SoftwareAITracker.cpp \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.cpp \
     $$PWD/src/infrastructure/serialport/MessageProtocol.cpp \
@@ -174,6 +175,7 @@ HEADERS += \
     # 服务层 - AI跟踪服务
     $$PWD/src/services/ai/AITrackingService.h \
     $$PWD/src/services/ai/HardwareAITracker.h \
+    $$PWD/src/services/ai/SoftwareAITracker.h \
     # 基础设施层 - 串口
     $$PWD/src/infrastructure/serialport/SerialPortManager.h \
     $$PWD/src/infrastructure/serialport/MessageProtocol.h \

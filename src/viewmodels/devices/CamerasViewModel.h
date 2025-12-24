@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QMutex>
 #include <QMap>
+#include <QRectF>
 
 class QQmlApplicationEngine;
 
@@ -78,6 +79,12 @@ class CamerasViewModel : public BaseMultiDeviceViewModel
     
     // ========== AI跟踪属性 ==========
     Q_PROPERTY(bool isSelectionMode READ isSelectionMode NOTIFY selectionModeChanged)
+    
+    // 当前活动相机的跟踪属性 (Requirements: 7.1, 7.2, 7.3, 7.4)
+    Q_PROPERTY(bool isTracking READ isTracking NOTIFY trackingStatusChanged)
+    Q_PROPERTY(QString trackingStatus READ trackingStatus NOTIFY trackingStatusChanged)
+    Q_PROPERTY(QRectF trackingBox READ trackingBox NOTIFY trackingBoxChanged)
+    Q_PROPERTY(qreal trackingConfidence READ trackingConfidence NOTIFY trackingConfidenceChanged)
     
 public:
     explicit CamerasViewModel(QObject* parent = nullptr);
@@ -280,6 +287,38 @@ public:
      */
     Q_INVOKABLE QVariantMap getTrackingBox(int cameraId) const;
     
+    // ========== 当前活动相机跟踪属性访问器 (Requirements: 7.1, 7.2, 7.3, 7.4) ==========
+    
+    /**
+     * @brief 检查当前活动相机是否正在跟踪
+     * @return true 如果正在跟踪
+     */
+    bool isTracking() const;
+    
+    /**
+     * @brief 获取当前活动相机的跟踪状态
+     * @return 跟踪状态字符串 (idle/tracking/lost)
+     */
+    QString trackingStatus() const;
+    
+    /**
+     * @brief 获取当前活动相机的跟踪框
+     * @return 跟踪框矩形
+     */
+    QRectF trackingBox() const;
+    
+    /**
+     * @brief 获取当前活动相机的跟踪置信度
+     * @return 置信度 (0.0-1.0)
+     */
+    qreal trackingConfidence() const;
+    
+    /**
+     * @brief 设置当前活动相机ID
+     * @param cameraId 相机ID (1-2)
+     */
+    Q_INVOKABLE void setActiveCameraId(int cameraId);
+    
 signals:
     // 兼容旧信号
     void cameraStatesChanged();
@@ -317,6 +356,23 @@ signals:
      * @param state 新状态 (idle/selecting/tracking/lost)
      */
     void trackingStateChanged(int cameraId, QString state);
+    
+    // ========== 当前活动相机跟踪属性变化信号 (Requirements: 7.1, 7.2, 7.3, 7.4) ==========
+    
+    /**
+     * @brief 跟踪状态变化信号（当前活动相机）
+     */
+    void trackingStatusChanged();
+    
+    /**
+     * @brief 跟踪框变化信号（当前活动相机）
+     */
+    void trackingBoxChanged();
+    
+    /**
+     * @brief 跟踪置信度变化信号（当前活动相机）
+     */
+    void trackingConfidenceChanged();
     
 protected:
     /**
@@ -401,6 +457,7 @@ private:
     QMap<int, QString> m_trackingStates;    ///< cameraId -> state (idle/selecting/tracking/lost)
     QMap<int, QVariantMap> m_trackingBoxes; ///< cameraId -> box {x, y, width, height, confidence}
     int m_selectionModeCameraId = -1;       ///< 当前框选模式的相机ID，-1表示无
+    int m_activeCameraId = 1;               ///< 当前活动相机ID (用于属性绑定)
 };
 
 } // namespace RCS

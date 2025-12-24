@@ -16,8 +16,15 @@ Rectangle {
     property string cameraTitle: "相机"
     property string position: "topLeft"  // topLeft, topRight
     
-    // 从 ViewModel 获取的状态
-    property var cameraState: camerasVM ? camerasVM.getCameraState(cameraId) : ({})
+    // 从 ViewModel 获取的状态 - 使用函数调用确保每次都获取最新值
+    property var cameraState: ({})
+    
+    // 组件完成时获取初始状态
+    Component.onCompleted: {
+        if (camerasVM) {
+            cameraState = camerasVM.getCameraState(cameraId)
+        }
+    }
     
     width: contentColumn.width + 16
     height: contentColumn.height + 12
@@ -65,6 +72,14 @@ Rectangle {
         }
 
         Text {
+            text: "变焦: " + (cameraState.zoom !== undefined ? cameraState.zoom.toFixed(1) : "1.0") + "x" + 
+                  (cameraState.zoomMax !== undefined && cameraState.zoomMax > 1 ? " / " + cameraState.zoomMax.toFixed(1) + "x" : "")
+            color: "#FFFFFF"
+            font.pixelSize: 10
+            visible: camerasVM !== null
+        }
+
+        Text {
             text: "🔴 录制中"
             color: "#FF4444"
             font.pixelSize: 10
@@ -85,6 +100,13 @@ Rectangle {
         }
         function onCameraStatesChanged() {
             root.cameraState = camerasVM.getCameraState(root.cameraId)
+        }
+    }
+    
+    // 当 camerasVM 变化时重新获取状态
+    onCamerasVMChanged: {
+        if (camerasVM) {
+            cameraState = camerasVM.getCameraState(cameraId)
         }
     }
 }
