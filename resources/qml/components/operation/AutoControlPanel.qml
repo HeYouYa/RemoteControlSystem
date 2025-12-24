@@ -36,26 +36,24 @@ Rectangle {
      */
     property var cylindersViewModel: null
     
-    // 从 ViewModel 获取状态列表（使用函数调用强制刷新）
-    property var motorStates: []
-    property var cylinderStates: []
+    // 状态更新计数器（用于强制刷新绑定）
+    property int motorStateUpdateCounter: 0
+    property int cylinderStateUpdateCounter: 0
     
-    // 刷新状态列表的函数
-    function refreshMotorStates() {
-        if (motorsViewModel) {
-            motorStates = motorsViewModel.motorStates
+    // 获取电机状态的函数（每次调用都从 ViewModel 获取最新数据）
+    function getMotorStateAt(index) {
+        if (motorsViewModel && motorsViewModel.motorStates && index < motorsViewModel.motorStates.length) {
+            return motorsViewModel.motorStates[index]
         }
+        return null
     }
     
-    function refreshCylinderStates() {
-        if (cylindersViewModel) {
-            cylinderStates = cylindersViewModel.cylinderStates
-            console.log("[AutoControlPanel] refreshCylinderStates - 获取到", cylinderStates ? cylinderStates.length : 0, "个油缸状态")
-            // 打印第一个油缸的连接状态
-            if (cylinderStates && cylinderStates.length > 0) {
-                console.log("[AutoControlPanel] 油缸1 isConnected:", cylinderStates[0].isConnected)
-            }
+    // 获取油缸状态的函数（每次调用都从 ViewModel 获取最新数据）
+    function getCylinderStateAt(index) {
+        if (cylindersViewModel && cylindersViewModel.cylinderStates && index < cylindersViewModel.cylinderStates.length) {
+            return cylindersViewModel.cylinderStates[index]
         }
+        return null
     }
     
     // 监听 ViewModel 状态变化
@@ -63,7 +61,10 @@ Rectangle {
         target: motorsViewModel
         enabled: motorsViewModel !== null
         function onMotorStatesChanged() {
-            refreshMotorStates()
+            motorStateUpdateCounter++
+        }
+        function onMotorStateChanged(motorId) {
+            motorStateUpdateCounter++
         }
     }
     
@@ -71,25 +72,18 @@ Rectangle {
         target: cylindersViewModel
         enabled: cylindersViewModel !== null
         function onCylinderStatesChanged() {
-            refreshCylinderStates()
+            cylinderStateUpdateCounter++
+        }
+        function onCylinderStateChanged(cylinderId) {
+            cylinderStateUpdateCounter++
         }
     }
     
-    // 组件加载完成时初始化状态
+    // 组件加载完成时初始化
     Component.onCompleted: {
-        console.log("[AutoControlPanel] Component.onCompleted - cylindersViewModel:", cylindersViewModel)
-        refreshMotorStates()
-        refreshCylinderStates()
-        
-        // 调试：打印油缸状态
-        if (cylinderStates && cylinderStates.length > 0) {
-            for (var i = 0; i < cylinderStates.length; i++) {
-                var cs = cylinderStates[i]
-                console.log("[AutoControlPanel] 油缸" + (i+1) + " isConnected:", cs ? cs.isConnected : "null")
-            }
-        } else {
-            console.log("[AutoControlPanel] cylinderStates 为空或未定义")
-        }
+        // 触发初始刷新
+        motorStateUpdateCounter++
+        cylinderStateUpdateCounter++
     }
     
     // ==================== 自动动作状态属性 ====================
@@ -574,8 +568,12 @@ Rectangle {
                                 deviceId: "motor" + (index + 1)
                                 deviceName: "电机" + (index + 1)
                                 
-                                // 获取对应的电机状态（从 motorsViewModel.motorStates 列表获取）
-                                property var motorState: (motorStates && motorStates.length > index) ? motorStates[index] : null
+                                // 使用函数调用获取电机状态，依赖 motorStateUpdateCounter 触发刷新
+                                property var motorState: {
+                                    // 依赖 motorStateUpdateCounter 强制重新计算
+                                    var _ = motorStateUpdateCounter
+                                    return getMotorStateAt(index)
+                                }
                                 
                                 // 连接和状态
                                 isConnected: motorState ? motorState.isConnected : false
@@ -619,8 +617,12 @@ Rectangle {
                                 deviceId: "cylinder" + (index + 1)
                                 deviceName: "油缸" + (index + 1)
                                 
-                                // 获取对应的油缸状态（从 cylindersViewModel.cylinderStates 列表获取）
-                                property var cylinderState: (cylinderStates && cylinderStates.length > index) ? cylinderStates[index] : null
+                                // 使用函数调用获取油缸状态，依赖 cylinderStateUpdateCounter 触发刷新
+                                property var cylinderState: {
+                                    // 依赖 cylinderStateUpdateCounter 强制重新计算
+                                    var _ = cylinderStateUpdateCounter
+                                    return getCylinderStateAt(index)
+                                }
                                 
                                 // 连接和状态
                                 isConnected: cylinderState ? cylinderState.isConnected : false
