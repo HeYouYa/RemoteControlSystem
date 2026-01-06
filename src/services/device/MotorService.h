@@ -47,7 +47,7 @@ public:
     /**
      * @brief 控制电机
      * @param motorId 电机ID
-     * @param controlType 控制类型
+     * @param controlType 控制类型 (Speed=1长动, Position=2点动, Torque=3力矩)
      * @param value 控制值
      * @return 成功返回true
      */
@@ -57,6 +57,17 @@ public:
      * @brief 停止电机
      */
     bool stopMotor(quint8 motorId);
+    
+    /**
+     * @brief 点动控制电机（增量式位置控制）
+     * @param motorId 电机ID
+     * @param increment 位置增量（正值正转，负值反转）
+     * @return 成功返回true
+     * 
+     * 实现逻辑：目标位置 = 当前位置 + increment
+     * 然后通过位置控制发送到下位机
+     */
+    bool jogMotor(quint8 motorId, qint16 increment);
     
     /**
      * @brief 获取电机状态
@@ -100,6 +111,20 @@ signals:
      * @brief 电机错误信号
      */
     void motorError(quint8 motorId, const QString& error);
+    
+    /**
+     * @brief 串口连接ID获取信号
+     * @param connectionId 串口连接ID
+     * @note 当电机服务首次获取到串口连接ID时发射，用于通知其他服务（如油缸服务）
+     */
+    void serialConnectionIdAcquired(const QString& connectionId);
+
+public:
+    /**
+     * @brief 获取当前串口连接ID
+     * @return 串口连接ID，如果未设置则返回空字符串
+     */
+    QString getSerialConnectionId() const { return m_serialConnectionId; }
 
 protected:
     // 实现 BaseService 的虚函数
@@ -204,6 +229,23 @@ private:
     void stopFlushTimer();
     void flushPending();
     bool hasSignificantChange(const MotorInfo& oldInfo, const MotorInfo& newInfo) const;
+    
+    // ====== 连接状态检测（超时触发式，非轮询）======
+    /**
+     * @brief 每个电机的超时定时器
+     * 
+     * 设计思路：
+     * - 收到数据时重置定时器
+     * - 超时后触发一次断开检测
+     * - 避免持续轮询，节省资源
+     */
+    QMap<quint8, QTimer*> m_timeoutTimers;        // motorId -> 超时定时器
+    static constexpr int CONNECTION_TIMEOUT_MS = 3000;  // 连接超时3秒
+    
+    void startTimeoutTimer(quint8 motorId);
+    void stopTimeoutTimer(quint8 motorId);
+    void stopAllTimeoutTimers();
+    void onMotorTimeout(quint8 motorId);
     
 };
 

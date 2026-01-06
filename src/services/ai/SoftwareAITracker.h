@@ -123,6 +123,26 @@ public:
      * - 裁剪后面积必须为正
      */
     bool startTracking(const QRectF& bbox);
+    
+    /**
+     * @brief 开始跟踪（带初始帧）
+     * @param bbox 目标边界框（视频坐标系）
+     * @param frame 用户框选时的视频帧
+     * @return 成功返回true，失败返回false
+     * 
+     * 【推荐使用】此方法确保跟踪器使用用户框选时的画面初始化，
+     * 避免因帧延迟导致的目标漂移问题。
+     */
+    bool startTrackingWithFrame(const QRectF& bbox, const QImage& frame);
+    
+    /**
+     * @brief 缓存当前帧用于跟踪初始化
+     * @param frame 当前视频帧
+     * 
+     * 在用户开始框选时调用，确保跟踪器使用正确的帧初始化
+     */
+    void cacheInitFrame(const QImage& frame);
+    
     bool stopTracking();
     
     // ========== 状态查询 ==========
@@ -211,6 +231,13 @@ private:
     void resetTracker();
     cv::Mat qImageToMat(const QImage& image);
     
+    /**
+     * @brief 使用指定帧初始化跟踪器
+     * @param frame 用于初始化的视频帧
+     * @return 成功返回true
+     */
+    bool initializeTrackerWithFrame(const QImage& frame);
+    
     // ========== 云台控制相关 ==========
     void calculateAndSendGimbalCommand(const QRectF& targetBox);
     float interpolateFov(float zoom, bool horizontal) const;
@@ -234,6 +261,9 @@ private:
     int m_lostFrameCount = 0;
     static constexpr int MAX_LOST_FRAMES = 10;
     
+    // 缓存的初始帧（用于跟踪器初始化）
+    QImage m_initFrame;
+    
     // 云台控制模式
     GimbalControlMode m_controlMode = GimbalControlMode::AnglePreferred;
     
@@ -247,11 +277,12 @@ private:
     float m_yawPrev = 0.0f;
     float m_pitchPrev = 0.0f;
     
-    // 角度限位 (A8mini: Yaw ±135°, Pitch -90°~+25°)
-    float m_minYaw = -135.0f;
+    // 角度限位 (根据实际云台范围: Yaw -125°~+135°, Pitch -155°~+90°)
+    // 注意：Pitch范围跨越±180°不连续点（上90° → 中180° → 下-180°到-155°）
+    float m_minYaw = -125.0f;
     float m_maxYaw = 135.0f;
-    float m_minPitch = -90.0f;
-    float m_maxPitch = 25.0f;
+    float m_minPitch = -155.0f;
+    float m_maxPitch = 90.0f;
     float m_softMargin = 5.0f;
     
     // FOV标定表 (A8mini 1倍: 水平81°, 垂直~52°, 最大5倍变焦)
@@ -272,6 +303,10 @@ private:
     int m_ackFailFallbackCount = 5;
     int m_lostAckCount = 0;
     QElapsedTimer m_lastAckTimer;
+    
+    // 帧率限制（避免处理过多帧导致UI卡顿）
+    QElapsedTimer m_lastFrameTimer;
+    static constexpr int MIN_FRAME_INTERVAL_MS = 50;  // 最多20fps处理
     
     // 速度模式（回退用）
     float m_lastPanSpeed = 0.0f;

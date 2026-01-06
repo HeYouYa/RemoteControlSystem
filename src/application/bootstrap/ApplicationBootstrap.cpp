@@ -299,13 +299,20 @@ void ApplicationBootstrap::onUserLoggedOut()
             qCInfo(bootstrap) << "✓ 当前用户已从 PermissionManager 清除";
         }
         
-        // 3. 清理所有ViewModel（在停止服务之前，避免ViewModel访问已停止的服务）
+        // 3. 处理待处理的事件，确保 QML 视图切换完成
+        // 多次处理事件以确保所有延迟操作都完成
+        for (int i = 0; i < 3; ++i) {
+            QCoreApplication::processEvents();
+        }
+        
+        // 4. 清理所有ViewModel（在停止服务之前，避免ViewModel访问已停止的服务）
+        // cleanupViewModels 内部会先将 QML 上下文属性设置为 nullptr
         if (m_viewModelFactory) {
             qCInfo(bootstrap) << "清理所有ViewModel";
             m_viewModelFactory->cleanupViewModels();
         }
         
-        // 4. 停止所有业务服务（最后执行，此时界面已切换到登录页）
+        // 5. 停止所有业务服务（最后执行，此时界面已切换到登录页）
         if (m_serviceLifecycleManager) {
             qCInfo(bootstrap) << "停止所有业务服务";
             m_serviceLifecycleManager->stopBusinessServices();

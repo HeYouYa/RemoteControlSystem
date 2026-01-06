@@ -23,9 +23,9 @@ class CylinderCodec
 {
 public:
     // 数据类型定义（与V1协议兼容）
-    static constexpr quint8 DATATYPE_CONTROL_CYLINDER = 0x02;  // 控制油缸
+    static constexpr quint8 DATATYPE_CONTROL_CYLINDER = 0x04;  // 控制油缸（V1协议）
     static constexpr quint8 DATATYPE_STOP_CYLINDER = 0x05;     // 停止油缸
-    static constexpr quint8 DATATYPE_CYLINDER_FEEDBACK = 0x02; // 油缸反馈
+    static constexpr quint8 DATATYPE_CYLINDER_FEEDBACK = 0x03; // 油缸反馈（V1协议）
     
     /**
      * @brief 编码油缸控制命令

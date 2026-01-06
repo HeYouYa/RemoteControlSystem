@@ -137,31 +137,35 @@ void CylindersViewModel::retractCylinder(int cylinderId)
     m_cylinderService->retractCylinder(static_cast<quint8>(cylinderId));
 }
 
-void CylindersViewModel::stopCylinder(int cylinderId)
+bool CylindersViewModel::stopCylinder(int cylinderId)
 {
     if (!isValidCylinderId(cylinderId)) {
         qWarning() << "CylindersViewModel::stopCylinder - Invalid cylinderId:" << cylinderId;
-        return;
+        return false;
     }
     
     if (!m_cylinderService) {
         qWarning() << "CylindersViewModel::stopCylinder - CylinderService not set";
-        return;
+        return false;
     }
     
-    m_cylinderService->stopCylinder(static_cast<quint8>(cylinderId));
+    return m_cylinderService->stopCylinder(static_cast<quint8>(cylinderId));
 }
 
-void CylindersViewModel::stopAllCylinders()
+int CylindersViewModel::stopAllCylinders()
 {
     if (!m_cylinderService) {
         qWarning() << "CylindersViewModel::stopAllCylinders - CylinderService not set";
-        return;
+        return 0;
     }
     
+    int successCount = 0;
     for (int cylinderId = 1; cylinderId <= CYLINDER_COUNT; ++cylinderId) {
-        m_cylinderService->stopCylinder(static_cast<quint8>(cylinderId));
+        if (m_cylinderService->stopCylinder(static_cast<quint8>(cylinderId))) {
+            successCount++;
+        }
     }
+    return successCount;
 }
 
 // ========== Protected 方法 ==========

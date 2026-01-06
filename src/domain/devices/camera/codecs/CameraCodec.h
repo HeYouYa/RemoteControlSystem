@@ -85,6 +85,21 @@ public:
     static QByteArray buildSystemParamsPayload(int motionMode);
     
     /**
+     * @brief 构造视频输出设置载荷（CMD 0x0C, func_type=6/7/8）
+     * @param outputMode 视频输出模式 (0=HDMI, 1=CVBS, 2=关闭HDMI/CVBS仅网口输出)
+     * @return 视频输出设置命令的DATA部分
+     * 
+     * 说明：
+     * - func_type=6: 设置HDMI视频输出（重启生效）
+     * - func_type=7: 设置CVBS视频输出（重启生效）
+     * - func_type=8: HDMI/CVBS全部关闭，仅网口输出（重启生效）
+     * 
+     * 当使用AI跟踪模块时，需要设置为模式2（关闭HDMI/CVBS），
+     * 让相机视频只通过网口输出给AI模块
+     */
+    static QByteArray buildVideoOutputModePayload(int outputMode);
+    
+    /**
      * @brief 构造编码参数载荷
      * @param codec 编码类型 ("h264" 或 "h265")
      * @param resolution 分辨率 ("1920x1080" 或 "1280x720")

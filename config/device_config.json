@@ -8,11 +8,11 @@
                 "type": "hardware"
             },
             "camera_id": 1,
-            "codec": "h264",
+            "codec": "h265",
             "flip_vertical": false,
             "frameRate": 25,
             "id": "cam01",
-            "ip": "192.168.144.26",
+            "ip": "192.168.144.25",
             "motion_mode": 0,
             "name": "相机1",
             "panSpeed": 50,
@@ -20,22 +20,22 @@
             "recording_path": "/home/vip/Qt_project/RemoteControlSystem_V2/video",
             "resolution": "1920x1080",
             "retry_interval_ms": 300,
-            "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
+            "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
             "tiltSpeed": 50
         },
         {
             "ai_tracking": {
-                "enabled": false,
+                "enabled": true,
                 "ip": "192.168.144.25",
                 "port": 37260,
                 "type": "software"
             },
             "camera_id": 2,
-            "codec": "h264",
+            "codec": "h265",
             "flip_vertical": false,
             "frameRate": 25,
             "id": "cam02",
-            "ip": "192.168.144.25",
+            "ip": "192.168.144.26",
             "motion_mode": 0,
             "name": "相机2",
             "panSpeed": 50,
@@ -43,7 +43,7 @@
             "recording_path": "/home/vip/Qt_project/RemoteControlSystem_V2/video",
             "resolution": "1920x1080",
             "retry_interval_ms": 300,
-            "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
+            "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
             "tiltSpeed": 50
         }
     ],
@@ -51,6 +51,7 @@
         "cylinder_1": {
             "device_id": 1,
             "has_position_sensor": true,
+            "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
             "name": "油缸1",
@@ -59,6 +60,7 @@
         "cylinder_2": {
             "device_id": 2,
             "has_position_sensor": true,
+            "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
             "name": "油缸2",
@@ -67,6 +69,7 @@
         "cylinder_3": {
             "device_id": 3,
             "has_position_sensor": true,
+            "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
             "name": "油缸3",
@@ -75,6 +78,7 @@
         "cylinder_4": {
             "device_id": 4,
             "has_position_sensor": false,
+            "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
             "name": "油缸4",
@@ -83,6 +87,7 @@
         "cylinder_5": {
             "device_id": 5,
             "has_position_sensor": false,
+            "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
             "name": "油缸5",
@@ -91,6 +96,7 @@
         "cylinder_6": {
             "device_id": 6,
             "has_position_sensor": false,
+            "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
             "name": "油缸6",
@@ -148,7 +154,10 @@
             "long_press_time": 500,
             "name": "左手柄",
             "require_long_press": false,
-            "usb_port": "3-3"
+            "usb_port": [
+                "3-2",
+                "1-2"
+            ]
         },
         "right": {
             "button_mappings": {
@@ -200,13 +209,17 @@
             "long_press_time": 500,
             "name": "右手柄",
             "require_long_press": false,
-            "usb_port": "3-2"
+            "usb_port": [
+                "3-3",
+                "1-3"
+            ]
         }
     },
     "motors": {
         "motor_1": {
             "control_mode": 0,
             "device_id": 1,
+            "init_position": 0,
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
@@ -214,13 +227,14 @@
             "min_position": -1000,
             "min_speed": -20,
             "name": "电机1",
-            "position_value": 0,
+            "position_value": 1,
             "speed_value": 1,
             "torque_value": 0
         },
         "motor_2": {
             "control_mode": 0,
             "device_id": 2,
+            "init_position": 0,
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
@@ -228,13 +242,14 @@
             "min_position": -1000,
             "min_speed": -20,
             "name": "电机2",
-            "position_value": 0,
+            "position_value": 1,
             "speed_value": 1,
             "torque_value": 0
         },
         "motor_3": {
             "control_mode": 0,
             "device_id": 3,
+            "init_position": 0,
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
@@ -242,27 +257,29 @@
             "min_position": -1000,
             "min_speed": -20,
             "name": "电机3",
-            "position_value": 0,
+            "position_value": 1,
             "speed_value": 1,
             "torque_value": 0
         },
         "motor_4": {
             "control_mode": 0,
             "device_id": 4,
-            "max_position": 1000,
-            "max_speed": 20,
+            "init_position": 0,
+            "max_position": 5000,
+            "max_speed": 17,
             "max_temperature": 60,
             "max_torque": 100,
-            "min_position": -1000,
-            "min_speed": -20,
+            "min_position": -5000,
+            "min_speed": -17,
             "name": "电机4",
-            "position_value": 0,
-            "speed_value": 1,
+            "position_value": 1,
+            "speed_value": 15,
             "torque_value": 0
         },
         "motor_5": {
             "control_mode": 0,
             "device_id": 5,
+            "init_position": 0,
             "max_position": 1000,
             "max_speed": 20,
             "max_temperature": 60,
@@ -270,22 +287,23 @@
             "min_position": -1000,
             "min_speed": -20,
             "name": "电机5",
-            "position_value": 0,
+            "position_value": 1,
             "speed_value": 1,
             "torque_value": 0
         },
         "motor_6": {
             "control_mode": 0,
             "device_id": 6,
+            "init_position": 0,
             "max_position": 1000,
-            "max_speed": 20,
+            "max_speed": 400,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -1000,
-            "min_speed": -20,
+            "min_speed": -400,
             "name": "电机6",
-            "position_value": 0,
-            "speed_value": 17,
+            "position_value": 1,
+            "speed_value": 400,
             "torque_value": 0
         }
     },

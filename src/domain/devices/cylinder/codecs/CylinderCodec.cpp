@@ -34,8 +34,8 @@ std::optional<CylinderInfo> CylinderCodec::parseFeedback(const QByteArray& data)
 {
     // 验证数据长度
     if (data.size() != static_cast<int>(sizeof(CylinderInfo))) {
-        qWarning() << "[CylinderCodec] 反馈数据长度错误，期望:" << sizeof(CylinderInfo) 
-                   << "实际:" << data.size();
+        // qWarning() << "[CylinderCodec] 反馈数据长度错误，期望:" << sizeof(CylinderInfo) 
+        //            << "实际:" << data.size();
         return std::nullopt;
     }
     

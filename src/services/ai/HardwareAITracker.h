@@ -53,22 +53,35 @@ public:
     bool isInitialized() const;
     bool isConnected() const;
     
+    // ========== 主动查询命令 ==========
+    bool requestTrackingState();   // 请求AI跟踪状态
+    bool requestStreamStatus();    // 请求坐标流状态
+    bool requestAIMode();          // 请求AI模式状态
+    
 signals:
     void trackingTargetUpdated(const RCS::AITrackingTargetInfo& target);
     void trackingStateChanged(RCS::AITrackingState state);
     void trackingLost();
     void errorOccurred(const QString& error);
     void connectionStateChanged(bool connected);
+    // 新增：状态查询结果信号
+    void aiModeStatusReceived(bool enabled);
+    void trackingStatusReceived(bool isTracking);
+    void streamStatusReceived(quint8 status);  // 0:关闭 1:输出中 2:AI未开启 3:跟踪未开启
 
 private slots:
     void onAIModuleDataReceived(const QString& connectionId, const QByteArray& data);
     void onTimeoutCheck();
+    void processBuffer();  // 处理粘包，支持延迟调用
+    void onPollTimer();    // 定时查询跟踪状态
 
 private:
     bool sendCommand(const QByteArray& command);
     void processPacket(const QByteArray& packet);
     void setState(AITrackingState newState);
     void resetTimeoutTimer();
+    void startPolling();   // 开始定时查询
+    void stopPolling();    // 停止定时查询
     
     CommunicationService* m_commService = nullptr;
     QString m_connectionId;
@@ -86,7 +99,9 @@ private:
     bool m_streamEnabled = false;
     
     QTimer* m_timeoutTimer = nullptr;
+    QTimer* m_pollTimer = nullptr;         // 定时查询定时器
     static constexpr int TIMEOUT_MS = 5000;
+    static constexpr int POLL_INTERVAL_MS = 200;  // 查询间隔200ms
     
     mutable QMutex m_mutex;
     QByteArray m_receiveBuffer;

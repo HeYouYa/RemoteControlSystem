@@ -1,4 +1,5 @@
 #include "AITrackingCodec.h"
+#include <QDebug>
 
 namespace RCS {
 
@@ -92,32 +93,61 @@ QByteArray AITrackingCodec::buildSetTrackingTargetCommand(const QRectF& bbox, bo
 {
     QByteArray payload;
     
-    // 计算中心点坐标
-    quint16 centerX = static_cast<quint16>(bbox.x() + bbox.width() / 2.0);
-    quint16 centerY = static_cast<quint16>(bbox.y() + bbox.height() / 2.0);
-    quint16 width = static_cast<quint16>(bbox.width());
-    quint16 height = static_cast<quint16>(bbox.height());
+    // 协议格式: track_action(1B) | touch_lx(2B) | touch_ly(2B) | touch_rx(2B) | touch_ry(2B)
+    // 左上角和右下角坐标
+    quint16 touch_lx = static_cast<quint16>(bbox.x());
+    quint16 touch_ly = static_cast<quint16>(bbox.y());
+    quint16 touch_rx = static_cast<quint16>(bbox.x() + bbox.width());
+    quint16 touch_ry = static_cast<quint16>(bbox.y() + bbox.height());
     
-    // center_x (2B, 小端序)
-    payload.append(static_cast<char>(centerX & 0xFF));
-    payload.append(static_cast<char>((centerX >> 8) & 0xFF));
-    
-    // center_y (2B, 小端序)
-    payload.append(static_cast<char>(centerY & 0xFF));
-    payload.append(static_cast<char>((centerY >> 8) & 0xFF));
-    
-    // width (2B, 小端序)
-    payload.append(static_cast<char>(width & 0xFF));
-    payload.append(static_cast<char>((width >> 8) & 0xFF));
-    
-    // height (2B, 小端序)
-    payload.append(static_cast<char>(height & 0xFF));
-    payload.append(static_cast<char>((height >> 8) & 0xFF));
-    
-    // enable (1B)
+    // track_action (1B): 1=追踪目标, 0=取消追踪
     payload.append(static_cast<char>(enable ? 0x01 : 0x00));
     
+    // touch_lx (2B, 小端序) - 左上角x
+    payload.append(static_cast<char>(touch_lx & 0xFF));
+    payload.append(static_cast<char>((touch_lx >> 8) & 0xFF));
+    
+    // touch_ly (2B, 小端序) - 左上角y
+    payload.append(static_cast<char>(touch_ly & 0xFF));
+    payload.append(static_cast<char>((touch_ly >> 8) & 0xFF));
+    
+    // touch_rx (2B, 小端序) - 右下角x
+    payload.append(static_cast<char>(touch_rx & 0xFF));
+    payload.append(static_cast<char>((touch_rx >> 8) & 0xFF));
+    
+    // touch_ry (2B, 小端序) - 右下角y
+    payload.append(static_cast<char>(touch_ry & 0xFF));
+    payload.append(static_cast<char>((touch_ry >> 8) & 0xFF));
+    
     return buildCommand(CMD_AI_SET_TRACKING_TARGET, payload, seq);
+}
+
+QByteArray AITrackingCodec::buildSetAIModeCommand(bool enable, quint16 seq)
+{
+    QByteArray payload;
+    
+    // AI_mode (1B, 0:关闭 1:开启)
+    payload.append(static_cast<char>(enable ? 0x01 : 0x00));
+    
+    return buildCommand(CMD_AI_SET_AI_MODE, payload, seq);
+}
+
+QByteArray AITrackingCodec::buildGetAIModeCommand(quint16 seq)
+{
+    // 无payload
+    return buildCommand(CMD_AI_GET_AI_MODE, QByteArray(), seq);
+}
+
+QByteArray AITrackingCodec::buildGetTrackingStateCommand(quint16 seq)
+{
+    // 无payload
+    return buildCommand(CMD_AI_GET_TRACKING_STATE, QByteArray(), seq);
+}
+
+QByteArray AITrackingCodec::buildGetStreamStatusCommand(quint16 seq)
+{
+    // 无payload
+    return buildCommand(CMD_AI_GET_STREAM_STATUS, QByteArray(), seq);
 }
 
 QByteArray AITrackingCodec::buildSetCoordStreamCommand(bool enable, quint16 seq)
@@ -134,12 +164,15 @@ bool AITrackingCodec::parsePacket(const QByteArray& packet, quint8& cmdIdOut, QB
 {
     // 最小长度检查: STX(2) + CTRL(1) + LEN(2) + SEQ(2) + CMD(1) + CRC(2) = 10
     if (packet.size() < 10) {
+        qDebug() << "[AITrackingCodec] 数据包太短:" << packet.size() << "字节";
         return false;
     }
     
     // 验证STX
     if (static_cast<quint8>(packet[0]) != 0x55 || 
         static_cast<quint8>(packet[1]) != 0x66) {
+        qDebug() << "[AITrackingCodec] STX验证失败: 0x" << QString::number(static_cast<quint8>(packet[0]), 16)
+                 << QString::number(static_cast<quint8>(packet[1]), 16);
         return false;
     }
     
@@ -150,6 +183,9 @@ bool AITrackingCodec::parsePacket(const QByteArray& packet, quint8& cmdIdOut, QB
     quint16 crcCalculated = calculateCRC16(withoutCrc);
     
     if (crcReceived != crcCalculated) {
+        qDebug() << "[AITrackingCodec] CRC校验失败: 收到=0x" << QString::number(crcReceived, 16)
+                 << "计算=0x" << QString::number(crcCalculated, 16)
+                 << "原始数据:" << packet.toHex(' ');
         return false;
     }
     
@@ -206,6 +242,43 @@ bool AITrackingCodec::parseTrackingCoordStream(const QByteArray& payload, AITrac
     quint8 trackStatus = static_cast<quint8>(payload[9]);
     targetOut.trackStatus = static_cast<AITrackStatusCode>(trackStatus);
     
+    return true;
+}
+
+bool AITrackingCodec::parseGetAIModeResponse(const QByteArray& payload, quint8& statusOut)
+{
+    // 最少1个字节：AI_mode(1B)
+    if (payload.size() < 1) {
+        return false;
+    }
+    
+    statusOut = static_cast<quint8>(payload[0]);
+    return true;
+}
+
+bool AITrackingCodec::parseGetTrackingStateResponse(const QByteArray& payload, quint8& statusOut)
+{
+    // 最少1个字节：status(1B, 0:无目标 1:正在跟踪)
+    if (payload.size() < 1) {
+        return false;
+    }
+    
+    statusOut = static_cast<quint8>(payload[0]);
+    return true;
+}
+
+bool AITrackingCodec::parseGetStreamStatusResponse(const QByteArray& payload, quint8& statusOut)
+{
+    // 最少1个字节：status(1B)
+    // 0: 关闭
+    // 1: 正在输出坐标信息流
+    // 2: AI 识别没有打开
+    // 3: AI 追踪目标没有打开
+    if (payload.size() < 1) {
+        return false;
+    }
+    
+    statusOut = static_cast<quint8>(payload[0]);
     return true;
 }
 

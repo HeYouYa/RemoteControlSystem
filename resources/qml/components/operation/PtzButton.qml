@@ -7,6 +7,8 @@ import QtQuick.Controls 2.15
  * 
  * 数据源：
  * - camerasVM: CamerasViewModel - 相机 PTZ 控制
+ * 
+ * 设计：按钮始终可用，未连接时点击会触发统一错误提示
  */
 Button {
     id: root
@@ -23,40 +25,36 @@ Button {
     
     // 按下时执行PTZ命令
     onPressed: {
-        if (camerasVM) {
-            if (commandType === "tiltUp") {
-                camerasVM.controlPTZ(cameraId, 0, tiltSpeed, 0)
-            } else if (commandType === "tiltDown") {
-                camerasVM.controlPTZ(cameraId, 0, -tiltSpeed, 0)
-            } else if (commandType === "panLeft") {
-                camerasVM.controlPTZ(cameraId, -panSpeed, 0, 0)
-            } else if (commandType === "panRight") {
-                camerasVM.controlPTZ(cameraId, panSpeed, 0, 0)
-            } else if (commandType === "zoomIn") {
-                // 使用专门的变焦方法
-                camerasVM.zoomIn(cameraId)
-            } else if (commandType === "zoomOut") {
-                // 使用专门的变焦方法
-                camerasVM.zoomOut(cameraId)
-            }
+        if (!camerasVM) return
+        
+        if (commandType === "tiltUp") {
+            camerasVM.controlPTZ(cameraId, 0, tiltSpeed, 0)
+        } else if (commandType === "tiltDown") {
+            camerasVM.controlPTZ(cameraId, 0, -tiltSpeed, 0)
+        } else if (commandType === "panLeft") {
+            camerasVM.controlPTZ(cameraId, -panSpeed, 0, 0)
+        } else if (commandType === "panRight") {
+            camerasVM.controlPTZ(cameraId, panSpeed, 0, 0)
+        } else if (commandType === "zoomIn") {
+            camerasVM.zoomIn(cameraId)
+        } else if (commandType === "zoomOut") {
+            camerasVM.zoomOut(cameraId)
         }
     }
     
     // 释放时停止
     onReleased: {
-        if (camerasVM) {
-            if (commandType === "zoomIn" || commandType === "zoomOut") {
-                // 变焦停止
-                camerasVM.zoomStop(cameraId)
-            } else {
-                // 云台停止
-                camerasVM.stopPTZ(cameraId)
-            }
+        if (!camerasVM) return
+        
+        if (commandType === "zoomIn" || commandType === "zoomOut") {
+            camerasVM.zoomStop(cameraId)
+        } else {
+            camerasVM.stopPTZ(cameraId)
         }
     }
     
     background: Rectangle {
-        color: root.pressed ? "#e74c3c" : "#3498db"
+        color: root.pressed ? "#c0392b" : "#3498db"
         radius: 4
     }
     

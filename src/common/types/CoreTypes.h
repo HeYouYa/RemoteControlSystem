@@ -467,7 +467,6 @@ struct CameraInfo {
     // ==================== 跟踪信息（自动模式）====================
     bool isTracking;                 // 是否正在跟踪
     QRectF trackingBox;              // 跟踪框
-    float trackingConfidence;        // 跟踪置信度
 
     // ==================== 错误信息 ====================
     QString errorMessage;            // 错误消息
@@ -494,7 +493,6 @@ struct CameraInfo {
         , recordingDuration(0)
         , controlMode(CameraControlMode::Manual)
         , isTracking(false)
-        , trackingConfidence(0.0f)
     {}
 };
 
@@ -522,14 +520,14 @@ struct GimbalControl {
  */
 struct TrackingTarget {
     QRectF boundingBox;              // 边界框
-    float confidence;                // 置信度 (0.0-1.0)
     QString className;               // 目标类别
     quint32 trackId;                 // 跟踪ID
     QPointF velocity;                // 速度向量
+    quint8 trackStatus;              // 跟踪状态 (0:AI跟踪中, 1:短暂遮挡, 2:目标丢失, 3:已取消, 4:任意跟踪中)
 
     TrackingTarget()
-        : confidence(0.0f)
-        , trackId(0)
+        : trackId(0)
+        , trackStatus(0)
     {}
 };
 
@@ -638,16 +636,19 @@ struct JoystickState {
 
 /**
  * @brief 电机控制类型（协议层）
+ * Speed(1): 长动模式 - 速度控制，持续运行直到停止命令
+ * Position(2): 点动模式 - 增量式位置控制，按下移动松开停止
+ * Torque(3): 力矩模式 - 力矩控制
  */
 enum class MotorControlType : quint8 {
-    Speed = 0x01,      ///< 速度控制
-    Position = 0x02,   ///< 位置控制
+    Speed = 0x01,      ///< 长动（速度控制）
+    Position = 0x02,   ///< 点动（增量式位置控制）
     Torque = 0x03,     ///< 力矩控制
     Stop = 0x04        ///< 停止
 };
 
 /**
- * @brief 电机数据单元（14字节，V1协议兼容）
+ * @brief 电机数据单元（14字节）
  */
 struct __attribute__((packed)) MotorInfo {
     float   speed_rpm;       // 转速（单位：RPM）
@@ -683,7 +684,7 @@ struct MotorParams {
     QString id;              // 电机ID
     quint8 device_id;        // 设备ID (1-6)
     
-    // 基本限位参数（简化版）
+    // 基本限位参数
     qint16 max_speed;        // 最大速度 (RPM)，范围: -3000 ~ 3000
     qint16 min_speed;        // 最小速度 (RPM)
     qint16 max_position;     // 最大位置
@@ -694,7 +695,7 @@ struct MotorParams {
     qint8 max_temperature;   // 最大允许温度 (°C)，默认60
     
     // 控制参数
-    quint8 control_mode;     // 控制模式: 0=速度控制, 1=位置控制, 2=力矩控制
+    quint8 control_mode;     // 控制模式: 0=点动(增量位置), 1=长动(速度), 2=力矩
     qint16 control_value;    // 控制值
     
     // 默认构造函数
@@ -733,7 +734,7 @@ enum class CylinderControlType : quint8 {
 };
 
 /**
- * @brief 油缸数据单元（3字节，V1协议兼容）
+ * @brief 油缸数据单元（3字节)
  */
 struct __attribute__((packed)) CylinderInfo {
     quint8  status;      // 状态字节
@@ -771,7 +772,7 @@ struct CylinderParams {
 };
 
 /**
- * @brief 相机命令ID（V1协议兼容）
+ * @brief 相机命令ID
  */
 enum class CameraCmdId : quint8 {
     TakePhoto = 0x01,         ///< 拍照

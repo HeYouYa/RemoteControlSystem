@@ -105,6 +105,16 @@ DeviceMapping JoysticksViewModel::getButtonMapping(int joystickId, int button) c
     return m_joystickService->getButtonMapping(joystickId, button);
 }
 
+double JoysticksViewModel::getAxisValue(int joystickId, int axis) const
+{
+    if (!m_joystickService) {
+        qCWarning(joysticksViewModel) << "JoystickService 未注入，无法获取轴值";
+        return 0.0;
+    }
+    
+    return m_joystickService->getAxisValue(joystickId, axis);
+}
+
 // ========== 映射配置方法 ==========
 
 void JoysticksViewModel::setButtonMapping(int joystickId, int button, const QString& target, int targetId)

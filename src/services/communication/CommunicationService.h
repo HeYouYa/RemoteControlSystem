@@ -114,7 +114,8 @@ public:
      * @return 回调ID
      */
     QString registerCameraDataCallback(
-        std::function<void(const QString&, const QByteArray&)> callback);
+        std::function<void(const QString&, const QByteArray&)> callback,
+        const QString& connectionId = QString());
     
     /**
      * @brief 取消设备数据回调
@@ -156,6 +157,12 @@ signals:
      * @brief 配置更新信号
      */
     void configurationUpdated();
+    
+    /**
+     * @brief 轨迹执行反馈信号
+     * @param status 执行状态 (0x01=Completed, 0x02=InitCompleted)
+     */
+    void trajectoryFeedbackReceived(quint8 status);
 
 private slots:
     void onConnectionStateChanged(ConnectionState newState);
@@ -166,6 +173,7 @@ private slots:
     // 设备数据槽函数
     void onMotorDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
     void onCylinderDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
+    void onTrajectoryFeedbackReceived(quint8 status);
 
 protected:
     // 实现 BaseService 的虚函数
@@ -228,6 +236,7 @@ private:
     
     // 相机数据回调管理
     struct CameraDataCallbackInfo {
+        QString connectionId;  // 如果为空表示接受所有连接的数据
         std::function<void(const QString&, const QByteArray&)> callback;
     };
     QMap<QString, CameraDataCallbackInfo> m_cameraDataCallbacks;    // callbackId -> callback

@@ -212,6 +212,18 @@ public:
     bool startTracking(quint8 cameraId, const QRectF& bbox);
     
     /**
+     * @brief 开始目标跟踪（带初始帧）
+     * @param cameraId 相机ID
+     * @param bbox 初始边界框（用户框选）
+     * @param initFrame 用户框选时的视频帧
+     * @return 成功返回true
+     * 
+     * 【推荐使用】此方法确保跟踪器使用用户框选时的画面初始化，
+     * 避免因帧延迟导致的目标漂移问题。
+     */
+    bool startTrackingWithFrame(quint8 cameraId, const QRectF& bbox, const QImage& initFrame);
+    
+    /**
      * @brief 停止目标跟踪
      */
     bool stopTracking(quint8 cameraId);
@@ -403,6 +415,24 @@ private:
      */
     bool setEncodingParams(quint8 cameraId, const QString& codec, 
                            const QString& resolution, int frameRate);
+    
+    /**
+     * @brief 设置视频输出模式（用于AI跟踪模块）
+     * @param cameraId 相机ID
+     * @param outputMode 视频输出模式 (0=HDMI, 1=CVBS, 2=关闭HDMI/CVBS仅网口输出)
+     * @return 成功返回true
+     * 
+     * 说明：
+     * - 模式0: 启用HDMI输出，关闭CVBS
+     * - 模式1: 启用CVBS输出，关闭HDMI
+     * - 模式2: 关闭HDMI和CVBS，视频只通过网口输出（用于AI跟踪模块）
+     * 
+     * ⚠️ 设置后需要重启相机才能生效！
+     * 
+     * 使用场景：当连接AI跟踪模块时，必须设置为模式2，确保相机视频
+     * 通过网口输出给AI模块，AI模块才能接收视频流并生成坐标数据。
+     */
+    bool setVideoOutputMode(quint8 cameraId, int outputMode);
     
     // 成员变量
     QMap<quint8, CameraContext> m_cameras;      // 相机上下文映射

@@ -70,12 +70,13 @@ void ServiceLifecycleManager::registerBusinessServiceDefinitions() {
     );
     
     // 油缸服务 - 设备控制
+    // 依赖 MotorService 以获取共享的串口连接ID
     registerServiceDefinition(
         "CylinderService",
         UserRole::Operator,
         Permission::OperatorLevel,
         "cylinder",
-        QStringList{"CommunicationService"}
+        QStringList{"CommunicationService", "MotorService"}
     );
     
     // AI跟踪服务 - AI目标跟踪
@@ -411,6 +412,28 @@ std::shared_ptr<BaseService> ServiceLifecycleManager::createServiceInstance(cons
         if (m_container) {
             m_container->registerService(cylinderService);
             m_container->injectDependencies(cylinderService);  // 用具体类型注入
+            
+            // 连接 MotorService 的串口连接ID信号，实现共享串口连接
+            auto motorService = m_container->getService<MotorService>();
+            if (motorService) {
+                // 使用 Qt::DirectConnection 确保信号立即处理
+                QObject::connect(motorService.get(), &MotorService::serialConnectionIdAcquired,
+                                cylinderService.get(), &CylinderService::setSerialConnectionId,
+                                Qt::DirectConnection);
+                qCInfo(serviceLifecycleLog) << "  ✓ 已连接 MotorService::serialConnectionIdAcquired -> CylinderService::setSerialConnectionId";
+                
+                // 如果 MotorService 已经有串口连接ID，直接设置给 CylinderService
+                QString existingConnectionId = motorService->getSerialConnectionId();
+                qCInfo(serviceLifecycleLog) << "  检查 MotorService 现有串口连接ID:" << (existingConnectionId.isEmpty() ? "空" : existingConnectionId);
+                if (!existingConnectionId.isEmpty()) {
+                    cylinderService->setSerialConnectionId(existingConnectionId);
+                    qCInfo(serviceLifecycleLog) << "  ✓ 已同步现有串口连接ID到CylinderService:" << existingConnectionId;
+                } else {
+                    qCInfo(serviceLifecycleLog) << "  ⚠ MotorService 尚未获取串口连接ID，CylinderService 将等待信号通知";
+                }
+            } else {
+                qCWarning(serviceLifecycleLog) << "  ✗ 无法获取 MotorService，油缸服务将无法共享串口连接";
+            }
         }
     }
     else if (serviceName == "AITrackingService") {
@@ -442,6 +465,10 @@ std::shared_ptr<BaseService> ServiceLifecycleManager::createServiceInstance(cons
             if (aiTrackingService) {
                 cameraService->setAITrackingService(aiTrackingService.get());
                 qCDebug(serviceLifecycleLog) << "  ✓ AITrackingService已注入到CameraService";
+                
+                // 反向注入：AITrackingService也需要CameraService来发送云台控制命令
+                aiTrackingService->setCameraService(cameraService.get());
+                qCDebug(serviceLifecycleLog) << "  ✓ CameraService已注入到AITrackingService（用于云台控制）";
             }
         }
     }

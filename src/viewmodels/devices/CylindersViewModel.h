@@ -82,13 +82,15 @@ public:
     /**
      * @brief 停止指定油缸
      * @param cylinderId 油缸ID (1-6)
+     * @return true 成功，false 失败
      */
-    Q_INVOKABLE void stopCylinder(int cylinderId);
+    Q_INVOKABLE bool stopCylinder(int cylinderId);
     
     /**
      * @brief 停止所有油缸
+     * @return 成功停止的油缸数量
      */
-    Q_INVOKABLE void stopAllCylinders();
+    Q_INVOKABLE int stopAllCylinders();
     
 signals:
     // 兼容旧信号

@@ -20,10 +20,11 @@
 
 // 状态判断相关常量
 namespace {
-    constexpr int CAMERA_HEARTBEAT_INTERVAL_MS = 5000;  // 相机心跳间隔：5秒
-    constexpr int CAMERA_TIMEOUT_MS = 10000;            // 相机连接超时：10秒
+    constexpr int CAMERA_HEARTBEAT_ONLINE_MS = 10000;   // 在线时心跳间隔：10秒（节省资源）
+    constexpr int CAMERA_HEARTBEAT_OFFLINE_MS = 3000;   // 离线时心跳间隔：3秒（快速发现上线）
+    constexpr int CAMERA_TIMEOUT_MS = 15000;            // 相机连接超时：15秒
     constexpr int VIDEO_FRAME_TIMEOUT_MS = 5000;        // 视频帧超时：5秒
-    constexpr int MAX_HEARTBEAT_FAILURES = 3;           // 最大心跳失败次数
+    constexpr int MAX_HEARTBEAT_FAILURES = 2;           // 最大心跳失败次数
 }
 
 Q_LOGGING_CATEGORY(cameraService, "RCS.CameraService")
@@ -58,13 +59,13 @@ void CameraService::setAITrackingService(AITrackingService* aiService)
                 // 将AI坐标转换为视频坐标并更新跟踪框
                 QSize videoSize(1920, 1080);  // 默认视频尺寸
                 ctx.state.trackingBox = target.toVideoRect(videoSize.width(), videoSize.height());
-                ctx.state.trackingConfidence = (target.trackStatus == AITrackStatusCode::NormalAI || 
-                                                target.trackStatus == AITrackStatusCode::NormalArbitrary) ? 1.0f : 0.5f;
                 
                 // 转换为TrackingTarget并发出信号
                 TrackingTarget trackTarget;
                 trackTarget.boundingBox = ctx.state.trackingBox;
-                trackTarget.confidence = ctx.state.trackingConfidence;
+                // 设置跟踪状态
+                // AI状态码: 0=AI跟踪中, 1=短暂遮挡, 2=目标丢失, 3=已取消, 4=任意跟踪中
+                trackTarget.trackStatus = static_cast<quint8>(target.trackStatus);
                 
                 emit trackingUpdated(cameraId, trackTarget);
             }
@@ -95,7 +96,6 @@ void CameraService::setAITrackingService(AITrackingService* aiService)
                 auto& ctx = m_cameras[cameraId];
                 ctx.state.isTracking = false;
                 ctx.state.trackingBox = QRectF();
-                ctx.state.trackingConfidence = 0.0f;
                 emit trackingLost(cameraId);
             }
         }, Qt::QueuedConnection);
@@ -862,7 +862,8 @@ bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
     }
     
     // 检查控制模式
-    if (ctx.state.controlMode != CameraControlMode::Manual) {
+    // 注意：停止命令(stop=true)在任何模式下都允许执行，以确保能正常停止AI跟踪等场景
+    if (ctx.state.controlMode != CameraControlMode::Manual && !control.stop) {
         if (errorManager()) {
             errorManager()->reportError(
                 ErrorCodes::CAMERA_PTZ_CONTROL_FAILED,
@@ -871,7 +872,10 @@ bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
                 __FILE__, __LINE__, Q_FUNC_INFO
             );
         }
-        qWarning() << "[CameraService] 非手动模式，无法控制云台:" << cameraId;
+        qWarning() << "[CameraService] 非手动模式，无法控制云台:" << cameraId 
+                   << "当前模式:" << (ctx.state.controlMode == CameraControlMode::Manual ? "Manual" : 
+                                  ctx.state.controlMode == CameraControlMode::AutoTrack ? "AutoTrack" : "Unknown")
+                   << "stop标志:" << control.stop;
         return false;
     }
     
@@ -905,16 +909,9 @@ bool CameraService::stopGimbal(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
-    // ✅ 检查连接状态
+    // 停止操作时，如果未连接则静默返回（不报错）
+    // 因为既然没连接就没有操作在进行，停止是无意义的
     if (ctx.connectionState != CameraConnectionState::Online) {
-        if (errorManager()) {
-            errorManager()->reportError(
-                ErrorCodes::CAMERA_PTZ_CONTROL_FAILED,
-                QString("相机%1未连接，无法停止云台").arg(cameraId),
-                "CameraService::stopGimbal",
-                __FILE__, __LINE__, Q_FUNC_INFO
-            );
-        }
         return false;
     }
     
@@ -1411,6 +1408,90 @@ bool CameraService::startTracking(quint8 cameraId, const QRectF& bbox)
     return true;
 }
 
+bool CameraService::startTrackingWithFrame(quint8 cameraId, const QRectF& bbox, const QImage& initFrame)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // ✅ 检查连接状态
+    if (ctx.connectionState != CameraConnectionState::Online) {
+        if (errorManager()) {
+            errorManager()->reportError(
+                ErrorCodes::CAMERA_NOT_CONNECTED,
+                QString("相机%1未连接，无法开始跟踪").arg(cameraId),
+                "CameraService::startTrackingWithFrame",
+                __FILE__, __LINE__, Q_FUNC_INFO
+            );
+        }
+        return false;
+    }
+    
+    // ✅ 检查视频流状态
+    if (ctx.state.streamState != VideoStreamState::Streaming) {
+        if (errorManager()) {
+            errorManager()->reportError(
+                ErrorCodes::DEVICE_OPERATION_FAILED,
+                QString("相机%1视频流未运行，无法开始跟踪").arg(cameraId),
+                "CameraService::startTrackingWithFrame",
+                __FILE__, __LINE__, Q_FUNC_INFO
+            );
+        }
+        return false;
+    }
+    
+    // 如果有AI跟踪服务且存在对应跟踪器，委托给AITrackingService处理
+    if (m_aiTrackingService && m_aiTrackingService->hasTracker(cameraId)) {
+        // 获取视频尺寸（从分辨率配置解析）
+        QSize videoSize(1920, 1080);  // 默认尺寸
+        QString resolution = ctx.params.resolution;
+        if (!resolution.isEmpty()) {
+            QStringList parts = resolution.split('x');
+            if (parts.size() == 2) {
+                videoSize = QSize(parts[0].toInt(), parts[1].toInt());
+            }
+        }
+        
+        qDebug() << "[CameraService] 委托AI跟踪服务启动跟踪（带帧）:" << cameraId 
+                 << "bbox:" << bbox << "videoSize:" << videoSize 
+                 << "frameSize:" << initFrame.size();
+        
+        // 释放锁后调用AITrackingService（避免死锁）
+        locker.unlock();
+        
+        bool success = m_aiTrackingService->startTrackingWithFrame(cameraId, bbox, videoSize, initFrame);
+        
+        if (success) {
+            // 重新获取锁更新状态
+            locker.relock();
+            if (m_cameras.contains(cameraId)) {
+                auto& ctxRef = m_cameras[cameraId];
+                ctxRef.state.controlMode = CameraControlMode::AutoTrack;
+                ctxRef.state.isTracking = true;
+                ctxRef.state.trackingBox = bbox;
+                emit cameraStateChanged(cameraId, ctxRef.state);
+            }
+        }
+        
+        return success;
+    }
+    
+    // 否则使用占位实现
+    ctx.state.controlMode = CameraControlMode::AutoTrack;
+    ctx.state.isTracking = true;
+    ctx.state.trackingBox = bbox;
+    
+    qDebug() << "[CameraService] 开始目标跟踪（带帧，占位实现）:" << cameraId << bbox;
+    
+    emit cameraStateChanged(cameraId, ctx.state);
+    
+    return true;
+}
+
 bool CameraService::stopTracking(quint8 cameraId)
 {
     QMutexLocker locker(&m_mutex);
@@ -1425,20 +1506,25 @@ bool CameraService::stopTracking(quint8 cameraId)
     if (m_aiTrackingService && m_aiTrackingService->hasTracker(cameraId)) {
         qDebug() << "[CameraService] 委托AI跟踪服务停止跟踪:" << cameraId;
         
+        // 【修复】先恢复手动控制模式，再停止跟踪
+        // 这样可以避免在停止跟踪过程中用户点击云台控制按钮导致的"非手动模式"错误
+        ctx.state.controlMode = CameraControlMode::Manual;
+        ctx.state.isTracking = false;
+        ctx.state.trackingBox = QRectF();
+        
+        qDebug() << "[CameraService] 已提前设置为手动模式:" << cameraId;
+        
         // 释放锁后调用AITrackingService（避免死锁）
         locker.unlock();
         
         bool success = m_aiTrackingService->stopTracking(cameraId);
         
-        // 重新获取锁更新状态
+        // 重新获取锁，发送状态变化信号
         locker.relock();
         if (m_cameras.contains(cameraId)) {
             auto& ctxRef = m_cameras[cameraId];
-            // 恢复手动控制模式
-            ctxRef.state.controlMode = CameraControlMode::Manual;
-            ctxRef.state.isTracking = false;
-            ctxRef.state.trackingBox = QRectF();
-            ctxRef.state.trackingConfidence = 0.0f;
+            
+            qDebug() << "[CameraService] 停止跟踪完成，发送状态变化信号:" << cameraId;
             
             emit cameraStateChanged(cameraId, ctxRef.state);
             emit trackingLost(cameraId);
@@ -1451,7 +1537,6 @@ bool CameraService::stopTracking(quint8 cameraId)
     ctx.state.controlMode = CameraControlMode::Manual;
     ctx.state.isTracking = false;
     ctx.state.trackingBox = QRectF();
-    ctx.state.trackingConfidence = 0.0f;
     
     qDebug() << "[CameraService] 停止目标跟踪（占位实现）:" << cameraId;
     
@@ -1542,6 +1627,12 @@ void CameraService::onDecoderError(const QString& errorMessage)
 
 void CameraService::onUdpDataReceived(const QString& connectionId, const QByteArray& data)
 {
+    // 过滤AI模块的UDP数据，避免被错误解析
+    if (connectionId.startsWith("UDP_AI_")) {
+        // AI模块数据由HardwareAITracker处理，这里直接返回
+        return;
+    }
+    
     // 查找对应的相机并更新最后响应时间
     QMutexLocker locker(&m_mutex);
     quint8 targetCameraId = 0;
@@ -1785,9 +1876,9 @@ void CameraService::startCameraHeartbeat(quint8 cameraId)
         stopCameraHeartbeat(cameraId);
     }
     
-    // 创建心跳定时器
+    // 创建心跳定时器（初始状态为离线，使用较短间隔快速探测）
     ctx.probeTimer = new QTimer(this);
-    ctx.probeTimer->setInterval(CAMERA_HEARTBEAT_INTERVAL_MS);
+    ctx.probeTimer->setInterval(CAMERA_HEARTBEAT_OFFLINE_MS);
     
     // 连接定时器信号
     connect(ctx.probeTimer, &QTimer::timeout, this, [this, cameraId]() {
@@ -1802,7 +1893,7 @@ void CameraService::startCameraHeartbeat(quint8 cameraId)
     sendHeartbeatPacket(cameraId);
     
     qCDebug(cameraService) << "[CameraService] 相机心跳已启动，相机:" << cameraId
-                           << "间隔:" << CAMERA_HEARTBEAT_INTERVAL_MS << "ms";
+                           << "间隔:" << CAMERA_HEARTBEAT_OFFLINE_MS << "ms（离线模式）";
 }
 
 void CameraService::stopCameraHeartbeat(quint8 cameraId)
@@ -1831,75 +1922,22 @@ void CameraService::sendHeartbeatPacket(quint8 cameraId)
     
     auto& ctx = m_cameras[cameraId];
     
-    qCDebug(cameraService) << "[CameraService] 🔵 发送心跳包（设备信息请求），相机:" << cameraId
-                          << "连接ID:" << ctx.udpConnectionId;
-    
-    // 心跳包发送完整的设备信息请求（与V1版本一致）
-    // 1. 请求固件版本
-    QByteArray firmwareCmd = CameraCodec::buildCommand(
-        CameraCodec::CMD_GET_FIRMWARE_VERSION,
-        QByteArray(),
-        m_sequenceNumber++
-    );
-    bool sent1 = sendPtzCommand(cameraId, firmwareCmd);
-    
-    // 2. 请求硬件ID
-    QByteArray hardwareIdCmd = CameraCodec::buildCommand(
-        CameraCodec::CMD_GET_HARDWARE_ID,
-        QByteArray(),
-        m_sequenceNumber++
-    );
-    bool sent2 = sendPtzCommand(cameraId, hardwareIdCmd);
-    
-    // 3. 请求系统信息（包含安装方向、运动模式等）
-    QByteArray systemInfoCmd = CameraCodec::buildCommand(
-        CameraCodec::CMD_GET_SYSTEM_INFO,
-        QByteArray(),
-        m_sequenceNumber++
-    );
-    bool sent3 = sendPtzCommand(cameraId, systemInfoCmd);
-    
-    // 4. 请求编码参数
-    QByteArray encodingCmd = CameraCodec::buildCommand(
-        CameraCodec::CMD_GET_ENCODING_PARAMS,
-        QByteArray(),
-        m_sequenceNumber++
-    );
-    bool sent4 = sendPtzCommand(cameraId, encodingCmd);
-    
-    // 5. 请求最大变倍
-    QByteArray zoomMaxCmd = CameraCodec::buildCommand(
-        CameraCodec::CMD_GET_ZOOM_MAX,
-        QByteArray(),
-        m_sequenceNumber++
-    );
-    bool sent5 = sendPtzCommand(cameraId, zoomMaxCmd);
-    
-    // 6. 请求当前变倍
-    QByteArray zoomCmd = CameraCodec::buildCommand(
-        CameraCodec::CMD_GET_ZOOM,
-        QByteArray(),
-        m_sequenceNumber++
-    );
-    bool sent6 = sendPtzCommand(cameraId, zoomCmd);
-    
-    // 7. 请求云台姿态
-    QByteArray attitudeCmd = CameraCodec::buildCommand(
+    // 心跳包只发送一条轻量命令（云台姿态查询）用于检测连通性
+    // 设备信息请求在相机上线时由 requestDeviceInfo() 单独处理
+    QByteArray heartbeatCmd = CameraCodec::buildCommand(
         CameraCodec::CMD_GET_GIMBAL_ATTITUDE,
         QByteArray(),
         m_sequenceNumber++
     );
-    bool sent7 = sendPtzCommand(cameraId, attitudeCmd);
     
-    // 检查发送结果
-    bool allSent = sent1 && sent2 && sent3 && sent4 && sent5 && sent6 && sent7;
+    bool sent = sendPtzCommand(cameraId, heartbeatCmd);
     
-    if (!allSent) {
+    if (!sent) {
         ctx.probeFailureCount++;
-        qCWarning(cameraService) << "[CameraService] ❌ 心跳包部分发送失败，相机:" << cameraId
-                                 << "失败次数:" << ctx.probeFailureCount;
+        qCDebug(cameraService) << "[CameraService] 心跳发送失败，相机:" << cameraId
+                               << "失败次数:" << ctx.probeFailureCount;
     } else {
-        qCDebug(cameraService) << "[CameraService] ✅ 心跳包发送成功（7条命令），相机:" << cameraId;
+        qCDebug(cameraService) << "[CameraService] 心跳已发送，相机:" << cameraId;
     }
     
     // 统一由updateConnectionState判断状态
@@ -1933,6 +1971,12 @@ void CameraService::updateConnectionState(quint8 cameraId)
                                            LogLevel::Warning,
                                            QString("相机连接超时，相机离线（%1ms无响应）").arg(msSinceLastResponse));
                 }
+                
+                // 切换到离线心跳间隔（更频繁，快速发现重新上线）
+                if (ctx.probeTimer) {
+                    ctx.probeTimer->setInterval(CAMERA_HEARTBEAT_OFFLINE_MS);
+                    qCDebug(cameraService) << "[CameraService] 切换到离线心跳间隔:" << CAMERA_HEARTBEAT_OFFLINE_MS << "ms";
+                }
             }
         } else {
             // 相机响应正常，标记为在线
@@ -1946,6 +1990,12 @@ void CameraService::updateConnectionState(quint8 cameraId)
                 if (logManager()) {
                     logManager()->logDevice(QString::number(cameraId), "camera", "connection_online",
                                            LogLevel::Info, "相机连接正常，相机在线");
+                }
+                
+                // 切换到在线心跳间隔（更长，节省资源）
+                if (ctx.probeTimer) {
+                    ctx.probeTimer->setInterval(CAMERA_HEARTBEAT_ONLINE_MS);
+                    qCDebug(cameraService) << "[CameraService] 切换到在线心跳间隔:" << CAMERA_HEARTBEAT_ONLINE_MS << "ms";
                 }
                 
                 // 相机刚上线时，请求设备信息 (Requirements: 3.1, 3.2, 3.3, 3.4, 3.5)
@@ -2103,6 +2153,22 @@ void CameraService::registerAITrackerForCamera(quint8 cameraId, const AITracking
                                        .arg(config.aiModuleIp)
                                        .arg(config.aiModulePort));
         }
+        
+        // ⚠️ 重要：配置相机视频输出模式为"仅网口输出"
+        // AI 模块必须从相机网口接收视频流，否则无法生成坐标数据
+        qCInfo(cameraService) << "[CameraService] 为AI跟踪配置相机视频输出模式（仅网口输出）";
+        
+        // 延迟100ms后设置，等待相机完全在线
+        QTimer::singleShot(100, this, [this, cameraId]() {
+            if (setVideoOutputMode(cameraId, 2)) {  // 模式2 = 关闭HDMI/CVBS，仅网口输出
+                qCInfo(cameraService) << "[CameraService] ✅ 相机视频输出模式已配置为AI跟踪模式";
+                qCInfo(cameraService) << "[CameraService] ⚠️ 如果之前不是此模式，需要重启相机才能生效！";
+                qCInfo(cameraService) << "[CameraService] 💡 提示：可以调用 rebootCamera(" << cameraId << ") 重启";
+            } else {
+                qCWarning(cameraService) << "[CameraService] ❌ 设置视频输出模式失败，AI跟踪可能无法正常工作";
+            }
+        });
+        
     } else {
         qCWarning(cameraService) << "[CameraService] AI跟踪器注册失败:" << cameraId;
         
@@ -2257,6 +2323,76 @@ bool CameraService::setEncodingParams(quint8 cameraId, const QString& codec,
     return success;
 }
 
+bool CameraService::setVideoOutputMode(quint8 cameraId, int outputMode)
+{
+    // 验证 outputMode 在 0-2 范围内
+    if (outputMode < 0 || outputMode > 2) {
+        qCWarning(cameraService) << "[CameraService] 无效的视频输出模式:" << outputMode
+                                 << "相机:" << cameraId;
+        return false;
+    }
+    
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cameras.contains(cameraId)) {
+        qCWarning(cameraService) << "[CameraService] 设置视频输出模式失败：相机不存在，ID:" << cameraId;
+        return false;
+    }
+    
+    auto& ctx = m_cameras[cameraId];
+    
+    // 检查连接状态
+    if (ctx.connectionState != CameraConnectionState::Online) {
+        qCWarning(cameraService) << "[CameraService] 相机未连接，无法设置视频输出模式:" << cameraId;
+        return false;
+    }
+    
+    QString modeStr;
+    switch (outputMode) {
+        case 0: modeStr = "HDMI输出"; break;
+        case 1: modeStr = "CVBS输出"; break;
+        case 2: modeStr = "关闭HDMI/CVBS(仅网口输出)"; break;
+        default: modeStr = "未知"; break;
+    }
+    
+    qCInfo(cameraService) << "[CameraService] 设置视频输出模式:" << cameraId
+                          << "mode=" << outputMode << "(" << modeStr << ")";
+    
+    // 使用 CameraCodec::buildVideoOutputModePayload 构建载荷
+    QByteArray payload = CameraCodec::buildVideoOutputModePayload(outputMode);
+    
+    // 使用 CameraCodec::buildCommand(CMD_SET_SYSTEM_PARAMS, payload, seq) 构建命令
+    QByteArray command = CameraCodec::buildCommand(
+        CameraCodec::CMD_SET_SYSTEM_PARAMS,
+        payload,
+        m_sequenceNumber++
+    );
+    
+    // 调用 sendPtzCommand 发送命令
+    bool success = sendPtzCommand(cameraId, command);
+    
+    if (success) {
+        qCInfo(cameraService) << "[CameraService] 视频输出模式设置成功:" << cameraId
+                              << "⚠️ 需要重启相机才能生效！";
+        
+        if (logManager()) {
+            logManager()->logDevice(QString::number(cameraId), "camera", "video_output_mode_set",
+                                   LogLevel::Info,
+                                   QString("视频输出模式已设置为: %1（需要重启相机生效）").arg(modeStr));
+        }
+        
+        // 如果是为AI跟踪设置的，给出额外提示
+        if (outputMode == 2) {
+            qCInfo(cameraService) << "[CameraService] ✅ 已配置为AI跟踪模式"
+                                  << "（视频通过网口输出给AI模块）";
+        }
+    } else {
+        qCWarning(cameraService) << "[CameraService] 视频输出模式设置失败:" << cameraId;
+    }
+    
+    return success;
+}
+
 // ==================== 变焦和重启公开方法 ====================
 
 bool CameraService::setManualZoom(quint8 cameraId, int direction)
@@ -2272,7 +2408,16 @@ bool CameraService::setManualZoom(quint8 cameraId, int direction)
     
     // 检查连接状态
     if (ctx.connectionState != CameraConnectionState::Online) {
-        qCWarning(cameraService) << "[CameraService] 相机未连接，无法控制变焦:" << cameraId;
+        // direction=0 是停止操作，未连接时静默返回（没操作在进行）
+        // direction!=0 是放大/缩小操作，需要报错提示用户
+        if (direction != 0 && errorManager()) {
+            errorManager()->reportError(
+                ErrorCodes::CAMERA_PTZ_CONTROL_FAILED,
+                QString("相机%1未连接，无法控制变焦").arg(cameraId),
+                "CameraService::setManualZoom",
+                __FILE__, __LINE__, Q_FUNC_INFO
+            );
+        }
         return false;
     }
     

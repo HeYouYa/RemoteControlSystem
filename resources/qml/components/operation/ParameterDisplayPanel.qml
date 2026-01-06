@@ -59,10 +59,10 @@ Rectangle {
     // 控制模式文字映射 (Requirements 2.1)
     function getModeText(mode) {
         switch (mode) {
-            case 0: return "点动"
-            case 1: return "长动"
+            case 0: return "长动"
+            case 1: return "点动"
             case 2: return "力矩"
-            default: return "点动"
+            default: return "长动"
         }
     }
 
@@ -202,7 +202,7 @@ Rectangle {
                     onClicked: { showCurve = !showCurve; curveToggled(showCurve) }
                 }
                 
-                // 控制模式切换按钮 (Requirements 3.1, 3.2, 3.3)
+                // 控制模式切换按钮
                 Button {
                     id: controlModeButton
                     visible: controlType === "motor"
@@ -228,7 +228,7 @@ Rectangle {
                     }
                     
                     onClicked: {
-                        // 循环切换: 0(点动) -> 1(长动) -> 2(力矩) -> 0
+                        // 循环切换: 0(长动) -> 1(点动) -> 2(力矩) -> 0
                         var nextMode = (currentMode + 1) % 3
                         if (motorsVM) {
                             motorsVM.setCurrentControlMode(parseInt(controlId), nextMode)
@@ -254,22 +254,13 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             
-            // 电机参数数值显示 (Requirements 1.2: 数值显示模式)
+            // 电机参数数值显示
             Rectangle {
                 id: valueDisplayArea
                 anchors.fill: parent
                 anchors.margins: 15
                 visible: controlType === "motor" && !showCurve
                 color: "transparent"
-                opacity: visible ? 1.0 : 0.0
-                
-                // 模式切换动画 (Requirements 1.3: 300ms内完成)
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 300
-                        easing.type: Easing.InOutQuad
-                    }
-                }
                 
                 ColumnLayout {
                     anchors.fill: parent
@@ -391,33 +382,32 @@ Rectangle {
                 }
             }
             
-            // 电机参数曲线显示 (Requirements 1.1, 2.1, 2.4)
-            MotorCurveDisplay {
-                id: motorCurveDisplay
+            // 电机参数曲线显示 - 使用 Loader 延迟加载（避免 QtCharts 初始化阻塞 UI）
+            Loader {
+                id: motorCurveLoader
                 anchors.fill: parent
-                anchors.margins: 2              // 最小边距
-                visible: controlType === "motor" && showCurve
-                opacity: visible ? 1.0 : 0.0
+                anchors.margins: 2
+                // 只有显示曲线时才加载 QtCharts 组件
+                active: controlType === "motor" && showCurve
+                asynchronous: true  // 异步加载
                 
-                // 模式切换动画 (Requirements 1.3: 300ms内完成)
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 300
-                        easing.type: Easing.InOutQuad
-                    }
+                sourceComponent: MotorCurveDisplay {
+                    id: motorCurveDisplay
+                    
+                    opacity: 1.0
+                    
+                    motorState: root.motorState
+                    motorId: controlId ? parseInt(controlId) : -1
+                    isConnected: motorState.isConnected || false
                 }
-                
-                motorState: root.motorState
-                motorId: controlId ? parseInt(controlId) : -1
-                isConnected: motorState.isConnected || false
             }
             
             // 监听 controlId 变化，清空曲线数据 (Requirements 5.1, 5.2)
             Connections {
                 target: root
                 function onControlIdChanged() {
-                    if (motorCurveDisplay) {
-                        motorCurveDisplay.clearAllData()
+                    if (motorCurveLoader.item) {
+                        motorCurveLoader.item.clearAllData()
                     }
                 }
             }
@@ -426,8 +416,8 @@ Rectangle {
             Connections {
                 target: root
                 function onControlTypeChanged() {
-                    if (motorCurveDisplay) {
-                        motorCurveDisplay.clearAllData()
+                    if (motorCurveLoader.item) {
+                        motorCurveLoader.item.clearAllData()
                     }
                 }
             }

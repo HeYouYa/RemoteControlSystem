@@ -31,6 +31,7 @@ class DeviceConfigViewModel;
 
 // 操作 ViewModel 前向声明
 class ManualModeViewModel;
+class AutoModeViewModel;
 
 // 3D ViewModel 前向声明
 class ThreeDViewModel;
@@ -215,6 +216,14 @@ private:
      * @note Requirements 6.2, 6.3, 6.4: 注入 MotorsViewModel, CylindersViewModel, JoysticksViewModel
      */
     ManualModeViewModel* createManualModeViewModel(QQmlApplicationEngine* engine);
+    
+    /**
+     * @brief 创建 AutoModeViewModel
+     * @param engine QML 引擎
+     * @return ViewModel 实例
+     * @note 注入 MotorsViewModel, CylindersViewModel
+     */
+    AutoModeViewModel* createAutoModeViewModel(QQmlApplicationEngine* engine);
     
     /**
      * @brief 创建 ThreeDViewModel

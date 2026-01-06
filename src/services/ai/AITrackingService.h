@@ -121,6 +121,13 @@ public:
      */
     bool hasTracker(quint8 cameraId) const;
     
+    /**
+     * @brief 检查指定相机是否使用软件跟踪器
+     * @param cameraId 相机ID
+     * @return 是否是软件跟踪器
+     */
+    bool isSoftwareTracker(quint8 cameraId) const;
+    
     // ========== 跟踪控制 ==========
     /**
      * @brief 启动跟踪
@@ -131,6 +138,19 @@ public:
      * Requirements: 1.1, 1.4
      */
     bool startTracking(quint8 cameraId, const QRectF& bbox, const QSize& videoSize);
+    
+    /**
+     * @brief 启动跟踪（带初始帧）
+     * @param cameraId 相机ID
+     * @param bbox 目标边界框（视频坐标系）
+     * @param videoSize 视频尺寸
+     * @param initFrame 用户框选时的视频帧
+     * @return 启动是否成功
+     * 
+     * 【推荐使用】此方法确保跟踪器使用用户框选时的画面初始化，
+     * 避免因帧延迟导致的目标漂移问题。
+     */
+    bool startTrackingWithFrame(quint8 cameraId, const QRectF& bbox, const QSize& videoSize, const QImage& initFrame);
     
     /**
      * @brief 停止跟踪

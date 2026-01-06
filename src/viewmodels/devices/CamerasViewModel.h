@@ -84,7 +84,6 @@ class CamerasViewModel : public BaseMultiDeviceViewModel
     Q_PROPERTY(bool isTracking READ isTracking NOTIFY trackingStatusChanged)
     Q_PROPERTY(QString trackingStatus READ trackingStatus NOTIFY trackingStatusChanged)
     Q_PROPERTY(QRectF trackingBox READ trackingBox NOTIFY trackingBoxChanged)
-    Q_PROPERTY(qreal trackingConfidence READ trackingConfidence NOTIFY trackingConfidenceChanged)
     
 public:
     explicit CamerasViewModel(QObject* parent = nullptr);
@@ -308,12 +307,6 @@ public:
     QRectF trackingBox() const;
     
     /**
-     * @brief 获取当前活动相机的跟踪置信度
-     * @return 置信度 (0.0-1.0)
-     */
-    qreal trackingConfidence() const;
-    
-    /**
      * @brief 设置当前活动相机ID
      * @param cameraId 相机ID (1-2)
      */
@@ -368,11 +361,6 @@ signals:
      * @brief 跟踪框变化信号（当前活动相机）
      */
     void trackingBoxChanged();
-    
-    /**
-     * @brief 跟踪置信度变化信号（当前活动相机）
-     */
-    void trackingConfidenceChanged();
     
 protected:
     /**

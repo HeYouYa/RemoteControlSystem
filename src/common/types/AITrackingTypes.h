@@ -53,11 +53,17 @@ enum class AITrackStatusCode : quint8 {
 /**
  * @brief AI跟踪目标信息
  * 包含目标位置、尺寸和跟踪状态
- * 坐标基于AI模块坐标系（1280x720）
+ * 
+ * @note AI模块坐标系固定为 1280x720（硬件固定，无关视频分辨率）
+ *       如果视频源分辨率（如1920x1080）不同，需要在上层进行坐标转换
+ *       转换公式：
+ *         scaleX = 1280.0 / videoWidth
+ *         scaleY = 720.0 / videoHeight
+ *         aiCoord = videoCoord * scale
  */
 struct AITrackingTargetInfo {
-    quint16 pos_x = 0;          ///< 目标中心X坐标（AI模块坐标系）
-    quint16 pos_y = 0;          ///< 目标中心Y坐标（AI模块坐标系）
+    quint16 pos_x = 0;          ///< 目标中心X坐标（AI模块坐标系1280x720）
+    quint16 pos_y = 0;          ///< 目标中心Y坐标（AI模块坐标系1280x720）
     quint16 pos_width = 0;      ///< 目标宽度
     quint16 pos_height = 0;     ///< 目标高度
     AITargetType targetType = AITargetType::Arbitrary;      ///< 目标类型

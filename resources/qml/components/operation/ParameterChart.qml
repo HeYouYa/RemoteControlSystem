@@ -27,6 +27,13 @@ Item {
     property real startTime: 0              // 数据起始时间
     property bool hasData: lineSeries.count > 0
     
+    // 组件加载完成时初始化Y轴范围
+    Component.onCompleted: {
+        var minRange = getMinRange()
+        axisY.min = minRange.min
+        axisY.max = minRange.max
+    }
+    
     // 格式化数值显示
     function formatValue(value, decimals) {
         if (value === undefined || value === null) return "--"
@@ -75,8 +82,10 @@ Item {
         startTime = 0
         axisX.min = 0
         axisX.max = historyDuration
-        axisY.min = 0
-        axisY.max = 100
+        // 使用参数对应的最小范围
+        var minRange = getMinRange()
+        axisY.min = minRange.min
+        axisY.max = minRange.max
     }
     
     /**
@@ -95,34 +104,56 @@ Item {
     }
     
     /**
+     * 获取参数的最小Y轴范围
+     * 速度: ±10, 电压: ±30, 位置: ±100, 扭矩: ±25
+     */
+    function getMinRange() {
+        switch (paramName) {
+            case "速度": return { min: -10, max: 10 }
+            case "电压": return { min: -30, max: 30 }
+            case "位置": return { min: -100, max: 100 }
+            case "扭矩": return { min: -25, max: 25 }
+            default: return { min: -10, max: 10 }
+        }
+    }
+    
+    /**
      * 计算Y轴范围（纯计算函数，便于测试）
      * @returns {min: number, max: number}
+     * 
+     * 逻辑：先使用最小范围，如果数据超出则扩展
      */
     function calculateYRange() {
+        var minRange = getMinRange()
+        
         if (lineSeries.count === 0) {
-            return { min: 0, max: 100 }
+            return minRange
         }
         
-        var min = Number.MAX_VALUE
-        var max = -Number.MAX_VALUE
+        var dataMin = Number.MAX_VALUE
+        var dataMax = -Number.MAX_VALUE
         
         for (var i = 0; i < lineSeries.count; i++) {
             var point = lineSeries.at(i)
-            if (point.y < min) min = point.y
-            if (point.y > max) max = point.y
+            if (point.y < dataMin) dataMin = point.y
+            if (point.y > dataMax) dataMax = point.y
         }
         
-        // 如果所有值相同，使用默认范围（centered on that value）
-        if (min === max) {
-            return { min: min - 10, max: max + 10 }
+        // 使用最小范围作为基础，数据超出时扩展
+        var resultMin = Math.min(minRange.min, dataMin)
+        var resultMax = Math.max(minRange.max, dataMax)
+        
+        // 如果数据超出最小范围，添加10%边距
+        if (dataMin < minRange.min) {
+            resultMin = dataMin - Math.abs(dataMin) * 0.1
+        }
+        if (dataMax > minRange.max) {
+            resultMax = dataMax + Math.abs(dataMax) * 0.1
         }
         
-        // 添加10%边距 (Requirements 4.1)
-        var range = max - min
-        var padding = range * 0.1
         return { 
-            min: min - padding, 
-            max: max + padding 
+            min: resultMin, 
+            max: resultMax 
         }
     }
     
@@ -177,8 +208,8 @@ Item {
         // Y轴：数值 - 显示标签
         ValueAxis {
             id: axisY
-            min: 0
-            max: 100
+            min: -10
+            max: 10
             tickCount: 3
             labelFormat: "%.0f"
             labelsFont.pixelSize: 10

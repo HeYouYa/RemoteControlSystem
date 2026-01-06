@@ -89,8 +89,9 @@ public:
      * @brief 设置电机位置
      * @param motorId 电机ID (1-6)
      * @param position 目标位置
+     * @return true 成功发送指令，false 失败（未连接等）
      */
-    Q_INVOKABLE void setMotorPosition(int motorId, int position);
+    Q_INVOKABLE bool setMotorPosition(int motorId, int position);
 
     /**
      * @brief 设置电机力矩
@@ -102,20 +103,30 @@ public:
     /**
      * @brief 停止指定电机
      * @param motorId 电机ID (1-6)
+     * @return true 成功，false 失败（未连接等）
      */
-    Q_INVOKABLE void stopMotor(int motorId);
+    Q_INVOKABLE bool stopMotor(int motorId);
+
+    /**
+     * @brief 点动控制电机（增量式位置控制）
+     * @param motorId 电机ID (1-6)
+     * @param increment 位置增量（正值正转，负值反转）
+     * @note 目标位置 = 当前位置 + increment
+     */
+    Q_INVOKABLE void jogMotor(int motorId, int increment);
 
     /**
      * @brief 停止所有电机
+     * @return 成功停止的电机数量
      */
-    Q_INVOKABLE void stopAllMotors();
+    Q_INVOKABLE int stopAllMotors();
 
     // ========== 临时控制模式方法 ==========
 
     /**
      * @brief 获取电机的当前控制模式（临时模式优先）
      * @param motorId 电机ID (1-6)
-     * @return 控制模式: 0=点动(位置), 1=长动(速度), 2=力矩
+     * @return 控制模式: 0=长动(速度), 1=点动(位置), 2=力矩
      * @note 如果设置了临时模式则返回临时模式，否则返回配置文件中的模式
      */
     Q_INVOKABLE int getCurrentControlMode(int motorId) const;
@@ -123,7 +134,7 @@ public:
     /**
      * @brief 设置电机的临时控制模式（不保存到配置文件）
      * @param motorId 电机ID (1-6)
-     * @param mode 控制模式: 0=点动(位置), 1=长动(速度), 2=力矩
+     * @param mode 控制模式: 0=长动(速度), 1=点动(位置), 2=力矩
      */
     Q_INVOKABLE void setCurrentControlMode(int motorId, int mode);
 

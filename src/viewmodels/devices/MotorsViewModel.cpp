@@ -140,19 +140,19 @@ void MotorsViewModel::setMotorSpeed(int motorId, int speed)
                                   static_cast<qint16>(speed));
 }
 
-void MotorsViewModel::setMotorPosition(int motorId, int position)
+bool MotorsViewModel::setMotorPosition(int motorId, int position)
 {
     if (!isValidMotorId(motorId)) {
         qWarning() << "MotorsViewModel::setMotorPosition - Invalid motorId:" << motorId;
-        return;
+        return false;
     }
     
     if (!m_motorService) {
         qWarning() << "MotorsViewModel::setMotorPosition - MotorService not set";
-        return;
+        return false;
     }
     
-    m_motorService->controlMotor(static_cast<quint8>(motorId), 
+    return m_motorService->controlMotor(static_cast<quint8>(motorId), 
                                   MotorControlType::Position, 
                                   static_cast<qint16>(position));
 }
@@ -174,31 +174,50 @@ void MotorsViewModel::setMotorTorque(int motorId, int torque)
                                   static_cast<qint16>(torque));
 }
 
-void MotorsViewModel::stopMotor(int motorId)
+bool MotorsViewModel::stopMotor(int motorId)
 {
     if (!isValidMotorId(motorId)) {
         qWarning() << "MotorsViewModel::stopMotor - Invalid motorId:" << motorId;
-        return;
+        return false;
     }
     
     if (!m_motorService) {
         qWarning() << "MotorsViewModel::stopMotor - MotorService not set";
+        return false;
+    }
+    
+    return m_motorService->stopMotor(static_cast<quint8>(motorId));
+}
+
+void MotorsViewModel::jogMotor(int motorId, int increment)
+{
+    if (!isValidMotorId(motorId)) {
+        qWarning() << "MotorsViewModel::jogMotor - Invalid motorId:" << motorId;
         return;
     }
     
-    m_motorService->stopMotor(static_cast<quint8>(motorId));
+    if (!m_motorService) {
+        qWarning() << "MotorsViewModel::jogMotor - MotorService not set";
+        return;
+    }
+    
+    m_motorService->jogMotor(static_cast<quint8>(motorId), static_cast<qint16>(increment));
 }
 
-void MotorsViewModel::stopAllMotors()
+int MotorsViewModel::stopAllMotors()
 {
     if (!m_motorService) {
         qWarning() << "MotorsViewModel::stopAllMotors - MotorService not set";
-        return;
+        return 0;
     }
     
+    int successCount = 0;
     for (int motorId = 1; motorId <= MOTOR_COUNT; ++motorId) {
-        m_motorService->stopMotor(static_cast<quint8>(motorId));
+        if (m_motorService->stopMotor(static_cast<quint8>(motorId))) {
+            successCount++;
+        }
     }
+    return successCount;
 }
 
 // ========== Protected 方法 ==========
@@ -325,7 +344,7 @@ void MotorsViewModel::setCurrentControlMode(int motorId, int mode)
         return;
     }
     
-    // 验证模式值有效性 (0=点动, 1=长动, 2=力矩)
+    // 验证模式值有效性 (0=长动, 1=点动, 2=力矩)
     if (mode < 0 || mode > 2) {
         qWarning() << "MotorsViewModel::setCurrentControlMode - Invalid mode:" << mode;
         return;

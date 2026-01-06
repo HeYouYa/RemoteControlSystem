@@ -158,8 +158,17 @@ bool JoystickService::loadMappingConfig()
         QJsonObject jsConfig = joysticks[key].toObject();
         int jsId = jsConfig["id"].toInt();
         
-        // 读取USB端口配置
-        QString usbPort = jsConfig["usb_port"].toString();
+        // 读取USB端口配置，支持字符串或数组
+        QStringList usbPorts;
+        QJsonValue usbPortVal = jsConfig["usb_port"];
+        if (usbPortVal.isString()) {
+            usbPorts << usbPortVal.toString();
+        } else if (usbPortVal.isArray()) {
+            QJsonArray arr = usbPortVal.toArray();
+            for (const QJsonValue& v : arr) {
+                usbPorts << v.toString();
+            }
+        }
         
         // 读取手柄参数 - 使用 "left"/"right" 作为键
         JoystickParams params;
@@ -174,18 +183,13 @@ bool JoystickService::loadMappingConfig()
             hwParams.longPressTime = params.longPressTime;
             hwParams.requireLongPress = params.requireLongPress;
             hwParams.deadzone = params.deadzone;
-            hwParams.usbPort = usbPort;
-            
-            // 使用 key ("left"/"right") 来设置 USB 端口映射
-            // 这样 USB 端口与配置文件中的 left/right 节点绑定，而不是与 id 绑定
+            hwParams.usbPort = usbPorts;
+
             m_hardware->setHardwareParamsBySide(key, hwParams);
-            
-            // 同时设置按 id 索引的参数（用于长按检测等）
             m_hardware->setHardwareParams(jsId, hwParams);
         }
-        
         logDebug(QString("  手柄 %1 (id=%2) 参数: 死区=%3, 长按时间=%4ms, 需要长按=%5, USB端口=%6")
-            .arg(key).arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress).arg(usbPort));
+            .arg(key).arg(jsId).arg(params.deadzone).arg(params.longPressTime).arg(params.requireLongPress).arg(usbPorts.join(",")));
         
         // 按钮映射 - 使用 "left"/"right" 作为键，而不是 jsId
         // 这样按钮映射与配置文件中的 left/right 节点绑定，而不是与 id 绑定

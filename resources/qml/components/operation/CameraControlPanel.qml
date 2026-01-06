@@ -7,6 +7,9 @@ import QtQuick.Layouts 1.15
  * 
  * 数据源：
  * - camerasVM: CamerasViewModel - 相机状态和控制
+ * 
+ * 设计：按钮始终可用，未连接时点击会触发统一错误提示（由 CameraService 处理）
+ * 连接状态显示在视频窗口上，不在控制面板
  */
 Rectangle {
     id: root
@@ -23,13 +26,14 @@ Rectangle {
     property bool isRecording: cameraState.isRecording || false
     
     color: "#f8f9fa"
-    border.color: "#dee2e6"
+    border.color: "#ddd"
     border.width: 1
     radius: 6
     
+    // 控制按钮行
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: 4
         spacing: 4
         
         // 播放/暂停按钮

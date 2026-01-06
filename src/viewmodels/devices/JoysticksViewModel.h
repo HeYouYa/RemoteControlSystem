@@ -107,6 +107,15 @@ public:
     DeviceMapping getButtonMapping(int joystickId, int button) const;
     
     /**
+     * @brief 获取指定轴的当前值
+     * @param joystickId 手柄ID (0=左, 1=右)
+     * @param axis 轴编号
+     * @return 轴值（-1.0 ~ 1.0），如果轴不存在返回 0.0
+     * @note 用于 ManualModeViewModel 在按钮按下时读取当前轴值
+     */
+    double getAxisValue(int joystickId, int axis) const;
+    
+    /**
      * @brief 获取左手柄ID
      */
     int leftJoystickId() const { return m_leftJoystickId; }

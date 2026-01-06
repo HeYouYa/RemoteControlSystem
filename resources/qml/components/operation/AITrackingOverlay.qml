@@ -22,7 +22,6 @@ Rectangle {
     // ========== 状态属性 ==========
     property string trackingState: "idle"  // idle, selecting, tracking, lost
     property var trackingBox: ({})
-    property real confidence: 0.0
     
     // ========== 信号 ==========
     signal startTrackingClicked()
@@ -75,12 +74,38 @@ Rectangle {
             font.pixelSize: 10
         }
         
-        // 置信度显示（仅跟踪中显示）
+        // 跟踪目标状态显示（仅跟踪中显示）
+        // AITrackStatusCode: 0=NormalAI, 1=IntermittentLost, 2=Lost, 3=Cancelled, 4=NormalArbitrary, 255=无目标
         Text {
-            text: "置信度: " + (root.confidence * 100).toFixed(0) + "%"
-            color: "#FFFFFF"
+            property int trackStatus: root.trackingBox ? (root.trackingBox.trackStatus !== undefined ? root.trackingBox.trackStatus : -1) : -1
+            text: {
+                switch(trackStatus) {
+                    case 0: return "目标: AI跟踪中"
+                    case 1: return "目标: 短暂遮挡"
+                    case 2: return "目标: 已丢失"
+                    case 3: return "目标: 已取消"
+                    case 4: return "目标: 跟踪中"
+                    case 255: return "目标: 无目标"
+                    default: return "目标: 识别中..."
+                }
+            }
+            color: {
+                switch(trackStatus) {
+                    case 0:
+                    case 4:
+                        return "#00FF00"  // 绿色
+                    case 1:
+                        return "#FFFF00"  // 黄色
+                    case 2:
+                    case 3:
+                    case 255:
+                        return "#FF0000"  // 红色
+                    default:
+                        return "#FFFF00"  // 黄色
+                }
+            }
             font.pixelSize: 10
-            visible: root.trackingState === "tracking"
+            visible: root.trackingState === "tracking" || root.trackingState === "lost"
         }
         
         // 按钮区域
@@ -96,14 +121,16 @@ Rectangle {
                 height: 24
                 
                 // 检查相机连接状态，未连接时禁用按钮
-                enabled: root.camerasVM !== null && 
-                         root.camerasVM.getCameraState(root.cameraId).isConnected === true
+                // 使用内部属性跟踪连接状态，确保绑定能正确更新
+                property bool cameraConnected: false
+                
+                enabled: cameraConnected
                 
                 onClicked: {
                     // 双重检查（防御性编程）
                     if (root.camerasVM) {
                         var state = root.camerasVM.getCameraState(root.cameraId)
-                        if (!state.isConnected) {
+                        if (state.connectionState !== "Online") {
                             console.warn("[AITrackingOverlay] 相机" + root.cameraId + "未连接，无法启动跟踪")
                             return
                         }
@@ -207,8 +234,39 @@ Rectangle {
     
     // ========== 状态更新连接 ==========
     // 注意：trackingState 和 trackingBox 从外部传入，由 CameraVideoOverlay 管理
-    // 这里只监听 trackingBox 的更新来更新置信度
-    onTrackingBoxChanged: {
-        root.confidence = root.trackingBox.confidence || 0
+    
+    // 监听相机状态变化，更新按钮启用状态
+    Connections {
+        target: root.camerasVM
+        enabled: root.camerasVM !== null
+        
+        function onCameraStateChanged(cameraId) {
+            if (cameraId === root.cameraId) {
+                updateCameraConnected()
+            }
+        }
+        
+        function onCameraStatesChanged() {
+            updateCameraConnected()
+        }
     }
+    
+    // 更新相机连接状态的函数
+    function updateCameraConnected() {
+        if (root.camerasVM === null) {
+            startButton.cameraConnected = false
+            return
+        }
+        var state = root.camerasVM.getCameraState(root.cameraId)
+        startButton.cameraConnected = (state.connectionState === "Online")
+    }
+    
+    // 组件加载完成时初始化连接状态
+    Component.onCompleted: {
+        updateCameraConnected()
+    }
+    
+    // camerasVM 或 cameraId 变化时更新连接状态
+    onCamerasVMChanged: updateCameraConnected()
+    onCameraIdChanged: updateCameraConnected()
 }

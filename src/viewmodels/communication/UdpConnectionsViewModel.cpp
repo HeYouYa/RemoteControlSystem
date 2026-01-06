@@ -342,15 +342,48 @@ void UdpConnectionsViewModel::connectDevice(int index)
         return;
     }
     
-    QString connectionId = m_connectionIds[index];
-    if (connectionId.isEmpty()) {
-        emitFailure("连接未配置");
-        return;
-    }
-    
     QVariantMap state = m_deviceStates[index].toMap();
     if (state.value(QStringLiteral("isConnected")).toBool()) {
         return;  // 已连接
+    }
+    
+    QString connectionId = m_connectionIds[index];
+    
+    // 如果连接不存在，根据当前配置创建连接
+    if (connectionId.isEmpty()) {
+        QString localAddress = state.value(QStringLiteral("localAddress"), QStringLiteral("0.0.0.0")).toString();
+        int localPort = state.value(QStringLiteral("localPort"), 0).toInt();
+        QString remoteAddress = state.value(QStringLiteral("remoteAddress")).toString();
+        int remotePort = state.value(QStringLiteral("remotePort"), 0).toInt();
+        
+        // 验证本地端口
+        if (localPort <= 0) {
+            emitFailure("请先配置有效的本地端口");
+            return;
+        }
+        
+        // 创建连接配置
+        ConnectionConfig connConfig;
+        connConfig.type = CommunicationType::UDP;
+        connConfig.name = QString("UDP_%1").arg(index);
+        connConfig.parameters[QStringLiteral("localAddress")] = localAddress;
+        connConfig.parameters[QStringLiteral("localPort")] = localPort;
+        connConfig.parameters[QStringLiteral("remoteAddress")] = remoteAddress;
+        connConfig.parameters[QStringLiteral("remotePort")] = remotePort;
+        
+        // 创建连接
+        connectionId = m_communicationService->createConnection(connConfig);
+        if (connectionId.isEmpty()) {
+            emitFailure("创建连接失败");
+            return;
+        }
+        
+        // 保存连接ID
+        m_connectionIds[index] = connectionId;
+        state[QStringLiteral("connectionId")] = connectionId;
+        updateDeviceState(index, state);
+        
+        qCDebug(udpConnectionsViewModel) << "自动创建连接:" << index << connectionId;
     }
     
     bool success = m_communicationService->connectConnection(connectionId);

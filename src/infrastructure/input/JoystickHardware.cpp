@@ -31,6 +31,8 @@ JoystickHardware::JoystickHardware(QObject *parent)
     m_state.id = "";
     m_state.isConnected = false;
 
+    m_leftUsbPort << "3-2" << "1-2";
+    m_rightUsbPort << "3-3" << "1-3";
     qCDebug(joystickHardware) << "[手柄] 硬件组件初始化";
     
     // 注意：不在构造函数中自动扫描，由 Service 层在配置加载完成后调用 scanJoysticks()
@@ -459,6 +461,10 @@ void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event&
         bool pressed = event.value != 0;
         int button = event.number;
 
+        // 调试日志：记录所有按钮事件
+        qCDebug(joystickHardware) << QString("[手柄] 按钮事件: js%1 btn%2 %3")
+            .arg(deviceId).arg(button).arg(pressed ? "按下" : "释放");
+
         // 检查是否需要长按才触发
         bool requireLongPress = false;
         {
@@ -478,6 +484,8 @@ void JoystickHardware::processJoystickEvent(int deviceId, const struct js_event&
             // 需要长按：等待 checkButtonPressTimeout 发送信号
         } else {
             // 释放：始终发送释放信号
+            qCInfo(joystickHardware) << QString("[手柄] 发送释放信号: js%1 btn%2")
+                .arg(deviceId).arg(button);
             emit joystickButtonChanged(deviceId, button, 0);
         }
     }
@@ -563,12 +571,11 @@ QMap<QString, QString> JoystickHardware::getUsbPortMapping(const QStringList& de
             continue;
         }
         QString usbPort = getUsbPortFromDevice(devicePath);
-        
         if (!usbPort.isEmpty()) {
-            // 根据配置的USB端口号映射左右手柄（仅使用配置值，不使用硬编码备选）
-            if (usbPort == m_leftUsbPort) {
+            // 支持多端口匹配：只要在配置的端口列表中即可
+            if (m_leftUsbPort.contains(usbPort)) {
                 mapping["left"] = devicePath;
-            } else if (usbPort == m_rightUsbPort) {
+            } else if (m_rightUsbPort.contains(usbPort)) {
                 mapping["right"] = devicePath;
             }
         }
@@ -576,8 +583,8 @@ QMap<QString, QString> JoystickHardware::getUsbPortMapping(const QStringList& de
     
     // 备选方案：如果无法通过USB端口识别，使用设备顺序
     if (mapping.isEmpty() && devicePaths.size() >= 2) {
-        mapping["left"] = devicePaths[0];
-        mapping["right"] = devicePaths[1];
+        mapping["left"] = devicePaths[1];
+        mapping["right"] = devicePaths[0];
     }
     
     return mapping;

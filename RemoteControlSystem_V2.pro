@@ -97,13 +97,13 @@ SOURCES += \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.cpp \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.cpp \
     $$PWD/src/domain/devices/ai/codecs/AITrackingCodec.cpp \
+    $$PWD/src/domain/devices/trajectory/codecs/TrajectoryCodec.cpp \
     # 视图模型层
     $$PWD/src/viewmodels/testing/SerialTestViewModel.cpp \
     $$PWD/src/viewmodels/testing/MotorTestViewModel.cpp \
     $$PWD/src/viewmodels/testing/CylinderTestViewModel.cpp \
     $$PWD/src/viewmodels/testing/CameraTestViewModel.cpp \
     $$PWD/src/viewmodels/testing/DeviceConfigTestViewModel.cpp \
-    $$PWD/src/viewmodels/testing/UdpTestViewModel.cpp \
     $$PWD/src/viewmodels/auth/LoginViewModel.cpp \
     $$PWD/src/viewmodels/root/RootViewModel.cpp \
     $$PWD/src/viewmodels/factory/ViewModelFactory.cpp \
@@ -114,7 +114,6 @@ SOURCES += \
     $$PWD/src/viewmodels/ThreeDViewModel.cpp \
     $$PWD/src/viewmodels/VideoImageProvider.cpp \
     $$PWD/src/viewmodels/OperationViewModel.cpp \
-    $$PWD/src/viewmodels/AutoModeViewModel.cpp \
     $$PWD/src/infrastructure/input/JoystickHardware.cpp \
     # 通信 ViewModel
     $$PWD/src/viewmodels/communication/SerialPortsViewModel.cpp \
@@ -130,7 +129,8 @@ SOURCES += \
     # 配置 ViewModel
     $$PWD/src/viewmodels/configuration/DeviceConfigViewModel.cpp \
     # 操作 ViewModel
-    $$PWD/src/viewmodels/operation/ManualModeViewModel.cpp
+    $$PWD/src/viewmodels/operation/ManualModeViewModel.cpp \
+    $$PWD/src/viewmodels/operation/AutoModeViewModel.cpp
 
 # 头文件
 HEADERS += \
@@ -190,6 +190,7 @@ HEADERS += \
     $$PWD/src/domain/devices/motor/codecs/MotorCodec.h \
     $$PWD/src/domain/devices/cylinder/codecs/CylinderCodec.h \
     $$PWD/src/domain/devices/ai/codecs/AITrackingCodec.h \
+    $$PWD/src/domain/devices/trajectory/codecs/TrajectoryCodec.h \
     $$PWD/src/common/types/AITrackingTypes.h \
     # 事件
     $$PWD/src/events/ConfigEvents.h \
@@ -201,7 +202,6 @@ HEADERS += \
     $$PWD/src/viewmodels/testing/CylinderTestViewModel.h \
     $$PWD/src/viewmodels/testing/CameraTestViewModel.h \
     $$PWD/src/viewmodels/testing/DeviceConfigTestViewModel.h \
-    $$PWD/src/viewmodels/testing/UdpTestViewModel.h \
     $$PWD/src/viewmodels/auth/LoginViewModel.h \
     $$PWD/src/viewmodels/root/RootViewModel.h \
     $$PWD/src/viewmodels/factory/ViewModelFactory.h \
@@ -212,7 +212,6 @@ HEADERS += \
     $$PWD/src/viewmodels/ThreeDViewModel.h \
     $$PWD/src/viewmodels/VideoImageProvider.h \
     $$PWD/src/viewmodels/OperationViewModel.h \
-    $$PWD/src/viewmodels/AutoModeViewModel.h \
     $$PWD/src/infrastructure/input/JoystickHardware.h \
     # 通信 ViewModel
     $$PWD/src/viewmodels/communication/SerialPortsViewModel.h \
@@ -228,7 +227,8 @@ HEADERS += \
     # 配置 ViewModel
     $$PWD/src/viewmodels/configuration/DeviceConfigViewModel.h \
     # 操作 ViewModel
-    $$PWD/src/viewmodels/operation/ManualModeViewModel.h
+    $$PWD/src/viewmodels/operation/ManualModeViewModel.h \
+    $$PWD/src/viewmodels/operation/AutoModeViewModel.h
 
 # 资源文件
 RESOURCES += \

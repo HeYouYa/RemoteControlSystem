@@ -495,7 +495,10 @@ void CommunicationService::onConnectionMessageReceived(const CommunicationMessag
         {
             QMutexLocker locker(&m_deviceDataCallbacksMutex);
             for (const auto& info : m_cameraDataCallbacks) {
-                cameraCallbacks.append(info.callback);
+                // 未指定connectionId表示全量订阅；否则仅匹配该连接
+                if (info.connectionId.isEmpty() || info.connectionId == connectionId) {
+                    cameraCallbacks.append(info.callback);
+                }
             }
         }
         
@@ -577,13 +580,18 @@ void CommunicationService::setupConnectionSignals(std::shared_ptr<SerialConnecti
     connect(connection.get(), &SerialConnectionInstance::errorOccurred,
             this, &CommunicationService::onConnectionError);
     
-    // 连接设备数据信号（新增）
-    // 注意：SerialConnectionInstance 暂时没有这些信号，需要后续添加
+    // 连接设备数据信号 - 接收下位机发送的电机/油缸实时数据
+    // 数据流: 串口接收 → MessageProtocol解析 → SerialConnectionInstance转发 → 这里
     connect(connection.get(), &SerialConnectionInstance::motorDataUnitsDecoded,
             this, &CommunicationService::onMotorDataUnitsDecoded,
             Qt::QueuedConnection);
     connect(connection.get(), &SerialConnectionInstance::cylinderDataUnitsDecoded,
             this, &CommunicationService::onCylinderDataUnitsDecoded,
+            Qt::QueuedConnection);
+    
+    // 连接轨迹反馈信号
+    connect(connection.get(), &SerialConnectionInstance::trajectoryFeedbackReceived,
+            this, &CommunicationService::onTrajectoryFeedbackReceived,
             Qt::QueuedConnection);
 }
 
@@ -862,7 +870,8 @@ QString CommunicationService::registerCylinderDataCallback(
 }
 
 QString CommunicationService::registerCameraDataCallback(
-    std::function<void(const QString&, const QByteArray&)> callback)
+    std::function<void(const QString&, const QByteArray&)> callback,
+    const QString& connectionId)
 {
     if (!callback) {
         qCWarning(communicationService) << "无效的相机数据回调";
@@ -873,6 +882,7 @@ QString CommunicationService::registerCameraDataCallback(
     
     QString callbackId = QUuid::createUuid().toString();
     CameraDataCallbackInfo info;
+    info.connectionId = connectionId;
     info.callback = callback;
     
     m_cameraDataCallbacks[callbackId] = info;
@@ -939,6 +949,14 @@ void CommunicationService::onCylinderDataUnitsDecoded(
     for (const auto& callback : callbacks) {
         callback(connectionId, units);
     }
+}
+
+void CommunicationService::onTrajectoryFeedbackReceived(quint8 status)
+{
+    qCInfo(communicationService) << "收到轨迹执行反馈, status:" << Qt::hex << status;
+    
+    // 转发信号到订阅者（AutoModeViewModel）
+    emit trajectoryFeedbackReceived(status);
 }
 
 } // namespace RCS

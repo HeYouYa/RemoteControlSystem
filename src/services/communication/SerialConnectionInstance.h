@@ -110,6 +110,12 @@ signals:
     void cylinderDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
     
     /**
+     * @brief 轨迹反馈数据解码完成信号
+     * @param status 执行状态 (0x01=Completed, 0x02=InitCompleted)
+     */
+    void trajectoryFeedbackReceived(quint8 status);
+    
+    /**
      * @brief 请求发送消息信号（内部使用）
      * @param message 待发送的消息
      */

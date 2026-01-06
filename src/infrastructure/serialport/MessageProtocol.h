@@ -43,8 +43,8 @@ struct ProtocolDataUnit {
  * 注意：V1协议实际使用小端序（LE），与常见的大端序（BE）不同！
  */
 struct ProtocolFrame {
-    static const quint8 FRAME_HEADER_FIRST = 0x55;   // 帧头第一字节（0x55）
-    static const quint8 FRAME_HEADER_SECOND = 0xAA;  // 帧头第二字节（0xAA）
+    static const quint8 FRAME_HEADER_FIRST = 0xAA;   // 帧头第一字节（0xAA）- 与V1一致
+    static const quint8 FRAME_HEADER_SECOND = 0x55;  // 帧头第二字节（0x55）- 与V1一致
     static const int MIN_FRAME_SIZE = 6;             // 最小帧长度（2帧头+2长度+2CRC）
     static const int MAX_FRAME_SIZE = 2048;          // 最大帧长度
     
@@ -134,6 +134,12 @@ signals:
      * @param units 油缸数据单元列表
      */
     void cylinderDataUnitsDecoded(const QString& connectionId, const QList<ProtocolDataUnit>& units);
+    
+    /**
+     * @brief 轨迹反馈数据解码完成信号
+     * @param status 执行状态 (0x01=Completed, 0x02=InitCompleted)
+     */
+    void trajectoryFeedbackReceived(quint8 status);
 
     /**
      * @brief 协议错误信号

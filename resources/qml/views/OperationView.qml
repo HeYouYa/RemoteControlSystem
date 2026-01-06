@@ -10,7 +10,6 @@ import "../components/operation"
  */
 Rectangle {
     id: root
-    anchors.fill: parent
     
     // ==================== 信号定义 ====================
     signal backRequested()
@@ -121,6 +120,12 @@ Rectangle {
             root.refreshMappings()
         }
         
+        // 启用手动模式控制（ManualModeViewModel 处理手柄→设备控制）
+        if (manualModeViewModel) {
+            manualModeViewModel.enable()
+            console.log("[OperationView] ManualModeViewModel 已启用")
+        }
+        
         if (joysticksViewModel) {
             console.log("[OperationView] 绑定 joysticksViewModel 到 GamepadButton")
             if (leftGamepad) {
@@ -138,8 +143,44 @@ Rectangle {
     
     Component.onDestruction: {
         console.log("[OperationView] 清理资源")
-        if (operationViewModel) {
-            operationViewModel.cleanup()
+        // 注意：在销毁时 ViewModel 可能已经被设置为 null，需要安全检查
+        try {
+            if (typeof operationViewModel !== 'undefined' && operationViewModel !== null) {
+                operationViewModel.cleanup()
+            }
+            // 禁用手动模式控制
+            if (typeof manualModeViewModel !== 'undefined' && manualModeViewModel !== null) {
+                manualModeViewModel.disable()
+                console.log("[OperationView] ManualModeViewModel 已禁用")
+            }
+        } catch (e) {
+            console.log("[OperationView] 清理时发生异常:", e)
+        }
+    }
+    
+    // 监听控制模式变化，启用/禁用手动模式和自动模式
+    Connections {
+        target: operationViewModel
+        enabled: operationViewModel !== null
+        function onControlModeChanged() {
+            if (operationViewModel.controlMode === "Manual") {
+                // 切换到手动模式
+                if (autoModeViewModel) {
+                    autoModeViewModel.disable()
+                }
+                if (manualModeViewModel) {
+                    manualModeViewModel.enable()
+                }
+            } else {
+                // 切换到自动模式
+                if (manualModeViewModel) {
+                    manualModeViewModel.disable()
+                }
+                if (autoModeViewModel) {
+                    autoModeViewModel.enable()
+                    console.log("[OperationView] AutoModeViewModel 已启用")
+                }
+            }
         }
     }
     
@@ -183,13 +224,23 @@ Rectangle {
                 color: "white"
             }
             
+            // 模式切换防抖动定时器
+            Timer {
+                id: modeSwitchDebounce
+                interval: 500  // 500ms 防抖动
+                running: false
+                repeat: false
+            }
+            
             Button {
                 text: operationViewModel && operationViewModel.controlMode === "Auto"
                       ? "切换到手动模式"
                       : "切换到自动模式"
                 flat: true
+                enabled: !modeSwitchDebounce.running  // 防抖动期间禁用按钮
                 onClicked: {
-                    if (operationViewModel) {
+                    if (operationViewModel && !modeSwitchDebounce.running) {
+                        modeSwitchDebounce.start()  // 启动防抖动
                         var enableAuto = !(operationViewModel.controlMode === "Auto")
                         operationViewModel.setControlModeAuto(enableAuto)
                         console.log(enableAuto ? "切换到自动模式" : "切换到手动模式")
@@ -197,7 +248,7 @@ Rectangle {
                 }
                 contentItem: Text {
                     text: parent.text
-                    color: "白色" !== "白色" ? "white" : "white" // 保持原有样式
+                    color: parent.enabled ? "white" : "#888"
                     font.bold: true
                 }
                 ToolTip.visible: hovered
@@ -206,8 +257,6 @@ Rectangle {
                               : "当前为手动模式，点击切换为自动模式"
             }
             
-            // 设置按钮 - 仅 Engineer 和 Developer 角色可见
-            // Requirements: 6.1, 6.2
             Button {
                 Layout.rightMargin: 15
                 text: "⚙️ 设置"
@@ -695,7 +744,8 @@ Rectangle {
         // 上部区域 - 双相机横向布局
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: parent.height * 0.55
+            Layout.preferredHeight: 420  // 固定高度避免递归布局
+            Layout.minimumHeight: 300
             spacing: 12
             
             // ========== 相机1区域 ==========
@@ -710,8 +760,8 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: width * 9 / 16  // 16:9比例
                     color: "#101010"
-                    border.color: "#3498db"
-                    border.width: 2
+                    border.color: (deviceStatusViewModel && deviceStatusViewModel.camera1Connected) ? "#3498db" : "#e74c3c"
+                    border.width: (deviceStatusViewModel && deviceStatusViewModel.camera1Connected) ? 2 : 3
                     radius: 8
                     
                     Behavior on border.color {
@@ -780,6 +830,51 @@ Rectangle {
                             anchors.fill: parent
                             camerasVM: camerasViewModel
                             cameraId: cam1Id
+                            // 视频尺寸（用于坐标转换）
+                            videoWidth: 1920
+                            videoHeight: 1080
+                        }
+                        
+                        // 离线状态覆盖层
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: deviceStatusViewModel && !deviceStatusViewModel.camera1Connected
+                            color: "#80000000"  // 半透明黑色遮罩
+                            radius: 4
+                            
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 10
+                                
+                                // 闪烁的警告图标
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "⚠"
+                                    font.pixelSize: 48
+                                    color: "#e74c3c"
+                                    
+                                    SequentialAnimation on opacity {
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 0.3; duration: 600 }
+                                        NumberAnimation { to: 1.0; duration: 600 }
+                                    }
+                                }
+                                
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "相机1 离线"
+                                    font.pixelSize: 18
+                                    font.bold: true
+                                    color: "#e74c3c"
+                                }
+                                
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "请检查相机连接"
+                                    font.pixelSize: 12
+                                    color: "#bdc3c7"
+                                }
+                            }
                         }
                     }
                 }
@@ -810,8 +905,8 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: width * 9 / 16
                     color: "#101010"
-                    border.color: "#3498db"
-                    border.width: 2
+                    border.color: (deviceStatusViewModel && deviceStatusViewModel.camera2Connected) ? "#3498db" : "#e74c3c"
+                    border.width: (deviceStatusViewModel && deviceStatusViewModel.camera2Connected) ? 2 : 3
                     radius: 8
                     
                     Behavior on border.color {
@@ -880,6 +975,51 @@ Rectangle {
                             anchors.fill: parent
                             camerasVM: camerasViewModel
                             cameraId: cam2Id
+                            // 视频尺寸（用于坐标转换）
+                            videoWidth: 1920
+                            videoHeight: 1080
+                        }
+                        
+                        // 离线状态覆盖层
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: deviceStatusViewModel && !deviceStatusViewModel.camera2Connected
+                            color: "#80000000"  // 半透明黑色遮罩
+                            radius: 4
+                            
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 10
+                                
+                                // 闪烁的警告图标
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "⚠"
+                                    font.pixelSize: 48
+                                    color: "#e74c3c"
+                                    
+                                    SequentialAnimation on opacity {
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 0.3; duration: 600 }
+                                        NumberAnimation { to: 1.0; duration: 600 }
+                                    }
+                                }
+                                
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "相机2 离线"
+                                    font.pixelSize: 18
+                                    font.bold: true
+                                    color: "#e74c3c"
+                                }
+                                
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "请检查相机连接"
+                                    font.pixelSize: 12
+                                    color: "#bdc3c7"
+                                }
+                            }
                         }
                     }
                 }
@@ -923,10 +1063,10 @@ Rectangle {
                     Layout.fillHeight: true
                     spacing: 18
                     
-                    // 左手柄
+                    // 左手柄 - 宽度绑定自身高度形成正方形
                     GamepadButton {
                         id: leftGamepad
-                        Layout.preferredWidth: Math.min(paramArea.height - 24, paramArea.width/4)
+                        Layout.preferredWidth: height  // 绑定自身高度，接近面板高度
                         Layout.fillHeight: true
                         joystickId: joysticksViewModel ? joysticksViewModel.leftJoystickId : -1
                         useRealJoystick: true
@@ -945,7 +1085,8 @@ Rectangle {
                     // 左侧参数显示
                     ParameterDisplayPanel {
                         id: leftPanel
-                        Layout.preferredWidth: parent.width * 0.25
+                        Layout.fillWidth: true  // 填充剩余空间
+                        Layout.minimumWidth: 150
                         Layout.fillHeight: true
                         handSide: "L"
                         controlType: root.leftControlType
@@ -954,22 +1095,52 @@ Rectangle {
                         cylindersVM: cylindersViewModel
                     }
                     
-                    // 中间3D显示区域
+                    // 中间3D显示区域 - 仅在手动模式下显示
                     Rectangle {
+                        id: threeDContainer
                         Layout.fillHeight: true
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: 300  // 适中宽度
+                        Layout.minimumWidth: 250
                         radius: 6
                         color: "#101010"
                         border.color: "#34495e"
                         border.width: 2
                         clip: true
                         
-                        // 3D模型查看器（联动版）
-                        OperationalThreeDView {
+                        // 只在手动模式下显示 3D 视图
+                        visible: operationViewModel && operationViewModel.controlMode === "Manual"
+                        
+                        // 使用 Loader 按需加载 3D 视图
+                        // 自动模式时完全卸载，避免 Scene3D 后台渲染消耗资源
+                        Loader {
+                            id: threeDViewLoader
                             anchors.fill: parent
                             anchors.margins: 2
-                            modelSource: "qrc:/models/MainAssembly_fixed.fbx"
-                            mappingPath: "config/3d_mapping.json"
+                            // 只在手动模式且容器可见时激活
+                            active: threeDContainer.visible
+                            asynchronous: true
+                            
+                            sourceComponent: OperationalThreeDView {
+                                modelSource: "qrc:/models/MainAssembly_fixed.fbx"
+                                mappingPath: "config/3d_mapping.json"
+                            }
+                            
+                            onActiveChanged: {
+                                if (active) {
+                                    console.log("[OperationView] 3D视图已加载（手动模式）")
+                                } else {
+                                    console.log("[OperationView] 3D视图已卸载（切换到自动模式）")
+                                }
+                            }
+                        }
+                        
+                        // 加载中提示
+                        Text {
+                            anchors.centerIn: parent
+                            text: "3D视图加载中..."
+                            color: "#666"
+                            font.pixelSize: 14
+                            visible: threeDViewLoader.status === Loader.Loading
                         }
                         
                         // 控制提示
@@ -977,17 +1148,19 @@ Rectangle {
                             anchors.top: parent.top
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.topMargin: 10
-                            text: "3D模型 - 鼠标拖动旋转"
+                            text: "3D模型 - 拖动旋转 / 双指缩放"
                             color: "#ffffff"
                             font.pixelSize: 11
                             opacity: 0.8
+                            visible: threeDViewLoader.status === Loader.Ready
                         }
                     }
                     
                     // 右侧参数显示
                     ParameterDisplayPanel {
                         id: rightPanel
-                        Layout.preferredWidth: parent.width * 0.25
+                        Layout.fillWidth: true  // 填充剩余空间
+                        Layout.minimumWidth: 150
                         Layout.fillHeight: true
                         handSide: "R"
                         controlType: root.rightControlType
@@ -996,10 +1169,10 @@ Rectangle {
                         cylindersVM: cylindersViewModel
                     }
                     
-                    // 右手柄
+                    // 右手柄 - 宽度绑定自身高度形成正方形
                     GamepadButton {
                         id: rightGamepad
-                        Layout.preferredWidth: Math.min(paramArea.height - 24, paramArea.width/4)
+                        Layout.preferredWidth: height  // 绑定自身高度，接近面板高度
                         Layout.fillHeight: true
                         joystickId: joysticksViewModel ? joysticksViewModel.rightJoystickId : -1
                         useRealJoystick: true
@@ -1035,18 +1208,10 @@ Rectangle {
                 visible: active
                 anchors.fill: parent
                 anchors.margins: 10
+                asynchronous: true  // 异步加载避免阻塞 UI
                 
                 sourceComponent: AutoControlPanel {
                     id: autoControlPanelInstance
-                }
-                
-                // 在 Loader 加载完成后设置 ViewModel
-                onLoaded: {
-                    if (item) {
-                        item.motorsViewModel = motorsViewModel
-                        item.cylindersViewModel = cylindersViewModel
-                        item.autoModeViewModel = null  // 暂未实现
-                    }
                 }
             }
         }

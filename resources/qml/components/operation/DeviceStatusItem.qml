@@ -181,7 +181,7 @@ Rectangle {
                         color: root.isConnected ? "#2c3e50" : "#7f8c8d"
                         font.pixelSize: labelFontSize
                         font.bold: true
-                        Layout.preferredWidth: parent.width * 0.4
+                        Layout.preferredWidth: 28  // 固定宽度避免递归布局
                     }
                     
                     Text {
@@ -227,7 +227,7 @@ Rectangle {
                         color: root.isConnected ? "#2c3e50" : "#7f8c8d"
                         font.pixelSize: labelFontSize
                         font.bold: true
-                        Layout.preferredWidth: parent.width * 0.4
+                        Layout.preferredWidth: 28  // 固定宽度避免递归布局
                     }
                     
                     Text {
@@ -272,7 +272,7 @@ Rectangle {
                         color: root.isConnected ? "#2c3e50" : "#7f8c8d"
                         font.pixelSize: labelFontSize
                         font.bold: true
-                        Layout.preferredWidth: parent.width * 0.4
+                        Layout.preferredWidth: 28  // 固定宽度避免递归布局
                     }
                     
                     Text {
@@ -311,7 +311,7 @@ Rectangle {
                         color: root.isConnected ? "#2c3e50" : "#7f8c8d"
                         font.pixelSize: labelFontSize
                         font.bold: true
-                        Layout.preferredWidth: parent.width * 0.4
+                        Layout.preferredWidth: 28  // 固定宽度避免递归布局
                     }
                     
                     Text {

@@ -29,8 +29,20 @@ class AITrackingCodec
 public:
     // ==================== 命令ID定义 ====================
     
+    /// TCP心跳包
+    static constexpr quint8 CMD_AI_TCP_HEARTBEAT = 0x00;
+    /// 请求固件版本号
+    static constexpr quint8 CMD_AI_GET_FIRMWARE_VERSION = 0x01;
+    /// 请求 AI 识别状态
+    static constexpr quint8 CMD_AI_GET_AI_MODE = 0x03;
+    /// 设置 AI 识别状态（开启/关闭 AI 模式）
+    static constexpr quint8 CMD_AI_SET_AI_MODE = 0x04;
+    /// 请求 AI 跟踪状态
+    static constexpr quint8 CMD_AI_GET_TRACKING_STATE = 0x05;
     /// 设置跟踪目标命令
     static constexpr quint8 CMD_AI_SET_TRACKING_TARGET = 0x06;
+    /// 获取坐标流状态
+    static constexpr quint8 CMD_AI_GET_STREAM_STATUS = 0x08;
     /// 设置坐标流状态命令
     static constexpr quint8 CMD_AI_SET_STREAM_STATUS = 0x09;
     /// 跟踪坐标流数据
@@ -50,6 +62,43 @@ public:
     static QByteArray buildSetTrackingTargetCommand(const QRectF& bbox, bool enable, quint16 seq);
     
     /**
+     * @brief 构建设置 AI 模式命令（打开/关闭 AI 识别）
+     * @param enable true打开AI模式，false关闭AI模式
+     * @param seq 序列号
+     * @return 完整的命令帧
+     * 
+     * DATA格式: enable(1B, 0:关闭 1:开启)
+     */
+    static QByteArray buildSetAIModeCommand(bool enable, quint16 seq);
+    
+    /**
+     * @brief 构建查询 AI 模式状态命令
+     * @param seq 序列号
+     * @return 完整的命令帧
+     * 
+     * ACK DATA格式: status(1B, 0:关闭 1:开启)
+     */
+    static QByteArray buildGetAIModeCommand(quint16 seq);
+    
+    /**
+     * @brief 构建查询跟踪状态命令
+     * @param seq 序列号
+     * @return 完整的命令帧
+     * 
+     * ACK DATA格式: status(1B, 0:无目标 1:正在跟踪)
+     */
+    static QByteArray buildGetTrackingStateCommand(quint16 seq);
+    
+    /**
+     * @brief 构建查询坐标流状态命令
+     * @param seq 序列号
+     * @return 完整的命令帧
+     * 
+     * ACK DATA格式: status(1B, 0:关闭 1:输出中 2:AI识别未开启 3:跟踪目标未开启)
+     */
+    static QByteArray buildGetStreamStatusCommand(quint16 seq);
+    
+    /**
      * @brief 构建设置坐标流状态命令
      * @param enable true启用坐标流，false禁用坐标流
      * @param seq 序列号
@@ -60,6 +109,30 @@ public:
     static QByteArray buildSetCoordStreamCommand(bool enable, quint16 seq);
     
     // ==================== 响应解析方法 ====================
+    
+    /**
+     * @brief 解析 AI 模式状态响应
+     * @param payload 数据载荷
+     * @param statusOut 输出：AI模式状态（0:关闭 1:开启）
+     * @return 解析是否成功
+     */
+    static bool parseGetAIModeResponse(const QByteArray& payload, quint8& statusOut);
+    
+    /**
+     * @brief 解析跟踪状态响应
+     * @param payload 数据载荷
+     * @param statusOut 输出：跟踪状态（0:无目标 1:正在跟踪）
+     * @return 解析是否成功
+     */
+    static bool parseGetTrackingStateResponse(const QByteArray& payload, quint8& statusOut);
+    
+    /**
+     * @brief 解析坐标流状态响应
+     * @param payload 数据载荷
+     * @param statusOut 输出：坐标流状态（0:关闭 1:输出中 2:AI识别未开启 3:跟踪目标未开启）
+     * @return 解析是否成功
+     */
+    static bool parseGetStreamStatusResponse(const QByteArray& payload, quint8& statusOut);
     
     /**
      * @brief 解析数据包

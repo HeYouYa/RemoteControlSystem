@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QMap>
+#include <QTimer>
 #include <QLoggingCategory>
 #include "../../services/input/JoystickService.h"
 
@@ -90,6 +91,19 @@ public:
      * 4. 发布模式切换事件
      */
     Q_INVOKABLE void disable();
+    
+    /**
+     * @brief 清理资源（登出时调用）
+     * 
+     * 执行流程：
+     * 1. 停止定时器
+     * 2. 断开手柄事件信号
+     * 3. 清空活动按钮状态
+     * 4. 清空依赖指针
+     * 
+     * @note 必须在依赖的 ViewModel 被删除之前调用
+     */
+    Q_INVOKABLE void cleanup();
     
     /**
      * @brief 紧急停止
@@ -256,8 +270,27 @@ private:
      */
     QMap<QString, DeviceMapping> m_activeButtons;
     
+    // ==================== 持续发送定时器 ====================
+    QTimer* m_sendTimer;                            // 持续发送定时器
+    static constexpr int SEND_INTERVAL_MS = 50;    // 发送间隔 50ms (20Hz)
+    
+    /**
+     * @brief 持续发送控制指令
+     * @note 定时器回调，按住按钮期间持续发送（点动模式除外）
+     */
+    void sendControlCommands();
+    
+    /**
+     * @brief 为单个按钮发送控制指令
+     * @param key 按钮标识 "js{joystickId}_btn{button}"
+     * @param mapping 设备映射配置
+     */
+    void sendControlCommandForButton(const QString& key, const DeviceMapping& mapping);
+    
     // ==================== 常量 ====================
     static constexpr double AXIS_DEADZONE = 0.1;    // 轴死区阈值（10%）
+    static constexpr int STOP_COMMAND_REPEAT_COUNT = 5;  // 停止指令冗余发送次数（增加到5次）
+    static constexpr int STOP_COMMAND_INTERVAL_MS = 20;  // 停止指令发送间隔（毫秒）
 };
 
 } // namespace RCS

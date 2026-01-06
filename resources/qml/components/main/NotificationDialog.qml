@@ -72,6 +72,7 @@ Dialog {
     modal: true
     anchors.centerIn: Overlay.overlay
     width: 600
+    height: 250  // 固定高度避免绑定循环
     
     // 根据消息类型设置标题
     title: {

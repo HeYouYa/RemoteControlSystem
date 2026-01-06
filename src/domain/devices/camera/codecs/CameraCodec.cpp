@@ -169,7 +169,35 @@ QByteArray CameraCodec::buildSystemParamsPayload(int motionMode)
     // 限制在有效范围内
     quint8 mode = static_cast<quint8>(qBound(0, motionMode, 2));
     
-    payload.append(static_cast<char>(mode));
+    // func_type: 3=锁定模式, 4=跟随模式, 5=FPV模式
+    quint8 funcType = 3 + mode;
+    
+    payload.append(static_cast<char>(funcType));
+    
+    return payload;
+}
+
+QByteArray CameraCodec::buildVideoOutputModePayload(int outputMode)
+{
+    QByteArray payload;
+    
+    // outputMode: 0=HDMI, 1=CVBS, 2=关闭（仅网口）
+    // func_type: 6=HDMI输出, 7=CVBS输出, 8=全部关闭
+    quint8 funcType;
+    switch (outputMode) {
+        case 0:  // HDMI
+            funcType = 6;
+            break;
+        case 1:  // CVBS
+            funcType = 7;
+            break;
+        case 2:  // 关闭HDMI/CVBS，仅网口输出
+        default:
+            funcType = 8;
+            break;
+    }
+    
+    payload.append(static_cast<char>(funcType));
     
     return payload;
 }

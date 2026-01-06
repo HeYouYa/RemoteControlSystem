@@ -87,6 +87,11 @@ SerialConnectionInstance::SerialConnectionInstance(const ConnectionConfig& confi
                 emit cylinderDataUnitsDecoded(m_config.connectionId, units);
             }, Qt::QueuedConnection);
     
+    // 轨迹反馈信号转发
+    QObject::connect(m_protocol, &MessageProtocol::trajectoryFeedbackReceived,
+            this, &SerialConnectionInstance::trajectoryFeedbackReceived,
+            Qt::QueuedConnection);
+    
     // 在工作线程中初始化SerialPortManager，创建QSerialPort对象
     QMetaObject::invokeMethod(m_serialManager, "initialize", Qt::QueuedConnection);
     

@@ -170,6 +170,9 @@ bool SoftwareAITracker::initialize()
     m_lostFrameCount = 0;
     m_lostAckCount = 0;
     
+    // 初始化帧率限制计时器
+    m_lastFrameTimer.invalidate();
+    
     return true;
 }
 
@@ -272,13 +275,55 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
     // Reset control mode to default for new tracking session
     m_controlMode = GimbalControlMode::AnglePreferred;
     
+    // 【关键修复】从CameraService获取当前云台姿态
+    // 如果不初始化，m_yawCur/m_pitchCur 默认为0，会导致云台立即移动到(0,0)位置
+    if (m_cameraService) {
+        CameraInfo cameraState = m_cameraService->getCameraState(m_cameraId);
+        m_yawCur = cameraState.currentPan;
+        m_pitchCur = cameraState.currentTilt;
+        qCWarning(softwareAITracker) << "【调试】获取云台姿态: cameraId=" << m_cameraId
+                                     << "yaw=" << m_yawCur << "pitch=" << m_pitchCur
+                                     << "connectionState=" << static_cast<int>(cameraState.connectionState);
+        
+        // 【重要】如果姿态数据看起来无效（都是0），切换到速度控制模式
+        // 因为角度控制需要准确的当前姿态，而速度控制不需要
+        if (qFuzzyIsNull(m_yawCur) && qFuzzyIsNull(m_pitchCur)) {
+            qCWarning(softwareAITracker) << "Gimbal attitude is (0,0), likely invalid. "
+                                         << "Switching to velocity control mode to avoid erratic movement.";
+            m_controlMode = GimbalControlMode::VelocityFallback;
+        }
+    } else {
+        qCWarning(softwareAITracker) << "CameraService not available, using velocity control mode";
+        m_controlMode = GimbalControlMode::VelocityFallback;
+    }
+    
     // Reset gimbal control state
     m_yawPrev = m_yawCur;
     m_pitchPrev = m_pitchCur;
     
-    qCInfo(softwareAITracker) << "Tracking started with clipped bbox:" << clippedBbox;
+    // 【关键修复】延迟初始化跟踪器到processFrame中
+    // 在processFrame的第一帧时进行tracker初始化，以避免主线程阻塞
+    // 如果有缓存的初始帧(m_initFrame)，processFrame会使用它来初始化；
+    // 否则，processFrame会使用第一个实时帧进行初始化
+    
+    qCInfo(softwareAITracker) << "Tracking started with clipped bbox:" << clippedBbox << "Init frame cached:" << !m_initFrame.isNull();
     
     return true;
+}
+
+bool SoftwareAITracker::startTrackingWithFrame(const QRectF& bbox, const QImage& frame)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    qCInfo(softwareAITracker) << "Starting tracking with bbox and frame:" << bbox << "frame size:" << frame.size();
+    
+    // 保存初始帧用于跟踪器初始化
+    m_initFrame = frame;
+    
+    // 释放锁后调用 startTracking（它会重新获取锁）
+    locker.unlock();
+    
+    return startTracking(bbox);
 }
 
 bool SoftwareAITracker::stopTracking()
@@ -293,6 +338,9 @@ bool SoftwareAITracker::stopTracking()
     // Requirements: 4.1 - 重置状态为Idle
     setState(AITrackingState::Idle);
     m_currentBbox = QRectF();
+    
+    // 清除缓存的初始帧
+    m_initFrame = QImage();
     
     // Reset tracking-related counters
     m_lostFrameCount = 0;
@@ -311,6 +359,70 @@ bool SoftwareAITracker::stopTracking()
     qCInfo(softwareAITracker) << "Tracking stopped, resources released, gimbal movement stopped";
     
     return true;
+}
+
+void SoftwareAITracker::cacheInitFrame(const QImage& frame)
+{
+    QMutexLocker locker(&m_mutex);
+    m_initFrame = frame.copy();  // 深拷贝，避免原始帧被修改
+    qCDebug(softwareAITracker) << "Cached init frame, size:" << m_initFrame.size();
+}
+
+bool SoftwareAITracker::initializeTrackerWithFrame(const QImage& frame)
+{
+    // 注意：此方法应在持有锁的情况下调用
+    
+    if (frame.isNull()) {
+        qCWarning(softwareAITracker) << "Cannot initialize tracker with null frame";
+        return false;
+    }
+    
+    if (m_currentBbox.isEmpty()) {
+        qCWarning(softwareAITracker) << "Cannot initialize tracker without bbox";
+        return false;
+    }
+    
+    // Convert QImage to cv::Mat
+    cv::Mat cvFrame = qImageToMat(frame);
+    if (cvFrame.empty()) {
+        qCWarning(softwareAITracker) << "Failed to convert init frame to cv::Mat";
+        return false;
+    }
+    
+    // Create OpenCV tracker based on type
+    cv::Ptr<cv::Tracker> newTracker;
+    if (m_trackerType == TrackerType::KCF) {
+        newTracker = cv::TrackerKCF::create();
+    } else {
+        newTracker = cv::TrackerCSRT::create();
+    }
+    
+    // Convert QRectF to cv::Rect
+    cv::Rect2d initRect(
+        m_currentBbox.x(),
+        m_currentBbox.y(),
+        m_currentBbox.width(),
+        m_currentBbox.height()
+    );
+    
+    // Initialize tracker with the cached frame and bbox
+    try {
+        newTracker->init(cvFrame, initRect);
+        // Store raw pointer (we manage lifetime manually)
+        m_tracker = new cv::Ptr<cv::Tracker>(newTracker);
+        setState(AITrackingState::Tracking);
+        qCInfo(softwareAITracker) << "Tracker initialized successfully with cached frame";
+        
+        // 清除缓存的初始帧（已使用）
+        m_initFrame = QImage();
+        
+        return true;
+    } catch (const cv::Exception& e) {
+        qCWarning(softwareAITracker) << "Failed to initialize tracker with cached frame:" << e.what();
+        emit errorOccurred(tr("Failed to initialize tracker"));
+        setState(AITrackingState::TrackingFailed);
+        return false;
+    }
 }
 
 // ========== 状态查询 ==========
@@ -361,6 +473,13 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         return;
     }
     
+    // 帧率限制：避免处理过多帧导致UI卡顿
+    // 如果距离上次处理不足 MIN_FRAME_INTERVAL_MS，跳过此帧
+    if (m_lastFrameTimer.isValid() && m_lastFrameTimer.elapsed() < MIN_FRAME_INTERVAL_MS) {
+        return;  // 跳过此帧
+    }
+    m_lastFrameTimer.restart();
+    
     if (frame.isNull()) {
         qCWarning(softwareAITracker) << "Received null frame";
         return;
@@ -376,13 +495,36 @@ void SoftwareAITracker::processFrame(const QImage& frame)
     cv::Tracker* tracker = static_cast<cv::Tracker*>(m_tracker);
     
     // Initialize tracker on first frame after startTracking
+    // 【优先级】：
+    // 1. 首先尝试使用缓存的初始帧（如果有）
+    // 2. 否则使用当前实时帧
     if (m_state == AITrackingState::Recognizing && !tracker) {
+        cv::Mat initMat;
+        QString initSource;
+        
+        // 如果有缓存的初始帧，使用它
+        if (!m_initFrame.isNull()) {
+            initMat = qImageToMat(m_initFrame);
+            initSource = "cached init frame";
+        } else {
+            initMat = cvFrame;
+            initSource = "live frame";
+        }
+        
+        if (initMat.empty()) {
+            qCWarning(softwareAITracker) << "Failed to get valid init mat from" << initSource;
+            setState(AITrackingState::TrackingFailed);
+            return;
+        }
+        
+        qCInfo(softwareAITracker) << "Initializing tracker with" << initSource;
+        
         // Create OpenCV tracker based on type
         cv::Ptr<cv::Tracker> newTracker;
-        if (m_trackerType == TrackerType::CSRT) {
-            newTracker = cv::TrackerCSRT::create();
+        if (m_trackerType == TrackerType::KCF) {
+            newTracker = cv::TrackerKCF::create();  
         } else {
-            newTracker = cv::TrackerKCF::create();
+            newTracker = cv::TrackerCSRT::create();
         }
         
         // Convert QRectF to cv::Rect
@@ -393,13 +535,15 @@ void SoftwareAITracker::processFrame(const QImage& frame)
             m_currentBbox.height()
         );
         
-        // Initialize tracker with first frame and bbox
+        // Initialize tracker with init frame and bbox
         try {
-            newTracker->init(cvFrame, initRect);
+            newTracker->init(initMat, initRect);
             // Store raw pointer (we manage lifetime manually)
             m_tracker = new cv::Ptr<cv::Tracker>(newTracker);
             setState(AITrackingState::Tracking);
-            qCInfo(softwareAITracker) << "Tracker initialized successfully";
+            // 清除缓存的初始帧（已使用）
+            m_initFrame = QImage();
+            qCInfo(softwareAITracker) << "Tracker initialized successfully with" << initSource;
         } catch (const cv::Exception& e) {
             qCWarning(softwareAITracker) << "Failed to initialize tracker:" << e.what();
             emit errorOccurred(tr("Failed to initialize tracker"));
@@ -435,13 +579,20 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         m_lostFrameCount = 0;
         
         // Create target info
+        // 注意：软件跟踪器使用视频坐标系，pos_x/pos_y 存储的是左上角坐标
+        // 为了与 toVideoRect 兼容，我们需要存储中心点坐标
+        // 但由于软件跟踪器已经是视频坐标系，我们直接存储左上角坐标
+        // 并在 CameraService 中特殊处理
         AITrackingTargetInfo target;
-        target.pos_x = static_cast<quint16>(m_currentBbox.center().x());
-        target.pos_y = static_cast<quint16>(m_currentBbox.center().y());
+        // 存储左上角坐标（而不是中心点），因为软件跟踪器已经是视频坐标系
+        target.pos_x = static_cast<quint16>(m_currentBbox.x());
+        target.pos_y = static_cast<quint16>(m_currentBbox.y());
         target.pos_width = static_cast<quint16>(m_currentBbox.width());
         target.pos_height = static_cast<quint16>(m_currentBbox.height());
         target.targetType = AITargetType::Arbitrary;
         target.trackStatus = AITrackStatusCode::NormalArbitrary;
+        
+        qCDebug(softwareAITracker) << "Tracking update: bbox=" << m_currentBbox;
         
         // Emit target update (will be received in main thread via QueuedConnection)
         emit trackingTargetUpdated(target);
@@ -452,7 +603,6 @@ void SoftwareAITracker::processFrame(const QImage& frame)
     } else {
         // Tracking failed for this frame
         m_lostFrameCount++;
-        qCDebug(softwareAITracker) << "Tracking lost frame count:" << m_lostFrameCount;
         
         // Requirements: 2.3 - 10 consecutive lost frames triggers TrackingLost
         if (m_lostFrameCount >= MAX_LOST_FRAMES) {
@@ -479,9 +629,6 @@ void SoftwareAITracker::onAttitudeFeedback(float pitch, float yaw, float roll)
     m_lostAckCount = 0;
     m_lastAckTimer.restart();
     
-    qCDebug(softwareAITracker) << "Attitude feedback received: pitch=" << pitch 
-                               << "yaw=" << yaw << "roll=" << roll;
-    
     // If we were in velocity fallback mode, switch back to angle mode
     if (m_controlMode == GimbalControlMode::VelocityFallback) {
         qCInfo(softwareAITracker) << "ACK received, switching back to angle control mode";
@@ -499,8 +646,6 @@ void SoftwareAITracker::onAckTimeout()
     }
     
     m_lostAckCount++;
-    qCDebug(softwareAITracker) << "ACK timeout, count:" << m_lostAckCount 
-                               << "/" << m_ackFailFallbackCount;
     
     // Requirements: 3.6 - 5次失败后切换到速度控制 (0x07)
     if (m_lostAckCount >= m_ackFailFallbackCount && 
@@ -518,7 +663,6 @@ void SoftwareAITracker::setState(AITrackingState newState)
     if (m_state != newState) {
         m_state = newState;
         emit trackingStateChanged(newState);
-        qCDebug(softwareAITracker) << "State changed to:" << static_cast<int>(newState);
     }
 }
 
@@ -534,31 +678,28 @@ void SoftwareAITracker::resetTracker()
 
 cv::Mat SoftwareAITracker::qImageToMat(const QImage& image)
 {
+    // 优化：减少不必要的图像拷贝
+    // 对于 1920x1080 的图像，每次拷贝都很耗时
+    
+    const QImage* sourceImage = &image;
     QImage converted;
     
-    switch (image.format()) {
-        case QImage::Format_RGB32:
-        case QImage::Format_ARGB32:
-        case QImage::Format_ARGB32_Premultiplied:
-            converted = image.convertToFormat(QImage::Format_RGB888);
-            break;
-        case QImage::Format_RGB888:
-            converted = image;
-            break;
-        default:
-            converted = image.convertToFormat(QImage::Format_RGB888);
-            break;
+    // 只有在格式不匹配时才转换
+    if (image.format() != QImage::Format_RGB888) {
+        converted = image.convertToFormat(QImage::Format_RGB888);
+        sourceImage = &converted;
     }
     
-    // Create cv::Mat from QImage data (deep copy to ensure data validity)
-    cv::Mat mat(converted.height(), converted.width(), CV_8UC3,
-                const_cast<uchar*>(converted.bits()),
-                static_cast<size_t>(converted.bytesPerLine()));
+    // 直接从 QImage 数据创建 cv::Mat（避免额外拷贝）
+    cv::Mat mat(sourceImage->height(), sourceImage->width(), CV_8UC3,
+                const_cast<uchar*>(sourceImage->bits()),
+                static_cast<size_t>(sourceImage->bytesPerLine()));
     
+    // 只做颜色空间转换，避免 clone()
     cv::Mat result;
     cv::cvtColor(mat, result, cv::COLOR_RGB2BGR);
     
-    return result.clone();
+    return result;  // 移除 clone()，cvtColor 已经创建了新的 Mat
 }
 
 // ========== 云台控制 ==========
@@ -575,7 +716,6 @@ void SoftwareAITracker::calculateAndSendGimbalCommand(const QRectF& targetBox)
     
     // Requirements: 3.3 - Check dead zone
     if (isInDeadZone(targetCenter)) {
-        qCDebug(softwareAITracker) << "Target in dead zone, no gimbal adjustment";
         return;
     }
     

@@ -292,6 +292,12 @@ bool AITrackingService::hasTracker(quint8 cameraId) const
            m_softwareTrackers.find(cameraId) != m_softwareTrackers.end();
 }
 
+bool AITrackingService::isSoftwareTracker(quint8 cameraId) const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_softwareTrackers.find(cameraId) != m_softwareTrackers.end();
+}
+
 // ========== 跟踪控制 ==========
 
 bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const QSize& videoSize)
@@ -365,24 +371,81 @@ bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const
     QRectF aiBbox = CoordinateConverter::videoToAI(bbox, videoSize);
     qCDebug(aiTrackingService) << "坐标转换: 视频" << bbox << "-> AI" << aiBbox;
     
-    // 启用跟踪坐标流
-    if (!tracker->enableTrackingStream(true)) {
-        qCWarning(aiTrackingService) << "启用跟踪坐标流失败";
-    }
-    
     // 启动跟踪
     bool result = tracker->startTracking(aiBbox);
     if (!result) {
         qCWarning(aiTrackingService) << "启动跟踪失败";
         logError("启动跟踪失败", QString("cameraId=%1").arg(cameraId));
         emit trackerError(cameraId, "启动AI跟踪失败");
-    } else {
-        logInfo("启动跟踪成功", QString("cameraId=%1, aiBbox=(%2,%3,%4,%5)")
-                .arg(cameraId)
-                .arg(aiBbox.x()).arg(aiBbox.y()).arg(aiBbox.width()).arg(aiBbox.height()));
+        return false;
     }
     
+    // 启动跟踪成功后，启用跟踪坐标流（必须在设置跟踪目标之后）
+    qCInfo(aiTrackingService) << "准备启用跟踪坐标流...";
+    bool streamResult = tracker->enableTrackingStream(true);
+    if (!streamResult) {
+        qCWarning(aiTrackingService) << "⚠️ 启用跟踪坐标流失败！";
+        // 继续执行，因为可以通过定时查询获取状态
+    } else {
+        qCInfo(aiTrackingService) << "✅ 跟踪坐标流已启用";
+    }
+    
+    logInfo("启动跟踪成功", QString("cameraId=%1, aiBbox=(%2,%3,%4,%5)")
+            .arg(cameraId)
+            .arg(aiBbox.x()).arg(aiBbox.y()).arg(aiBbox.width()).arg(aiBbox.height()));
+    
     return result;
+}
+
+bool AITrackingService::startTrackingWithFrame(quint8 cameraId, const QRectF& bbox, 
+                                                const QSize& videoSize, const QImage& initFrame)
+{
+    qCDebug(aiTrackingService) << "启动跟踪（带初始帧），相机ID:" << cameraId 
+                               << "bbox:" << bbox << "videoSize:" << videoSize
+                               << "frameSize:" << initFrame.size();
+    
+    // 验证边界框
+    if (!validateBbox(bbox, videoSize)) {
+        qCWarning(aiTrackingService) << "无效的边界框";
+        logWarning("无效的边界框", QString("cameraId=%1, bbox=(%2,%3,%4,%5), videoSize=(%6,%7)")
+                   .arg(cameraId)
+                   .arg(bbox.x()).arg(bbox.y()).arg(bbox.width()).arg(bbox.height())
+                   .arg(videoSize.width()).arg(videoSize.height()));
+        emit trackerError(cameraId, "无效的边界框：尺寸过小或超出边界");
+        return false;
+    }
+    
+    QMutexLocker locker(&m_mutex);
+    
+    // 只有软件跟踪器支持带帧初始化
+    auto softIt = m_softwareTrackers.find(cameraId);
+    if (softIt != m_softwareTrackers.end()) {
+        SoftwareAITracker* tracker = softIt->second.get();
+        if (!tracker) {
+            qCWarning(aiTrackingService) << "软件跟踪器指针为空";
+            return false;
+        }
+        
+        // 设置视频尺寸
+        tracker->setVideoSize(videoSize);
+        
+        // 使用带帧的启动方法
+        bool result = tracker->startTrackingWithFrame(bbox, initFrame);
+        if (!result) {
+            qCWarning(aiTrackingService) << "启动软件跟踪失败（带初始帧）";
+            logError("启动软件跟踪失败", QString("cameraId=%1").arg(cameraId));
+            emit trackerError(cameraId, "启动软件跟踪失败");
+        } else {
+            logInfo("启动软件跟踪成功（带初始帧）", QString("cameraId=%1, bbox=(%2,%3,%4,%5)")
+                    .arg(cameraId)
+                    .arg(bbox.x()).arg(bbox.y()).arg(bbox.width()).arg(bbox.height()));
+        }
+        return result;
+    }
+    
+    // 硬件跟踪器不需要初始帧，回退到普通方法
+    locker.unlock();
+    return startTracking(cameraId, bbox, videoSize);
 }
 
 bool AITrackingService::stopTracking(quint8 cameraId)
@@ -647,15 +710,19 @@ void AITrackingService::connectTrackerSignals(HardwareAITracker* tracker)
     if (!tracker) {
         return;
     }
-    
+    // 使用Qt::QueuedConnection进行跨线程信号连接
     connect(tracker, &HardwareAITracker::trackingTargetUpdated,
-            this, &AITrackingService::onTrackerTargetUpdated);
+            this, &AITrackingService::onTrackerTargetUpdated,
+            Qt::QueuedConnection);
     connect(tracker, &HardwareAITracker::trackingStateChanged,
-            this, &AITrackingService::onTrackerStateChanged);
+            this, &AITrackingService::onTrackerStateChanged,
+            Qt::QueuedConnection);
     connect(tracker, &HardwareAITracker::trackingLost,
-            this, &AITrackingService::onTrackerLost);
+            this, &AITrackingService::onTrackerLost,
+            Qt::QueuedConnection);
     connect(tracker, &HardwareAITracker::errorOccurred,
-            this, &AITrackingService::onTrackerError);
+            this, &AITrackingService::onTrackerError,
+            Qt::QueuedConnection);
 }
 
 // ========== 软件跟踪器信号连接 ==========

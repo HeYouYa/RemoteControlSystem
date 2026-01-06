@@ -464,21 +464,38 @@ bool CamerasViewModel::startTracking(int cameraId, qreal x, qreal y, qreal width
         emit selectionModeChanged();
     }
     
-    // 调用CameraService启动跟踪 (Requirements: 4.2)
+    // 【关键修复】获取当前帧用于跟踪器初始化
+    // 这样可以确保跟踪器使用用户框选时的画面，避免目标漂移
+    QImage initFrame;
+    if (m_imageProviders.contains(cameraId)) {
+        initFrame = m_imageProviders[cameraId]->currentFrame();
+        qDebug() << "CamerasViewModel::startTracking - Got init frame, size:" << initFrame.size();
+    }
+    
+    // 调用CameraService启动跟踪
     QRectF bbox(x, y, width, height);
-    bool result = m_cameraService->startTracking(static_cast<quint8>(cameraId), bbox);
+    bool result;
+    
+    if (!initFrame.isNull()) {
+        // 使用带帧的启动方法（推荐）
+        result = m_cameraService->startTrackingWithFrame(static_cast<quint8>(cameraId), bbox, initFrame);
+    } else {
+        // 回退到普通方法
+        result = m_cameraService->startTracking(static_cast<quint8>(cameraId), bbox);
+    }
     
     if (result) {
         // 更新跟踪状态为tracking
         m_trackingStates[cameraId] = QStringLiteral("tracking");
         emit trackingStateChanged(cameraId, QStringLiteral("tracking"));
         
-        // 如果是当前活动相机，发出属性变化信号 (Requirements: 7.1, 7.2)
+        // 如果是当前活动相机，发出属性变化信号
         if (cameraId == m_activeCameraId) {
             emit trackingStatusChanged();
         }
         
-        qDebug() << "CamerasViewModel::startTracking - Started tracking for camera" << cameraId;
+        qDebug() << "CamerasViewModel::startTracking - Started tracking for camera" << cameraId
+                 << "with init frame:" << !initFrame.isNull();
     }
     
     return result;
@@ -510,7 +527,6 @@ bool CamerasViewModel::stopTracking(int cameraId)
         if (cameraId == m_activeCameraId) {
             emit trackingStatusChanged();
             emit trackingBoxChanged();
-            emit trackingConfidenceChanged();
         }
         
         qDebug() << "CamerasViewModel::stopTracking - Stopped tracking for camera" << cameraId;
@@ -610,12 +626,6 @@ QRectF CamerasViewModel::trackingBox() const
     );
 }
 
-qreal CamerasViewModel::trackingConfidence() const
-{
-    QVariantMap box = m_trackingBoxes.value(m_activeCameraId, QVariantMap());
-    return box.value(QStringLiteral("confidence"), 0.0).toReal();
-}
-
 void CamerasViewModel::setActiveCameraId(int cameraId)
 {
     if (!isValidCameraId(cameraId) || m_activeCameraId == cameraId) {
@@ -627,7 +637,6 @@ void CamerasViewModel::setActiveCameraId(int cameraId)
     // 发出所有跟踪属性变化信号
     emit trackingStatusChanged();
     emit trackingBoxChanged();
-    emit trackingConfidenceChanged();
 }
 
 // ========== AI跟踪信号处理 ==========
@@ -638,13 +647,17 @@ void CamerasViewModel::onTrackingUpdated(quint8 cameraId, const TrackingTarget& 
         return;
     }
     
+    qDebug() << "[CamerasViewModel] onTrackingUpdated - cameraId:" << cameraId
+             << "bbox:" << target.boundingBox
+             << "trackStatus:" << target.trackStatus;
+    
     // 构建跟踪框数据 (Requirements: 4.4)
     QVariantMap box;
     box[QStringLiteral("x")] = target.boundingBox.x();
     box[QStringLiteral("y")] = target.boundingBox.y();
     box[QStringLiteral("width")] = target.boundingBox.width();
     box[QStringLiteral("height")] = target.boundingBox.height();
-    box[QStringLiteral("confidence")] = static_cast<double>(target.confidence);
+    box[QStringLiteral("trackStatus")] = static_cast<int>(target.trackStatus);  // 使用跟踪状态代替置信度
     
     m_trackingBoxes[cameraId] = box;
     
@@ -660,12 +673,13 @@ void CamerasViewModel::onTrackingUpdated(quint8 cameraId, const TrackingTarget& 
     }
     
     // 发出跟踪更新信号 (Requirements: 4.4)
+    qDebug() << "[CamerasViewModel] 发出 trackingUpdated 信号 - cameraId:" << cameraId
+             << "box:" << box;
     emit trackingUpdated(cameraId, box);
     
     // 如果是当前活动相机，发出属性变化信号 (Requirements: 7.3, 7.4)
     if (cameraId == m_activeCameraId) {
         emit trackingBoxChanged();
-        emit trackingConfidenceChanged();
     }
 }
 
@@ -686,7 +700,6 @@ void CamerasViewModel::onTrackingLost(quint8 cameraId)
     if (cameraId == m_activeCameraId) {
         emit trackingStatusChanged();
         emit trackingBoxChanged();
-        emit trackingConfidenceChanged();
     }
     
     qDebug() << "CamerasViewModel::onTrackingLost - Tracking lost for camera" << cameraId;

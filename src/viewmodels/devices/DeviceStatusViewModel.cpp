@@ -301,16 +301,19 @@ void DeviceStatusViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo&
 {
     Q_UNUSED(info);
     
-    // 根据 MotorService 的逻辑，判断电机是否连接
-    // 如果收到状态更新，说明电机在线（MotorService 内部有超时检测）
-    // 这里通过检查 status_bits 或其他字段判断连接状态
-    // 简化处理：收到状态更新即认为连接
-    bool connected = true;
+    // 从 MotorService 获取电机的真实连接状态
+    bool connected = false;
+    if (m_motorService) {
+        MotorStatus status = m_motorService->getMotorStatus(motorId);
+        connected = (status != MotorStatus::Disconnected);
+    }
     
     // 检查是否有变化
     bool oldConnected = m_motorConnections.value(motorId, false);
     if (oldConnected != connected) {
         m_motorConnections[motorId] = connected;
+        qDebug() << "[DeviceStatusViewModel] 电机连接状态变化: motorId=" << motorId
+                 << "oldConnected=" << oldConnected << "newConnected=" << connected;
         emit motorConnectionChanged(motorId, connected);
         emit connectedMotorCountChanged();
         updateOverallStatus();

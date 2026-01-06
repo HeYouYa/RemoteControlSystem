@@ -23,6 +23,9 @@ Rectangle {
     property string receivedData: ""
     property bool autoScroll: true
     
+    // 测试模式标记
+    property bool testModeActive: false
+    
     signal backRequested()
     
     // 连接 ViewModel 信号
@@ -61,6 +64,31 @@ Rectangle {
     
     function clearReceivedData() {
         receivedData = ""
+    }
+    
+    // 进入测试模式
+    function enterTestMode() {
+        if (testModeActive) return
+        testModeActive = true
+        console.log("UDP 测试模式已激活")
+        
+        // 刷新设备状态
+        if (udpConnectionsViewModel) {
+            udpConnectionsViewModel.refreshDevices()
+            currentState = udpConnectionsViewModel.getDeviceState(currentIndex)
+        }
+    }
+    
+    // 退出测试模式
+    function exitTestMode() {
+        if (!testModeActive) return
+        testModeActive = false
+        console.log("UDP 测试模式已退出")
+        
+        // 关闭所有测试连接
+        if (udpConnectionsViewModel) {
+            udpConnectionsViewModel.disconnectAll()
+        }
     }
     
     ColumnLayout {
@@ -469,10 +497,20 @@ Rectangle {
         }
     }
     
-    // 初始化
+    // 初始化 - 进入测试模式
     Component.onCompleted: {
-        if (udpConnectionsViewModel) {
-            currentState = udpConnectionsViewModel.getDeviceState(currentIndex)
+        enterTestMode()
+    }
+    
+    // 销毁 - 退出测试模式
+    Component.onDestruction: {
+        exitTestMode()
+    }
+    
+    // 可见性变化时的处理
+    onVisibleChanged: {
+        if (visible) {
+            enterTestMode()
         }
     }
 }

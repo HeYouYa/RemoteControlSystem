@@ -7,40 +7,46 @@ import QtGraphicalEffects 1.12
 /**
  * @brief 自动控制操作面板
  * 
- * 在自动模式下替换手动模式的参数显示面板
  * 布局：左操作栏 | 中间状态显示 | 右操作栏
  * 
- * 主要特性：
- * - 中间状态显示：6个电机 + 6个油缸的实时状态（3列2行布局）
- * - 左右操作栏：各种自动控制动作
- * - 动作依赖：前一个动作未完成时后续动作不可执行
- * - 状态监控：实时显示设备状态和到位情况
+ * 左操作栏：初始化、左上卡扣、左下卡扣、重置
+ * 右操作栏：复位、右上卡扣、右下卡扣、急停
+ * 
+ * 状态机：
+ * - Idle: 空闲，只能点初始化
+ * - Initialized: 已初始化，可选择4个卡扣位置
+ * - Executing: 执行中，所有按钮禁用（除急停）
+ * - Completed: 执行完成，只能点复位
+ * - Emergency: 急停状态
  */
 Rectangle {
     id: root
     
     // ==================== 数据源属性 ====================
+    // autoModeViewModel、motorsViewModel 和 cylindersViewModel 是全局注入的
+    // 不再定义局部属性，直接使用全局上下文中的 ViewModel
+    // 如果需要局部覆盖，可以通过父组件显式传入
     
-    /**
-     * @brief AutoModeViewModel引用
-     */
-    property var autoModeViewModel: null
+    // 移除局部属性定义，改用别名或直接引用全局 ViewModel
+    // property var motorsViewModel: null  // 已删除：会遮蔽全局的 motorsViewModel
+    // property var cylindersViewModel: null  // 已删除：会遮蔽全局的 cylindersViewModel
     
-    /**
-     * @brief MotorsViewModel引用（用于状态和控制）
-     */
-    property var motorsViewModel: null
+    // ==================== 从 ViewModel 绑定状态 ====================
+    // 注：autoModeViewModel 是全局注入的，由 ViewModelFactory 注册到 QML 上下文
     
-    /**
-     * @brief CylindersViewModel引用（用于状态和控制）
-     */
-    property var cylindersViewModel: null
+    // 直接绑定到全局 autoModeViewModel（全局注入，无需传参）
+    property string systemState: autoModeViewModel ? autoModeViewModel.systemState : "Idle"
+    property string selectedClip: autoModeViewModel ? autoModeViewModel.selectedClip : ""
+    property bool isEnabled: autoModeViewModel ? autoModeViewModel.isEnabled : false
+    property bool emergencyStop: autoModeViewModel ? autoModeViewModel.emergencyStop : false
+    property var clipCompletedStates: autoModeViewModel ? autoModeViewModel.clipCompletedStates : ({})
+    property int progress: autoModeViewModel ? autoModeViewModel.progress : 0
+    property string statusMessage: autoModeViewModel ? autoModeViewModel.statusMessage : ""
     
-    // 状态更新计数器（用于强制刷新绑定）
+    // 状态更新计数器（用于触发状态刷新）
     property int motorStateUpdateCounter: 0
     property int cylinderStateUpdateCounter: 0
     
-    // 获取电机状态的函数（每次调用都从 ViewModel 获取最新数据）
     function getMotorStateAt(index) {
         if (motorsViewModel && motorsViewModel.motorStates && index < motorsViewModel.motorStates.length) {
             return motorsViewModel.motorStates[index]
@@ -48,7 +54,6 @@ Rectangle {
         return null
     }
     
-    // 获取油缸状态的函数（每次调用都从 ViewModel 获取最新数据）
     function getCylinderStateAt(index) {
         if (cylindersViewModel && cylindersViewModel.cylinderStates && index < cylindersViewModel.cylinderStates.length) {
             return cylindersViewModel.cylinderStates[index]
@@ -56,74 +61,58 @@ Rectangle {
         return null
     }
     
-    // 监听 ViewModel 状态变化
     Connections {
         target: motorsViewModel
         enabled: motorsViewModel !== null
-        function onMotorStatesChanged() {
-            motorStateUpdateCounter++
-        }
-        function onMotorStateChanged(motorId) {
-            motorStateUpdateCounter++
-        }
+        function onMotorStatesChanged() { motorStateUpdateCounter++ }
+        function onMotorStateChanged(motorId) { motorStateUpdateCounter++ }
     }
     
     Connections {
         target: cylindersViewModel
         enabled: cylindersViewModel !== null
-        function onCylinderStatesChanged() {
-            cylinderStateUpdateCounter++
-        }
-        function onCylinderStateChanged(cylinderId) {
-            cylinderStateUpdateCounter++
-        }
+        function onCylinderStatesChanged() { cylinderStateUpdateCounter++ }
+        function onCylinderStateChanged(cylinderId) { cylinderStateUpdateCounter++ }
     }
     
-    // 组件加载完成时初始化
     Component.onCompleted: {
-        // 触发初始刷新
         motorStateUpdateCounter++
         cylinderStateUpdateCounter++
     }
     
-    // ==================== 自动动作状态属性 ====================
+    Component.onDestruction: {
+        // 不在这里禁用，由 OperationView 统一管理
+    }
     
-    /**
-     * @brief 动作执行状态
-     */
-    property int currentActionStep: 0  // 当前执行的动作步骤 (0-未开始, 1-动作1, 2-动作2, ...)
-    property bool action1Completed: false  // 动作1完成状态
-    property bool action2Completed: false  // 动作2完成状态
-    property bool action3Completed: false  // 动作3完成状态
-    property bool action4Completed: false  // 动作4完成状态
-    property bool action5Completed: false  // 动作5完成状态
-    property bool action6Completed: false  // 动作6完成状态
+    // 监听全局 autoModeViewModel 的信号
+    Connections {
+        target: autoModeViewModel
+        enabled: autoModeViewModel !== null
+        
+        function onSystemStateChanged() {
+            console.log("[AutoControl] systemState 已更新:", autoModeViewModel.systemState, "| isEnabled:", autoModeViewModel.isEnabled)
+        }
+        
+        function onIsEnabledChanged() {
+            console.log("[AutoControl] isEnabled 已更新:", autoModeViewModel.isEnabled)
+        }
+        
+        function onInitializeCompleted(success) {
+            console.log("[AutoControl] 初始化完成:", success, "| systemState:", autoModeViewModel.systemState)
+        }
+        
+        function onClipTaskCompleted(clipName, success) {
+            console.log("[AutoControl] 卡扣任务完成:", clipName, success)
+        }
+        
+        function onResetCompleted(success) {
+            console.log("[AutoControl] 复位完成:", success)
+        }
+    }
     
-    /**
-     * @brief 动作执行中状态
-     */
-    property bool action1Running: false
-    property bool action2Running: false
-    property bool action3Running: false
-    property bool action4Running: false
-    property bool action5Running: false
-    property bool action6Running: false
-    
-    /**
-     * @brief 油缸运行状态（独立于动作状态）
-     */
-    property bool cylinder1Running: false
-    property bool cylinder2Running: false
-    property bool cylinder3Running: false
-    property bool cylinder4Running: false
-    property bool cylinder5Running: false
-    property bool cylinder6Running: false
-    
-    /**
-     * @brief 系统状态
-     */
-    property bool systemReady: true
-    property bool emergencyStop: false
+    function isClipCompleted(clipName) {
+        return clipCompletedStates[clipName] || false
+    }
     
     // ==================== 样式属性 ====================
     
@@ -136,241 +125,75 @@ Rectangle {
     property color completedColor: "#2ecc71"
     property color runningColor: "#3498db"
     
-    // 应用样式
     color: backgroundColor
     border.color: borderColor
     border.width: 1
     radius: 6
     
-    // ==================== 动作依赖检查函数 ====================
+    // ==================== 动作执行函数 ====================
     
-    /**
-     * @brief 检查动作是否可以执行
-     */
-    function canExecuteAction(actionNumber) {
-        if (!systemReady || emergencyStop) return false
-        
-        switch (actionNumber) {
-        case 1:
-            return true  // 第一个动作总是可以执行
-        case 2:
-            return action1Completed
-        case 3:
-            return action1Completed && action2Completed
-        case 4:
-            return action1Completed && action2Completed && action3Completed
-        case 5:
-            return action1Completed && action2Completed && action3Completed && action4Completed
-        case 6:
-            return action1Completed && action2Completed && action3Completed && action4Completed && action5Completed
-        default:
-            return false
-        }
+    function doInitialize() {
+        if (!autoModeViewModel) return
+        console.log("[AutoControl] 执行初始化")
+        autoModeViewModel.doInitialize()
     }
     
-    /**
-     * @brief 执行指定动作
-     */
-    function executeAction(actionNumber) {
-        if (!canExecuteAction(actionNumber)) {
-            console.log("动作" + actionNumber + "不能执行：前置条件未满足")
-            return
-        }
-        
-        currentActionStep = actionNumber
-        
-        // 设置对应的运行状态
-        switch (actionNumber) {
-        case 1:
-            action1Running = true
-            cylinder1Running = true  // 初始化动作：油缸1运动
-            console.log("开始执行动作1")
-            // 模拟动作执行
-            action1Timer.start()
-            break
-        case 2:
-            action2Running = true
-            cylinder2Running = true  // 定位动作：油缸2运动
-            console.log("开始执行动作2")
-            action2Timer.start()
-            break
-        case 3:
-            action3Running = true
-            cylinder3Running = true  // 抓取动作：油缸3运动
-            console.log("开始执行动作3")
-            action3Timer.start()
-            break
-        case 4:
-            action4Running = true
-            cylinder1Running = true  // 移动动作：油缸1,2运动
-            cylinder2Running = true
-            console.log("开始执行动作4")
-            action4Timer.start()
-            break
-        case 5:
-            action5Running = true
-            cylinder3Running = true  // 放置动作：油缸3运动
-            console.log("开始执行动作5")
-            action5Timer.start()
-            break
-        case 6:
-            action6Running = true
-            cylinder1Running = true  // 复位动作：所有油缸运动
-            cylinder2Running = true
-            cylinder3Running = true
-            console.log("开始执行动作6")
-            action6Timer.start()
-            break
-        }
+    function doClipTask(clipName) {
+        if (!autoModeViewModel) return
+        console.log("[AutoControl] 执行卡扣任务:", clipName)
+        autoModeViewModel.doClipTask(clipName)
     }
     
-    /**
-     * @brief 重置所有动作状态
-     */
-    function resetAllActions() {
-        currentActionStep = 0
-        action1Completed = false
-        action2Completed = false
-        action3Completed = false
-        action4Completed = false
-        action5Completed = false
-        action6Completed = false
-        
-        action1Running = false
-        action2Running = false
-        action3Running = false
-        action4Running = false
-        action5Running = false
-        action6Running = false
-        
-        // 重置所有油缸运行状态
-        cylinder1Running = false
-        cylinder2Running = false
-        cylinder3Running = false
-        cylinder4Running = false
-        cylinder5Running = false
-        cylinder6Running = false
-        
-        console.log("重置所有动作状态")
+    function doReset() {
+        if (!autoModeViewModel) return
+        console.log("[AutoControl] 执行复位")
+        autoModeViewModel.doReset()
     }
     
-    // ==================== 模拟动作执行定时器 ====================
-    
-    Timer {
-        id: action1Timer
-        interval: 3000  // 3秒模拟执行时间
-        onTriggered: {
-            action1Running = false
-            action1Completed = true
-            cylinder1Running = false  // 停止油缸1运动
-            currentActionStep = 0  // 重置当前步骤
-            console.log("动作1执行完成")
-        }
+    function doClear() {
+        if (!autoModeViewModel) return
+        console.log("[AutoControl] 重置系统")
+        autoModeViewModel.doClear()
     }
     
-    Timer {
-        id: action2Timer
-        interval: 2500
-        onTriggered: {
-            action2Running = false
-            action2Completed = true
-            cylinder2Running = false  // 停止油缸2运动
-            currentActionStep = 0  // 重置当前步骤
-            console.log("动作2执行完成")
-        }
-    }
-    
-    Timer {
-        id: action3Timer
-        interval: 4000
-        onTriggered: {
-            action3Running = false
-            action3Completed = true
-            cylinder3Running = false  // 停止油缸3运动
-            currentActionStep = 0  // 重置当前步骤
-            console.log("动作3执行完成")
-        }
-    }
-    
-    Timer {
-        id: action4Timer
-        interval: 3500
-        onTriggered: {
-            action4Running = false
-            action4Completed = true
-            cylinder1Running = false  // 停止油缸1,2运动
-            cylinder2Running = false
-            currentActionStep = 0  // 重置当前步骤
-            console.log("动作4执行完成")
-        }
-    }
-    
-    Timer {
-        id: action5Timer
-        interval: 2000
-        onTriggered: {
-            action5Running = false
-            action5Completed = true
-            cylinder3Running = false  // 停止油缸3运动
-            currentActionStep = 0  // 重置当前步骤
-            console.log("动作5执行完成")
-        }
-    }
-    
-    Timer {
-        id: action6Timer
-        interval: 3000
-        onTriggered: {
-            action6Running = false
-            action6Completed = true
-            cylinder1Running = false  // 停止所有油缸运动
-            cylinder2Running = false
-            cylinder3Running = false
-            currentActionStep = 0  // 重置当前步骤
-            console.log("动作6执行完成")
-        }
+    function doEmergencyStop() {
+        if (!autoModeViewModel) return
+        console.log("[AutoControl] 急停!")
+        autoModeViewModel.doEmergencyStop()
     }
     
     // ==================== 辅助函数 ====================
     
-    function getCompletedActionsCount() {
-        var count = 0
-        if (action1Completed) count++
-        if (action2Completed) count++
-        if (action3Completed) count++
-        if (action4Completed) count++
-        if (action5Completed) count++
-        if (action6Completed) count++
-        return count
-    }
-    
-    function getCurrentStepText() {
-        switch (currentActionStep) {
-        case 0:
-            return "待机中"
-        case 1:
-            return action1Running ? "初始化" : (action1Completed ? "待机中" : "初始化")
-        case 2:
-            return action2Running ? "定位" : (action2Completed ? "待机中" : "定位")
-        case 3:
-            return action3Running ? "抓取" : (action3Completed ? "待机中" : "抓取")
-        case 4:
-            return action4Running ? "移动" : (action4Completed ? "待机中" : "移动")
-        case 5:
-            return action5Running ? "放置" : (action5Completed ? "待机中" : "放置")
-        case 6:
-            return action6Running ? "复位" : (action6Completed ? "待机中" : "复位")
-        default:
-            return "待机中"
+    function getStateText() {
+        if (emergencyStop) return "急停"
+        switch (systemState) {
+            case "Idle": return "待机"
+            case "Initialized": return "就绪"
+            case "Executing": return selectedClip ? "执行: " + getClipDisplayName(selectedClip) : "执行中"
+            case "Completed": return "完成"
+            default: return "未知"
         }
     }
     
-    function getProgressText() {
-        return "进度: " + getCompletedActionsCount() + "/6"
+    function getClipDisplayName(clip) {
+        switch (clip) {
+            case "LeftTop": return "左上卡扣"
+            case "LeftBottom": return "左下卡扣"
+            case "RightTop": return "右上卡扣"
+            case "RightBottom": return "右下卡扣"
+            default: return clip
+        }
     }
     
-    function getProgressValue() {
-        return getCompletedActionsCount() / 6.0
+    function getStateColor() {
+        if (emergencyStop) return dangerColor
+        switch (systemState) {
+            case "Idle": return inactiveColor
+            case "Initialized": return activeColor
+            case "Executing": return runningColor
+            case "Completed": return completedColor
+            default: return inactiveColor
+        }
     }
     
     // ==================== 主布局 ====================
@@ -384,7 +207,7 @@ Rectangle {
         
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 30
+            Layout.preferredHeight: 40
             radius: 4
             color: "#3498db"
             
@@ -401,38 +224,24 @@ Rectangle {
                 
                 Text {
                     Layout.fillWidth: true
-                    text: "自动控制操作面板"
+                    text: "自动控制面板"
                     color: "#ffffff"
                     font.pixelSize: 14
                     font.bold: true
                 }
                 
-                // 系统状态指示
                 Rectangle {
                     width: 12
                     height: 12
                     radius: 6
-                    color: {
-                        if (emergencyStop) return dangerColor
-                        if (!systemReady) return warningColor
-                        if (currentActionStep > 0) return runningColor
-                        return activeColor
-                    }
+                    color: getStateColor()
                     border.width: 1
                     border.color: "#ffffff"
-                    
-                    Behavior on color {
-                        ColorAnimation { duration: 300 }
-                    }
+                    Behavior on color { ColorAnimation { duration: 300 } }
                 }
                 
                 Text {
-                    text: {
-                        if (emergencyStop) return "急停"
-                        if (!systemReady) return "未就绪"
-                        if (currentActionStep > 0) return "执行中"
-                        return "就绪"
-                    }
+                    text: getStateText()
                     color: "#ffffff"
                     font.pixelSize: 11
                     font.bold: true
@@ -449,7 +258,7 @@ Rectangle {
             
             // ========== 左操作栏 ==========
             Rectangle {
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: 100
                 Layout.fillHeight: true
                 color: "#ffffff"
                 border.color: "#dee2e6"
@@ -461,74 +270,122 @@ Rectangle {
                     anchors.margins: 6
                     spacing: 6
                     
-                    Text {
+                    // 初始化按钮
+                    Button {
+                        id: initButton
                         Layout.fillWidth: true
-                        text: "动作控制"
-                        font.pixelSize: 13
-                        font.bold: true
-                        color: "#2c3e50"
-                        horizontalAlignment: Text.AlignHCenter
+                        Layout.preferredHeight: 40
+                        text: "🚀 初始化"
+                        enabled: autoModeViewModel ? autoModeViewModel.canInitializeButton : false
+                        property bool isExecuting: systemState === "Executing" && selectedClip === ""
+                        onClicked: doInitialize()
+                        
+                        background: Rectangle {
+                            id: initBtnBg
+                            color: !parent.enabled ? "#bdc3c7" : (parent.isExecuting ? runningColor : "#3498db")
+                            radius: 6
+                            border.width: parent.hovered ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: initButton.isExecuting
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: initBtnBg; property: "opacity"; from: 1.0; to: 0.5; duration: 500 }
+                                PropertyAnimation { target: initBtnBg; property: "opacity"; from: 0.5; to: 1.0; duration: 500 }
+                                onRunningChanged: if (!running) initBtnBg.opacity = 1.0
+                            }
+                        }
+                        contentItem: Text {
+                            text: parent.text; color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     
-                    Rectangle {
+                    // 左上卡扣
+                    Button {
+                        id: leftTopBtn
                         Layout.fillWidth: true
-                        height: 1
-                        color: "#dee2e6"
+                        Layout.preferredHeight: 40
+                        enabled: autoModeViewModel ? autoModeViewModel.canSelectLeftTopButton : false
+                        property bool isExecuting: selectedClip === "LeftTop" && systemState === "Executing"
+                        property bool isCompleted: isClipCompleted("LeftTop")
+                        onClicked: doClipTask("LeftTop")
+                        
+                        background: Rectangle {
+                            id: leftTopBtnBg
+                            // 运行中显示蓝色，完成显示绿色，禁用显示灰色
+                            color: leftTopBtn.isExecuting ? runningColor : (leftTopBtn.isCompleted ? completedColor : (!parent.enabled ? "#bdc3c7" : "#27ae60"))
+                            radius: 6
+                            border.width: parent.hovered && !leftTopBtn.isCompleted ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: leftTopBtn.isExecuting
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: leftTopBtnBg; property: "opacity"; from: 1.0; to: 0.5; duration: 500 }
+                                PropertyAnimation { target: leftTopBtnBg; property: "opacity"; from: 0.5; to: 1.0; duration: 500 }
+                                onRunningChanged: if (!running) leftTopBtnBg.opacity = 1.0
+                            }
+                        }
+                        contentItem: Text {
+                            text: leftTopBtn.isCompleted ? "✓ 左上卡扣" : "◈ 左上卡扣"
+                            color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     
-                    // 动作1-3
-                    ActionButton {
+                    // 左下卡扣
+                    Button {
+                        id: leftBottomBtn
                         Layout.fillWidth: true
-                        actionNumber: 1
-                        actionName: "初始化"
-                        canExecute: canExecuteAction(1)
-                        isRunning: action1Running
-                        isCompleted: action1Completed
-                        onActionTriggered: executeAction(1)
-                    }
-                    
-                    ActionButton {
-                        Layout.fillWidth: true
-                        actionNumber: 2
-                        actionName: "定位"
-                        canExecute: canExecuteAction(2)
-                        isRunning: action2Running
-                        isCompleted: action2Completed
-                        onActionTriggered: executeAction(2)
-                    }
-                    
-                    ActionButton {
-                        Layout.fillWidth: true
-                        actionNumber: 3
-                        actionName: "抓取"
-                        canExecute: canExecuteAction(3)
-                        isRunning: action3Running
-                        isCompleted: action3Completed
-                        onActionTriggered: executeAction(3)
+                        Layout.preferredHeight: 40
+                        enabled: autoModeViewModel ? autoModeViewModel.canSelectLeftBottomButton : false
+                        property bool isExecuting: selectedClip === "LeftBottom" && systemState === "Executing"
+                        property bool isCompleted: isClipCompleted("LeftBottom")
+                        onClicked: doClipTask("LeftBottom")
+                        
+                        background: Rectangle {
+                            id: leftBottomBtnBg
+                            // 运行中显示蓝色，完成显示绿色，禁用显示灰色
+                            color: leftBottomBtn.isExecuting ? runningColor : (leftBottomBtn.isCompleted ? completedColor : (!parent.enabled ? "#bdc3c7" : "#27ae60"))
+                            radius: 6
+                            border.width: parent.hovered && !leftBottomBtn.isCompleted ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: leftBottomBtn.isExecuting
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: leftBottomBtnBg; property: "opacity"; from: 1.0; to: 0.5; duration: 500 }
+                                PropertyAnimation { target: leftBottomBtnBg; property: "opacity"; from: 0.5; to: 1.0; duration: 500 }
+                                onRunningChanged: if (!running) leftBottomBtnBg.opacity = 1.0
+                            }
+                        }
+                        contentItem: Text {
+                            text: leftBottomBtn.isCompleted ? "✓ 左下卡扣" : "◈ 左下卡扣"
+                            color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     
                     Item { Layout.fillHeight: true }
                     
-                    // 系统控制
+                    // 重置按钮
                     Button {
                         Layout.fillWidth: true
-                        text: "重置"
-                        enabled: currentActionStep === 0
-                        
-                        onClicked: resetAllActions()
-                        
+                        Layout.preferredHeight: 40
+                        text: "🔄 重置"
+                        enabled: autoModeViewModel ? autoModeViewModel.canClearButton : false
+                        onClicked: doClear()
                         background: Rectangle {
-                            color: parent.enabled ? "#95a5a6" : "#bdc3c7"
-                            radius: 4
+                            color: parent.enabled ? "#7f8c8d" : "#bdc3c7"
+                            radius: 6
+                            border.width: parent.hovered ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
                         }
-                        
                         contentItem: Text {
-                            text: parent.text
-                            color: "#ffffff"
-                            font.pixelSize: 11
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                            text: parent.text; color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }
@@ -548,18 +405,17 @@ Rectangle {
                     anchors.margins: 8
                     spacing: 8
                     
-                    // 左侧：电机状态区域（3列2行）
+                    // 电机状态区域
                     GridLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        columns: 3  // 3列布局
-                        rows: 2     // 2行布局
+                        columns: 3
+                        rows: 2
                         rowSpacing: 4
                         columnSpacing: 4
                         
                         Repeater {
                             model: 6
-                            
                             DeviceStatusItem {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
@@ -567,21 +423,11 @@ Rectangle {
                                 deviceType: "motor"
                                 deviceId: "motor" + (index + 1)
                                 deviceName: "电机" + (index + 1)
-                                
-                                // 使用函数调用获取电机状态，依赖 motorStateUpdateCounter 触发刷新
-                                property var motorState: {
-                                    // 依赖 motorStateUpdateCounter 强制重新计算
-                                    var _ = motorStateUpdateCounter
-                                    return getMotorStateAt(index)
-                                }
-                                
-                                // 连接和状态
+                                property var motorState: { var _ = motorStateUpdateCounter; return getMotorStateAt(index) }
                                 isConnected: motorState ? motorState.isConnected : false
                                 isRunning: motorState ? motorState.isRunning : false
                                 hasError: motorState ? (motorState.errorCode !== 0) : false
                                 isIdle: motorState ? (!motorState.isRunning && motorState.errorCode === 0) : true
-                                
-                                // 电机数据（从状态对象获取真实数据）
                                 position: motorState ? motorState.position : 0.0
                                 speed: motorState ? motorState.speed : 0.0
                                 torque: motorState ? motorState.torque : 0.0
@@ -590,25 +436,19 @@ Rectangle {
                         }
                     }
                     
-                    // 分隔线
-                    Rectangle {
-                        Layout.preferredWidth: 1
-                        Layout.fillHeight: true
-                        color: "#dee2e6"
-                    }
+                    Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#dee2e6" }
                     
-                    // 右侧：油缸状态区域（3列2行）
+                    // 油缸状态区域
                     GridLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        columns: 3  // 3列布局
-                        rows: 2     // 2行布局
+                        columns: 3
+                        rows: 2
                         rowSpacing: 4
                         columnSpacing: 4
                         
                         Repeater {
                             model: 6
-                            
                             DeviceStatusItem {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
@@ -616,45 +456,12 @@ Rectangle {
                                 deviceType: "cylinder"
                                 deviceId: "cylinder" + (index + 1)
                                 deviceName: "油缸" + (index + 1)
-                                
-                                // 使用函数调用获取油缸状态，依赖 cylinderStateUpdateCounter 触发刷新
-                                property var cylinderState: {
-                                    // 依赖 cylinderStateUpdateCounter 强制重新计算
-                                    var _ = cylinderStateUpdateCounter
-                                    return getCylinderStateAt(index)
-                                }
-                                
-                                // 连接和状态
+                                property var cylinderState: { var _ = cylinderStateUpdateCounter; return getCylinderStateAt(index) }
                                 isConnected: cylinderState ? cylinderState.isConnected : false
-                                
-                                // 运行状态判断：基于stateText
-                                isRunning: {
-                                    if (cylinderState) {
-                                        var state = cylinderState.stateText || ""
-                                        return state === "伸出中" || state === "缩回中"
-                                    }
-                                    // 如果没有状态数据，使用本地运行状态
-                                    switch (index) {
-                                    case 0: return cylinder1Running
-                                    case 1: return cylinder2Running
-                                    case 2: return cylinder3Running
-                                    case 3: return cylinder4Running
-                                    case 4: return cylinder5Running
-                                    case 5: return cylinder6Running
-                                    default: return false
-                                    }
-                                }
-                                
+                                isRunning: cylinderState ? ((cylinderState.stateText || "") === "伸出中" || (cylinderState.stateText || "") === "缩回中") : false
                                 hasError: cylinderState ? (cylinderState.errorCode !== 0) : false
                                 isIdle: !isRunning && !hasError
-                                
-                                // 油缸数据（只有位置数据，前3个有传感器）
-                                position: {
-                                    if (cylinderState && cylinderState.hasSensor) {
-                                        return cylinderState.position || 0.0
-                                    }
-                                    return 0.0  // 没有传感器的油缸位置为0
-                                }
+                                position: (cylinderState && cylinderState.hasSensor) ? (cylinderState.position || 0.0) : 0.0
                             }
                         }
                     }
@@ -663,7 +470,7 @@ Rectangle {
             
             // ========== 右操作栏 ==========
             Rectangle {
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: 100
                 Layout.fillHeight: true
                 color: "#ffffff"
                 border.color: "#dee2e6"
@@ -675,103 +482,131 @@ Rectangle {
                     anchors.margins: 6
                     spacing: 6
                     
-                    Text {
+                    // 复位按钮
+                    Button {
+                        id: resetBtn
                         Layout.fillWidth: true
-                        text: "动作控制"
-                        font.pixelSize: 13
-                        font.bold: true
-                        color: "#2c3e50"
-                        horizontalAlignment: Text.AlignHCenter
+                        Layout.preferredHeight: 40
+                        text: "⟲ 复位"
+                        enabled: autoModeViewModel ? autoModeViewModel.canResetButton : false
+                        property bool isExecuting: systemState === "Executing" && selectedClip === "__reset__"
+                        onClicked: doReset()
+                        
+                        background: Rectangle {
+                            id: resetBtnBg
+                            color: !parent.enabled ? "#bdc3c7" : (resetBtn.isExecuting ? runningColor : "#f39c12")
+                            radius: 6
+                            border.width: parent.hovered ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: resetBtn.isExecuting
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: resetBtnBg; property: "opacity"; from: 1.0; to: 0.5; duration: 500 }
+                                PropertyAnimation { target: resetBtnBg; property: "opacity"; from: 0.5; to: 1.0; duration: 500 }
+                                onRunningChanged: if (!running) resetBtnBg.opacity = 1.0
+                            }
+                        }
+                        contentItem: Text {
+                            text: parent.text; color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     
-                    Rectangle {
+                    // 右上卡扣
+                    Button {
+                        id: rightTopBtn
                         Layout.fillWidth: true
-                        height: 1
-                        color: "#dee2e6"
+                        Layout.preferredHeight: 40
+                        enabled: autoModeViewModel ? autoModeViewModel.canSelectRightTopButton : false
+                        property bool isExecuting: selectedClip === "RightTop" && systemState === "Executing"
+                        property bool isCompleted: isClipCompleted("RightTop")
+                        onClicked: doClipTask("RightTop")
+                        
+                        background: Rectangle {
+                            id: rightTopBtnBg
+                            // 运行中显示蓝色，完成显示绿色，禁用显示灰色
+                            color: rightTopBtn.isExecuting ? runningColor : (rightTopBtn.isCompleted ? completedColor : (!parent.enabled ? "#bdc3c7" : "#27ae60"))
+                            radius: 6
+                            border.width: parent.hovered && !rightTopBtn.isCompleted ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: rightTopBtn.isExecuting
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: rightTopBtnBg; property: "opacity"; from: 1.0; to: 0.5; duration: 500 }
+                                PropertyAnimation { target: rightTopBtnBg; property: "opacity"; from: 0.5; to: 1.0; duration: 500 }
+                                onRunningChanged: if (!running) rightTopBtnBg.opacity = 1.0
+                            }
+                        }
+                        contentItem: Text {
+                            text: rightTopBtn.isCompleted ? "✓ 右上卡扣" : "◈ 右上卡扣"
+                            color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     
-                    // 动作4-6
-                    ActionButton {
+                    // 右下卡扣
+                    Button {
+                        id: rightBottomBtn
                         Layout.fillWidth: true
-                        actionNumber: 4
-                        actionName: "移动"
-                        canExecute: canExecuteAction(4)
-                        isRunning: action4Running
-                        isCompleted: action4Completed
-                        onActionTriggered: executeAction(4)
-                    }
-                    
-                    ActionButton {
-                        Layout.fillWidth: true
-                        actionNumber: 5
-                        actionName: "放置"
-                        canExecute: canExecuteAction(5)
-                        isRunning: action5Running
-                        isCompleted: action5Completed
-                        onActionTriggered: executeAction(5)
-                    }
-                    
-                    ActionButton {
-                        Layout.fillWidth: true
-                        actionNumber: 6
-                        actionName: "复位"
-                        canExecute: canExecuteAction(6)
-                        isRunning: action6Running
-                        isCompleted: action6Completed
-                        onActionTriggered: executeAction(6)
+                        Layout.preferredHeight: 40
+                        enabled: autoModeViewModel ? autoModeViewModel.canSelectRightBottomButton : false
+                        property bool isExecuting: selectedClip === "RightBottom" && systemState === "Executing"
+                        property bool isCompleted: isClipCompleted("RightBottom")
+                        onClicked: doClipTask("RightBottom")
+                        
+                        background: Rectangle {
+                            id: rightBottomBtnBg
+                            // 运行中显示蓝色，完成显示绿色，禁用显示灰色
+                            color: rightBottomBtn.isExecuting ? runningColor : (rightBottomBtn.isCompleted ? completedColor : (!parent.enabled ? "#bdc3c7" : "#27ae60"))
+                            radius: 6
+                            border.width: parent.hovered && !rightBottomBtn.isCompleted ? 2 : 0
+                            border.color: "#ffffff"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: rightBottomBtn.isExecuting
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: rightBottomBtnBg; property: "opacity"; from: 1.0; to: 0.5; duration: 500 }
+                                PropertyAnimation { target: rightBottomBtnBg; property: "opacity"; from: 0.5; to: 1.0; duration: 500 }
+                                onRunningChanged: if (!running) rightBottomBtnBg.opacity = 1.0
+                            }
+                        }
+                        contentItem: Text {
+                            text: rightBottomBtn.isCompleted ? "✓ 右下卡扣" : "◈ 右下卡扣"
+                            color: "#ffffff"; font.pixelSize: 12; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     
                     Item { Layout.fillHeight: true }
                     
                     // 急停按钮
                     Button {
+                        id: emergencyBtn
                         Layout.fillWidth: true
-                        text: "急停"
-                        
-                        onClicked: {
-                            emergencyStop = !emergencyStop
-                            if (emergencyStop) {
-                                // 停止所有正在执行的动作
-                                action1Timer.stop()
-                                action2Timer.stop()
-                                action3Timer.stop()
-                                action4Timer.stop()
-                                action5Timer.stop()
-                                action6Timer.stop()
-                                
-                                action1Running = false
-                                action2Running = false
-                                action3Running = false
-                                action4Running = false
-                                action5Running = false
-                                action6Running = false
-                                
-                                // 停止所有油缸运行
-                                cylinder1Running = false
-                                cylinder2Running = false
-                                cylinder3Running = false
-                                cylinder4Running = false
-                                cylinder5Running = false
-                                cylinder6Running = false
-                                
-                                console.log("系统急停")
-                            } else {
-                                console.log("解除急停")
-                            }
-                        }
+                        Layout.preferredHeight: 44
+                        onClicked: doEmergencyStop()
                         
                         background: Rectangle {
-                            color: emergencyStop ? "#27ae60" : "#e74c3c"
-                            radius: 4
+                            id: emergencyBtnBg
+                            color: emergencyStop ? "#27ae60" : "#c0392b"
+                            radius: 6
+                            border.width: 3
+                            border.color: emergencyStop ? "#2ecc71" : "#e74c3c"
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            SequentialAnimation {
+                                running: emergencyStop
+                                loops: Animation.Infinite
+                                PropertyAnimation { target: emergencyBtnBg; property: "opacity"; from: 1.0; to: 0.6; duration: 400 }
+                                PropertyAnimation { target: emergencyBtnBg; property: "opacity"; from: 0.6; to: 1.0; duration: 400 }
+                                onRunningChanged: if (!running) emergencyBtnBg.opacity = 1.0
+                            }
                         }
-                        
                         contentItem: Text {
-                            text: emergencyStop ? "解除" : parent.text
-                            color: "#ffffff"
-                            font.pixelSize: 11
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                            text: emergencyStop ? "🟢 解除急停" : "🛑 急停"
+                            color: "#ffffff"; font.pixelSize: 13; font.bold: true
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }

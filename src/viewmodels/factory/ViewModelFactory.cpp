@@ -19,6 +19,7 @@
 #include "../configuration/DeviceConfigViewModel.h"
 // 操作 ViewModel
 #include "../operation/ManualModeViewModel.h"
+#include "../operation/AutoModeViewModel.h"
 // 3D ViewModel
 #include "../ThreeDViewModel.h"
 // 服务（ServiceContainer模板实例化需要完整类型定义）
@@ -187,6 +188,14 @@ bool ViewModelFactory::createDeveloperViewModels(QQmlApplicationEngine* engine) 
             return false;
         }
         
+        // 创建自动模式 ViewModel
+        // 注意：必须在设备 ViewModels 创建之后创建，以便注入依赖
+        auto autoModeViewModel = createAutoModeViewModel(engine);
+        if (!autoModeViewModel) {
+            qCCritical(viewModelFactoryLog) << "创建 AutoModeViewModel 失败";
+            return false;
+        }
+        
         // 创建 3D ViewModel (Requirements 4.1, 4.2, 4.3)
         // 注意：需要 MotorService 和 CylinderService 依赖注入
         auto threeDViewModel = createThreeDViewModel(engine);
@@ -284,6 +293,21 @@ bool ViewModelFactory::createOperatorViewModels(QQmlApplicationEngine* engine) {
         auto manualModeViewModel = createManualModeViewModel(engine);
         if (!manualModeViewModel) {
             qCCritical(viewModelFactoryLog) << "创建 ManualModeViewModel 失败";
+            return false;
+        }
+        
+        // 创建自动模式 ViewModel
+        // 注意：必须在设备 ViewModels 创建之后创建，以便注入依赖
+        auto autoModeViewModel = createAutoModeViewModel(engine);
+        if (!autoModeViewModel) {
+            qCCritical(viewModelFactoryLog) << "创建 AutoModeViewModel 失败";
+            return false;
+        }
+        
+        // 创建 3D ViewModel（用于操作界面的3D模型状态同步）
+        auto threeDViewModel = createThreeDViewModel(engine);
+        if (!threeDViewModel) {
+            qCCritical(viewModelFactoryLog) << "创建 ThreeDViewModel 失败";
             return false;
         }
         
@@ -783,6 +807,60 @@ ManualModeViewModel* ViewModelFactory::createManualModeViewModel(QQmlApplication
     return viewModel;
 }
 
+AutoModeViewModel* ViewModelFactory::createAutoModeViewModel(QQmlApplicationEngine* engine) {
+    qCInfo(viewModelFactoryLog) << "创建 AutoModeViewModel";
+    
+    auto viewModel = new AutoModeViewModel(this);
+    
+    // 注入设备 ViewModels（用于初始化流程和状态判断）
+    if (m_motorsViewModel) {
+        viewModel->setMotorsViewModel(m_motorsViewModel);
+        qCInfo(viewModelFactoryLog) << "  ✓ 注入 MotorsViewModel";
+    } else {
+        qCWarning(viewModelFactoryLog) << "  ✗ MotorsViewModel 未找到";
+    }
+    
+    if (m_cylindersViewModel) {
+        viewModel->setCylindersViewModel(m_cylindersViewModel);
+        qCInfo(viewModelFactoryLog) << "  ✓ 注入 CylindersViewModel";
+    } else {
+        qCWarning(viewModelFactoryLog) << "  ✗ CylindersViewModel 未找到";
+    }
+    
+    // 注入 CommunicationService（用于发送轨迹命令到下位机）
+    if (m_container) {
+        auto commService = m_container->getService<CommunicationService>();
+        if (commService) {
+            viewModel->setCommunicationService(commService.get());
+            
+            // 连接轨迹反馈信号
+            QObject::connect(commService.get(), &CommunicationService::trajectoryFeedbackReceived,
+                             viewModel, &AutoModeViewModel::onTrajectoryFeedback,
+                             Qt::QueuedConnection);
+            
+            qCInfo(viewModelFactoryLog) << "  ✓ 注入 CommunicationService 并连接轨迹反馈";
+        } else {
+            qCWarning(viewModelFactoryLog) << "  ✗ CommunicationService 未找到";
+        }
+        
+        // 注入 ConfigurationManager（用于读取初始化配置）
+        auto configManager = m_container->getService<ConfigurationManager>();
+        if (configManager) {
+            viewModel->setConfigurationManager(configManager.get());
+            qCInfo(viewModelFactoryLog) << "  ✓ 注入 ConfigurationManager";
+        } else {
+            qCWarning(viewModelFactoryLog) << "  ✗ ConfigurationManager 未找到";
+        }
+    }
+    
+    injectDependencies(viewModel);
+    registerToQmlContext(engine, "autoModeViewModel", viewModel);
+    trackViewModel(viewModel);
+    
+    qCInfo(viewModelFactoryLog) << "✓ AutoModeViewModel 创建完成";
+    return viewModel;
+}
+
 ThreeDViewModel* ViewModelFactory::createThreeDViewModel(QQmlApplicationEngine* engine) {
     qCInfo(viewModelFactoryLog) << "创建 ThreeDViewModel";
     
@@ -868,6 +946,21 @@ void ViewModelFactory::cleanupViewModels() {
         m_motorsViewModel->resetAllControlModes();
     }
     
+    // 第一步：先调用所有 ViewModel 的 cleanup() 方法断开信号连接
+    // 这样可以防止服务停止时发出的信号发送到已删除的 ViewModel
+    for (QObject* viewModel : m_createdViewModels) {
+        if (viewModel) {
+            // 尝试调用 cleanup() 方法（如果存在）
+            const QMetaObject* meta = viewModel->metaObject();
+            int cleanupIndex = meta->indexOfMethod("cleanup()");
+            if (cleanupIndex != -1) {
+                qCDebug(viewModelFactoryLog) << "调用 cleanup():" << meta->className();
+                QMetaObject::invokeMethod(viewModel, "cleanup", Qt::DirectConnection);
+            }
+        }
+    }
+    
+    // 第二步：删除所有 ViewModel
     for (QObject* viewModel : m_createdViewModels) {
         if (viewModel) {
             qCDebug(viewModelFactoryLog) << "删除" << viewModel->metaObject()->className();

@@ -256,7 +256,7 @@ void ThreeDSceneAdapter::rebuildMappings()
 void ThreeDSceneAdapter::updateMotorPosition(int motorId, double position)
 {
     if (!m_motorNodes.contains(motorId)) {
-        qDebug() << "[ThreeDSceneAdapter] 未找到电机映射:" << motorId << "，忽略更新";
+        // qDebug() << "[ThreeDSceneAdapter] 未找到电机映射:" << motorId << "，忽略更新";
         return;
     }
     

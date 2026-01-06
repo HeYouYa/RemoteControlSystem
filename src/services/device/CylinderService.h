@@ -33,6 +33,13 @@ public:
     // ========== 依赖注入 ==========
     void setCommunicationService(CommunicationService* communicationService);
     
+    /**
+     * @brief 设置串口连接ID
+     * @param connectionId 串口连接ID
+     * @note 用于与电机服务共享串口连接，解决油缸无主动上报数据的问题
+     */
+    void setSerialConnectionId(const QString& connectionId);
+    
     // ========== 油缸管理 ==========
     /**
      * @brief 注册油缸

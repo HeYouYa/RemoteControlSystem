@@ -1,6 +1,7 @@
 #include "MessageProtocol.h"
 #include "../../domain/devices/motor/codecs/MotorCodec.h"
 #include "../../domain/devices/cylinder/codecs/CylinderCodec.h"
+#include "../../domain/devices/trajectory/codecs/TrajectoryCodec.h"
 #include <QLoggingCategory>
 #include <QUuid>
 #include <QDataStream>
@@ -23,21 +24,21 @@ QByteArray ProtocolFrame::serialize() const
     QByteArray result;
     result.reserve(MIN_FRAME_SIZE + payload.size());
     
-    // 帧头 55 AA（0x55在前，0xAA在后）
-    result.append(static_cast<char>(FRAME_HEADER_FIRST));   // 0x55
-    result.append(static_cast<char>(FRAME_HEADER_SECOND));  // 0xAA
+    // 帧头 AA 55（与V1协议一致）
+    result.append(static_cast<char>(FRAME_HEADER_FIRST));   // 0xAA
+    result.append(static_cast<char>(FRAME_HEADER_SECOND));  // 0x55
     
-    // 数据长度（小端序：低字节在前，高字节在后）
-    result.append(static_cast<char>(dataLength & 0xFF));         // 低字节
+    // 数据长度（大端序：高字节在前，低字节在后）- 与V1一致
     result.append(static_cast<char>((dataLength >> 8) & 0xFF));  // 高字节
+    result.append(static_cast<char>(dataLength & 0xFF));         // 低字节
     
     // 载荷数据
     result.append(payload);
     
-    // CRC16（小端序：低字节在前，高字节在后）
+    // CRC16（大端序：高字节在前，低字节在后）- 与V1一致
     quint16 crcValue = calculateCrc16();
-    result.append(static_cast<char>(crcValue & 0xFF));         // 低字节
     result.append(static_cast<char>((crcValue >> 8) & 0xFF));  // 高字节
+    result.append(static_cast<char>(crcValue & 0xFF));         // 低字节
   
     return result;
 }
@@ -52,14 +53,14 @@ ProtocolFrame ProtocolFrame::deserialize(const QByteArray& bytes, bool* ok)
         return frame;
     }
     
-    // 检查帧头（0x55 0xAA）
-    if (static_cast<quint8>(bytes[0]) != FRAME_HEADER_FIRST ||
-        static_cast<quint8>(bytes[1]) != FRAME_HEADER_SECOND) {
+    // 检查帧头（0x55 0xAA）- 下位机发送的帧头
+    if (static_cast<quint8>(bytes[0]) != 0x55 ||
+        static_cast<quint8>(bytes[1]) != 0xAA) {
         if (ok) *ok = false;
         return frame;
     }
     
-    // 读取数据长度（小端序：低字节在前）
+    // 读取数据长度（小端序：低字节在前）- 下位机使用小端序
     frame.dataLength = static_cast<quint8>(bytes[2]) | 
                        (static_cast<quint8>(bytes[3]) << 8);
     
@@ -73,7 +74,7 @@ ProtocolFrame ProtocolFrame::deserialize(const QByteArray& bytes, bool* ok)
     // 提取载荷
     frame.payload = bytes.mid(4, frame.dataLength);
     
-    // 读取CRC16（小端序：低字节在前）
+    // 读取CRC16（小端序：低字节在前）- 下位机使用小端序
     frame.crc16 = static_cast<quint8>(bytes[4 + frame.dataLength]) | 
                   (static_cast<quint8>(bytes[4 + frame.dataLength + 1]) << 8);
     
@@ -105,15 +106,16 @@ ProtocolFrame ProtocolFrame::deserialize(const QByteArray& bytes, bool* ok)
 
 quint16 ProtocolFrame::calculateCrc16() const
 {
-    // 构建CRC计算数据：55 AA + LEN(LE) + PAYLOAD
+    // 构建CRC计算数据：AA 55 + LEN(BE) + PAYLOAD（与V1协议一致）
     QByteArray crcData;
     crcData.reserve(4 + payload.size());
     
-    crcData.append(static_cast<char>(FRAME_HEADER_FIRST));   // 0x55
-    crcData.append(static_cast<char>(FRAME_HEADER_SECOND));  // 0xAA
+    crcData.append(static_cast<char>(FRAME_HEADER_FIRST));   // 0xAA
+    crcData.append(static_cast<char>(FRAME_HEADER_SECOND));  // 0x55
 
-    crcData.append(static_cast<char>(dataLength & 0xFF));         // 小端序：低字节在前
-    crcData.append(static_cast<char>((dataLength >> 8) & 0xFF));  // 小端序：高字节在后
+    // 大端序：高字节在前，低字节在后
+    crcData.append(static_cast<char>((dataLength >> 8) & 0xFF));  // 高字节
+    crcData.append(static_cast<char>(dataLength & 0xFF));         // 低字节
     crcData.append(payload);
     
     return MessageProtocol::calculateCrc16(crcData);
@@ -158,6 +160,8 @@ void MessageProtocol::onSendMessage(const CommunicationMessage& message)
 {
     // 在工作线程中执行编码
     QByteArray frameData = encodeMessage(message);
+    
+    qCDebug(messageProtocol) << "编码后帧大小:" << frameData.size() << "字节, 内容:" << frameData.toHex();
     
     if (frameData.isEmpty()) {
         qCWarning(messageProtocol) << "消息编码失败:" << message.messageId;
@@ -221,6 +225,14 @@ void MessageProtocol::onRawDataReceived(const QByteArray& data)
                 } else if (unit.dataType == CylinderCodec::DATATYPE_CYLINDER_FEEDBACK) {
                     // 油缸反馈数据 (0x02)
                     cylinderUnits.append(unit);
+                } else if (unit.dataType == TrajectoryCodec::DATATYPE_TRAJECTORY_FEEDBACK) {
+                    // 轨迹执行反馈数据 (0x05)
+                    // 解析状态码并发射信号
+                    if (!unit.data.isEmpty()) {
+                        quint8 status = static_cast<quint8>(unit.data[0]);
+                        qCInfo(messageProtocol) << "收到轨迹执行反馈, status:" << Qt::hex << status;
+                        emit trajectoryFeedbackReceived(status);
+                    }
                 }
             }
             
@@ -241,11 +253,11 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
     
     while (m_receiveBuffer.size() >= ProtocolFrame::MIN_FRAME_SIZE) {
         
-        // 查找帧头 55 AA（0x55 在前，0xAA 在后）
+        // 查找帧头 55 AA（下位机发送的帧头：0x55 在前，0xAA 在后）
         int headerIndex = -1;
         for (int i = 0; i <= m_receiveBuffer.size() - 2; ++i) {
-            if (static_cast<quint8>(m_receiveBuffer[i]) == ProtocolFrame::FRAME_HEADER_FIRST &&
-                static_cast<quint8>(m_receiveBuffer[i + 1]) == ProtocolFrame::FRAME_HEADER_SECOND) {
+            if (static_cast<quint8>(m_receiveBuffer[i]) == 0x55 &&
+                static_cast<quint8>(m_receiveBuffer[i + 1]) == 0xAA) {
                 headerIndex = i;
                 break;
             }
@@ -271,7 +283,7 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
             break;
         }
         
-        // 读取载荷长度（小端序：低字节在前）
+        // 读取载荷长度（小端序：低字节在前）- 下位机使用小端序
         quint16 payloadLength = static_cast<quint8>(m_receiveBuffer[2]) |
                                 (static_cast<quint8>(m_receiveBuffer[3]) << 8);
         

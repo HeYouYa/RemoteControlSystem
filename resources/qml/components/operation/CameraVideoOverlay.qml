@@ -20,6 +20,11 @@ Item {
     property var camerasVM: null  // CamerasViewModel
     property int cameraId: 1
     
+    // ========== 视频尺寸属性（用于坐标转换） ==========
+    // 实际视频帧的尺寸（从配置获取，默认1920x1080）
+    property int videoWidth: 1920
+    property int videoHeight: 1080
+    
     // ========== 框选状态属性 ==========
     property bool isSelecting: false
     property point selectionStart: Qt.point(0, 0)
@@ -31,6 +36,51 @@ Item {
     
     // ========== 内部状态 ==========
     property bool _isDragging: false
+    
+    // ========== 坐标转换函数 ==========
+    // 将UI坐标转换为视频坐标
+    function uiToVideoCoord(uiX, uiY) {
+        var scaleX = videoWidth / root.width
+        var scaleY = videoHeight / root.height
+        return {
+            x: uiX * scaleX,
+            y: uiY * scaleY
+        }
+    }
+    
+    // 将视频坐标转换为UI坐标
+    function videoToUiCoord(videoX, videoY) {
+        var scaleX = root.width / videoWidth
+        var scaleY = root.height / videoHeight
+        return {
+            x: videoX * scaleX,
+            y: videoY * scaleY
+        }
+    }
+    
+    // 将UI矩形转换为视频矩形
+    function uiToVideoRect(uiRect) {
+        var scaleX = videoWidth / root.width
+        var scaleY = videoHeight / root.height
+        return {
+            x: uiRect.x * scaleX,
+            y: uiRect.y * scaleY,
+            width: uiRect.width * scaleX,
+            height: uiRect.height * scaleY
+        }
+    }
+    
+    // 将视频矩形转换为UI矩形
+    function videoToUiRect(videoRect) {
+        var scaleX = root.width / videoWidth
+        var scaleY = root.height / videoHeight
+        return {
+            x: (videoRect.x || 0) * scaleX,
+            y: (videoRect.y || 0) * scaleY,
+            width: (videoRect.width || 0) * scaleX,
+            height: (videoRect.height || 0) * scaleY
+        }
+    }
     
     // ========== 框选交互MouseArea ==========
     // Requirements: 1.2, 1.3
@@ -106,13 +156,29 @@ Item {
     // Requirements: 7.1, 7.2, 7.3, 7.4
     Rectangle {
         id: trackingBoxDisplay
-        visible: (root.trackingState === "tracking" || root.trackingState === "lost") && 
-                 root.trackingBox.width > 0
-        x: root.trackingBox.x || 0
-        y: root.trackingBox.y || 0
-        width: root.trackingBox.width || 0
-        height: root.trackingBox.height || 0
+        // 检查 trackingBox 是否有效
+        property bool hasValidBox: root.trackingBox && 
+                                   (root.trackingBox.width !== undefined) && 
+                                   (root.trackingBox.width > 0)
+        
+        // 将视频坐标转换为UI坐标
+        property var uiBox: hasValidBox ? root.videoToUiRect(root.trackingBox) : {x: 0, y: 0, width: 0, height: 0}
+        
+        visible: (root.trackingState === "tracking" || root.trackingState === "lost") && hasValidBox
+        x: uiBox.x
+        y: uiBox.y
+        width: uiBox.width
+        height: uiBox.height
         color: "transparent"
+        
+        onVisibleChanged: {
+            console.log("[CameraVideoOverlay] 跟踪框可见性变化:", visible, 
+                       "state:", root.trackingState, 
+                       "hasValidBox:", hasValidBox,
+                       "videoBox:", JSON.stringify(root.trackingBox),
+                       "uiBox:", JSON.stringify(uiBox),
+                       "overlaySize:", root.width, "x", root.height)
+        }
         
         // Requirements: 7.1 绿色（正常跟踪）, 7.2 黄色（临时丢失）, 7.3 红色（跟踪失败）
         border.color: {
@@ -162,25 +228,59 @@ Item {
         }
     }
     
-    // ========== 置信度显示 ==========
-    // Requirements: 7.4
+    // ========== 跟踪状态显示 ==========
+    // 显示跟踪状态（替代原来的置信度显示）
     Rectangle {
-        id: confidenceDisplay
-        visible: root.trackingState === "tracking" && root.trackingBox.width > 0
+        id: trackingStatusDisplay
+        visible: (root.trackingState === "tracking" || root.trackingState === "lost") && trackingBoxDisplay.hasValidBox
         anchors.top: trackingBoxDisplay.bottom
         anchors.left: trackingBoxDisplay.left
         anchors.topMargin: 4
-        width: confidenceText.width + 12
-        height: confidenceText.height + 6
+        width: statusText.width + 12
+        height: statusText.height + 6
         color: "#AA000000"
         radius: 3
         
+        // 根据跟踪状态获取显示文本和颜色
+        // AITrackStatusCode: 0=NormalAI, 1=IntermittentLost, 2=Lost, 3=Cancelled, 4=NormalArbitrary
+        // 特殊值: 255=无目标(跟踪未开启)
+        property string statusLabel: {
+            var status = root.trackingBox ? root.trackingBox.trackStatus : -1
+            switch(status) {
+                case 0: return "AI跟踪中"      // NormalAI
+                case 1: return "短暂遮挡"      // IntermittentLost
+                case 2: return "目标丢失"      // Lost
+                case 3: return "已取消"        // Cancelled
+                case 4: return "跟踪中"        // NormalArbitrary
+                case 255: return "无目标"      // 跟踪未开启/无目标
+                default: return root.trackingState === "tracking" ? "识别中..." : "无目标"
+            }
+        }
+        
+        property color statusColor: {
+            var status = root.trackingBox ? root.trackingBox.trackStatus : -1
+            switch(status) {
+                case 0:  // NormalAI
+                case 4:  // NormalArbitrary
+                    return "#00FF00"  // 绿色
+                case 1:  // IntermittentLost
+                    return "#FFFF00"  // 黄色
+                case 2:  // Lost
+                case 3:  // Cancelled
+                case 255: // 无目标
+                    return "#FF0000"  // 红色
+                default:
+                    return root.trackingState === "tracking" ? "#FFFF00" : "#FF0000"
+            }
+        }
+        
         Text {
-            id: confidenceText
+            id: statusText
             anchors.centerIn: parent
-            text: "置信度: " + Math.round((root.trackingBox.confidence || 0) * 100) + "%"
-            color: "white"
+            text: parent.statusLabel
+            color: parent.statusColor
             font.pixelSize: 11
+            font.bold: true
         }
     }
 
@@ -253,17 +353,38 @@ Item {
         // Requirements: 1.5 确认后调用startTracking
         onAccepted: {
             if (root.camerasVM) {
+                // 将UI坐标转换为视频坐标
+                var videoRect = root.uiToVideoRect(root.selectionRect)
+                
+                console.log("[CameraVideoOverlay] 坐标转换: UI框:", JSON.stringify(root.selectionRect),
+                           "-> 视频框:", JSON.stringify(videoRect),
+                           "overlay尺寸:", root.width, "x", root.height,
+                           "视频尺寸:", root.videoWidth, "x", root.videoHeight)
+                
+                // 保存选择的区域作为初始跟踪框（使用视频坐标）
+                var initialBox = {
+                    x: videoRect.x,
+                    y: videoRect.y,
+                    width: videoRect.width,
+                    height: videoRect.height,
+                    confidence: 0.5  // 初始置信度
+                }
+                
+                // 使用视频坐标调用startTracking
                 var success = root.camerasVM.startTracking(
                     root.cameraId,
-                    root.selectionRect.x,
-                    root.selectionRect.y,
-                    root.selectionRect.width,
-                    root.selectionRect.height
+                    videoRect.x,
+                    videoRect.y,
+                    videoRect.width,
+                    videoRect.height
                 )
                 
                 if (success) {
                     root.isSelecting = false
                     root.trackingState = "tracking"
+                    // 立即设置初始跟踪框，这样在跟踪器返回结果之前就能显示
+                    root.trackingBox = initialBox
+                    console.log("[CameraVideoOverlay] 跟踪启动成功，初始框(视频坐标):", JSON.stringify(initialBox))
                 } else {
                     // 启动失败时退出框选模式，恢复到空闲状态
                     root.isSelecting = false
@@ -477,6 +598,8 @@ Item {
         
         function onTrackingUpdated(camId, box) {
             if (camId === root.cameraId) {
+                console.log("[CameraVideoOverlay] 收到跟踪更新，相机:", camId, 
+                           "box:", JSON.stringify(box))
                 root.trackingBox = box
                 if (root.trackingState !== "tracking") {
                     root.trackingState = "tracking"

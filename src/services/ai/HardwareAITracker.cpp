@@ -17,6 +17,11 @@ HardwareAITracker::HardwareAITracker(QObject* parent)
     m_timeoutTimer->setInterval(TIMEOUT_MS);
     m_timeoutTimer->setSingleShot(true);
     connect(m_timeoutTimer, &QTimer::timeout, this, &HardwareAITracker::onTimeoutCheck);
+    
+    // 创建定时查询定时器
+    m_pollTimer = new QTimer(this);
+    m_pollTimer->setInterval(POLL_INTERVAL_MS);
+    connect(m_pollTimer, &QTimer::timeout, this, &HardwareAITracker::onPollTimer);
 }
 
 HardwareAITracker::~HardwareAITracker()
@@ -80,7 +85,8 @@ bool HardwareAITracker::initialize(const QString& aiModuleIp, quint16 aiModulePo
                     Q_ARG(QString, connectionId),
                     Q_ARG(QByteArray, data));
             }
-        });
+        },
+        m_connectionId);
     
     if (m_aiCallbackId.isEmpty()) {
         qCWarning(hardwareAITracker) << "注册数据回调失败";
@@ -116,6 +122,10 @@ void HardwareAITracker::shutdown()
         m_timeoutTimer->stop();
     }
     
+    if (m_pollTimer) {
+        m_pollTimer->stop();
+    }
+    
     if (m_commService && !m_aiCallbackId.isEmpty()) {
         m_commService->unregisterDeviceDataCallback(m_aiCallbackId);
         m_aiCallbackId.clear();
@@ -136,19 +146,45 @@ void HardwareAITracker::shutdown()
     
     qCInfo(hardwareAITracker) << "AI跟踪器已关闭";
 }
-
 bool HardwareAITracker::startTracking(const QRectF& bbox)
 {
     QMutexLocker locker(&m_mutex);
     
     qCDebug(hardwareAITracker) << "启动跟踪:" << bbox;
     
-    if (!m_initialized || !m_connected) {
-        qCWarning(hardwareAITracker) << "AI跟踪器未初始化或未连接";
-        emit errorOccurred("AI跟踪器未初始化或未连接");
+    if (!m_initialized) {
+        qCWarning(hardwareAITracker) << "AI跟踪器未初始化";
+        emit errorOccurred("AI跟踪器未初始化");
         return false;
     }
     
+    // 如果连接被标记为断开，但UDP连接实际还在，尝试恢复连接状态
+    // 这解决了停止跟踪后超时导致m_connected被置为false的问题
+    if (!m_connected && !m_connectionId.isEmpty()) {
+        qCWarning(hardwareAITracker) << "检测到连接标记为断开，尝试恢复连接状态";
+        m_connected = true;
+        emit connectionStateChanged(true);
+    }
+    
+    if (!m_connected) {
+        qCWarning(hardwareAITracker) << "AI跟踪器未连接";
+        emit errorOccurred("AI跟踪器未连接");
+        return false;
+    }
+    
+    // 步骤1: 先开启AI模式（确保AI识别功能已开启）
+    QByteArray aiModeCmd = AITrackingCodec::buildSetAIModeCommand(true, m_sequenceNumber++);
+    locker.unlock();
+    
+    if (!sendCommand(aiModeCmd)) {
+        qCWarning(hardwareAITracker) << "发送开启AI模式命令失败";
+        // 继续尝试，不中断流程
+    } else {
+        qCDebug(hardwareAITracker) << "AI模式开启命令已发送";
+    }
+    
+    // 步骤2: 发送跟踪目标命令
+    locker.relock();
     QByteArray command = AITrackingCodec::buildSetTrackingTargetCommand(
         bbox, true, m_sequenceNumber++);
     
@@ -162,6 +198,9 @@ bool HardwareAITracker::startTracking(const QRectF& bbox)
     
     setState(AITrackingState::Recognizing);
     resetTimeoutTimer();
+    
+    // 开始定时查询跟踪状态和坐标流
+    startPolling();
     
     qCInfo(hardwareAITracker) << "跟踪命令已发送:" << bbox;
     return true;
@@ -178,6 +217,14 @@ bool HardwareAITracker::stopTracking()
         return false;
     }
     
+    // 先停止超时计时器，避免在停止跟踪后触发超时导致连接状态被设为false
+    if (m_timeoutTimer) {
+        m_timeoutTimer->stop();
+    }
+    
+    // 停止定时查询
+    stopPolling();
+    
     QRectF emptyBbox(0, 0, 0, 0);
     QByteArray command = AITrackingCodec::buildSetTrackingTargetCommand(
         emptyBbox, false, m_sequenceNumber++);
@@ -190,9 +237,9 @@ bool HardwareAITracker::stopTracking()
         return false;
     }
     
-    if (m_timeoutTimer) {
-        m_timeoutTimer->stop();
-    }
+    // 可选：关闭AI模式以节省资源（取决于协议要求）
+    // QByteArray aiModeCmd = AITrackingCodec::buildSetAIModeCommand(false, m_sequenceNumber++);
+    // sendCommand(aiModeCmd);
     
     setState(AITrackingState::Idle);
     
@@ -204,10 +251,12 @@ bool HardwareAITracker::enableTrackingStream(bool enable)
 {
     QMutexLocker locker(&m_mutex);
     
-    qCDebug(hardwareAITracker) << "设置坐标流状态:" << enable;
+    qCInfo(hardwareAITracker) << "🔵 enableTrackingStream 被调用, enable=" << enable 
+                              << "m_initialized=" << m_initialized 
+                              << "m_connected=" << m_connected;
     
     if (!m_initialized || !m_connected) {
-        qCWarning(hardwareAITracker) << "AI跟踪器未初始化或未连接";
+        qCWarning(hardwareAITracker) << "⚠️ AI跟踪器未初始化或未连接，无法设置坐标流";
         return false;
     }
     
@@ -227,7 +276,7 @@ bool HardwareAITracker::enableTrackingStream(bool enable)
         m_streamEnabled = enable;
     }
     
-    qCInfo(hardwareAITracker) << "坐标流状态已设置:" << enable;
+    qCInfo(hardwareAITracker) << "坐标流命令(CMD 0x09)已发送，启用:" << enable;
     return true;
 }
 
@@ -261,14 +310,15 @@ void HardwareAITracker::onAIModuleDataReceived(const QString& connectionId, cons
         return;
     }
     
-    qCDebug(hardwareAITracker) << "收到AI模块数据:" << data.size() << "字节";
+    qCDebug(hardwareAITracker) << "收到AI模块数据:" << data.size() << "字节, 原始(HEX):" << data.toHex(' ');
     
     {
         QMutexLocker locker(&m_mutex);
         m_receiveBuffer.append(data);
     }
     
-    processPacket(data);
+    // 处理粘包：循环从缓冲区提取完整的协议包
+    processBuffer();
     resetTimeoutTimer();
 }
 
@@ -289,6 +339,88 @@ void HardwareAITracker::onTimeoutCheck()
         currentState == AITrackingState::Recognizing) {
         setState(AITrackingState::TrackingLost);
         emit trackingLost();
+    }
+}
+
+void HardwareAITracker::processBuffer()
+{
+    // 循环处理缓冲区中的所有完整协议包（处理粘包）
+    // 限制单次最多处理10个包，防止极端情况下阻塞主线程
+    const int maxPacketsPerCall = 10;
+    int processedCount = 0;
+    
+    while (processedCount < maxPacketsPerCall) {
+        QByteArray buffer;
+        {
+            QMutexLocker locker(&m_mutex);
+            buffer = m_receiveBuffer;
+        }
+        
+        // 最小包长度: STX(2) + CTRL(1) + LEN(2) + SEQ(2) + CMD(1) + CRC(2) = 10
+        if (buffer.size() < 10) {
+            break;
+        }
+        
+        // 查找帧头 0x55 0x66
+        int startPos = -1;
+        for (int i = 0; i < buffer.size() - 1; ++i) {
+            if (static_cast<quint8>(buffer[i]) == 0x55 && 
+                static_cast<quint8>(buffer[i + 1]) == 0x66) {
+                startPos = i;
+                break;
+            }
+        }
+        
+        if (startPos < 0) {
+            // 没有找到帧头，清空缓冲区
+            QMutexLocker locker(&m_mutex);
+            m_receiveBuffer.clear();
+            break;
+        }
+        
+        // 丢弃帧头之前的数据
+        if (startPos > 0) {
+            QMutexLocker locker(&m_mutex);
+            m_receiveBuffer.remove(0, startPos);
+            buffer = m_receiveBuffer;
+        }
+        
+        // 检查是否有足够的数据读取长度字段
+        if (buffer.size() < 5) {
+            break;  // 等待更多数据
+        }
+        
+        // 读取LEN (小端序, 位于第3-4字节)
+        quint16 payloadLen = static_cast<quint8>(buffer[3]) | 
+                            (static_cast<quint8>(buffer[4]) << 8);
+        
+        // 完整包长度: STX(2) + CTRL(1) + LEN(2) + SEQ(2) + CMD(1) + DATA(payloadLen) + CRC(2)
+        int packetLen = 10 + payloadLen;
+        
+        if (buffer.size() < packetLen) {
+            break;  // 等待更多数据
+        }
+        
+        // 提取一个完整的协议包
+        QByteArray packet = buffer.left(packetLen);
+        
+        // 从缓冲区移除已处理的数据
+        {
+            QMutexLocker locker(&m_mutex);
+            m_receiveBuffer.remove(0, packetLen);
+        }
+        
+        // 处理这个包
+        processPacket(packet);
+        ++processedCount;
+    }
+    
+    // 如果还有未处理的数据，延迟继续处理
+    {
+        QMutexLocker locker(&m_mutex);
+        if (!m_receiveBuffer.isEmpty() && m_receiveBuffer.size() >= 10) {
+            QMetaObject::invokeMethod(this, "processBuffer", Qt::QueuedConnection);
+        }
     }
 }
 
@@ -330,14 +462,17 @@ void HardwareAITracker::processPacket(const QByteArray& packet)
     QByteArray payload;
     
     if (!AITrackingCodec::parsePacket(packet, cmdId, payload)) {
-        qCDebug(hardwareAITracker) << "数据包解析失败或CRC校验失败";
+        qCDebug(hardwareAITracker) << "数据包解析失败或CRC校验失败，原始数据:" << packet.toHex(' ');
         return;
     }
     
-    qCDebug(hardwareAITracker) << "解析数据包: cmdId=" << cmdId << "payload=" << payload.size() << "字节";
+    qCDebug(hardwareAITracker) << "解析数据包: cmdId=0x" << QString::number(cmdId, 16).toUpper() 
+                               << "(" << cmdId << ") payload=" << payload.size() << "字节";
     
     switch (cmdId) {
     case AITrackingCodec::CMD_AI_COORD_STREAM: {
+        qCDebug(hardwareAITracker) << "收到坐标流数据 CMD 0x0A";
+        // 跟踪坐标流数据（包含目标位置和跟踪状态）
         AITrackingTargetInfo target;
         if (AITrackingCodec::parseTrackingCoordStream(payload, target)) {
             {
@@ -379,6 +514,52 @@ void HardwareAITracker::processPacket(const QByteArray& packet)
         break;
     }
     
+    case AITrackingCodec::CMD_AI_GET_AI_MODE: {
+        // AI模式状态响应
+        quint8 status = 0;
+        if (AITrackingCodec::parseGetAIModeResponse(payload, status)) {
+            bool enabled = (status == 1);
+            qCDebug(hardwareAITracker) << "AI模式状态:" << (enabled ? "开启" : "关闭");
+            emit aiModeStatusReceived(enabled);
+        }
+        break;
+    }
+    
+    case AITrackingCodec::CMD_AI_GET_TRACKING_STATE: {
+        // 跟踪状态响应 (0:无目标 1:正在跟踪)
+        quint8 status = 0;
+        if (AITrackingCodec::parseGetTrackingStateResponse(payload, status)) {
+            bool isTracking = (status == 1);
+            qCDebug(hardwareAITracker) << "跟踪状态:" << (isTracking ? "正在跟踪" : "无目标");
+            emit trackingStatusReceived(isTracking);
+            
+            // 根据查询结果更新状态
+            if (isTracking && m_state != AITrackingState::Tracking) {
+                setState(AITrackingState::Tracking);
+            } else if (!isTracking) {
+                // 无目标状态，不更新坐标（保留原有跟踪框）
+                // 只更新内部状态
+                if (m_state == AITrackingState::Recognizing) {
+                    // 识别中但查询显示无目标，可能目标丢失
+                    setState(AITrackingState::TrackingLost);
+                }
+            }
+        }
+        break;
+    }
+    
+    case AITrackingCodec::CMD_AI_GET_STREAM_STATUS: {
+        // 坐标流状态响应 (0:关闭 1:输出中 2:AI识别未开启 3:跟踪目标未开启)
+        quint8 status = 0;
+        if (AITrackingCodec::parseGetStreamStatusResponse(payload, status)) {
+            qCDebug(hardwareAITracker) << "坐标流状态:" << status 
+                                       << "(0:关闭 1:输出中 2:AI未开启 3:跟踪未开启)";
+            emit streamStatusReceived(status);
+        }
+        break;
+    }
+    
+    case AITrackingCodec::CMD_AI_SET_AI_MODE:
     case AITrackingCodec::CMD_AI_SET_TRACKING_TARGET:
     case AITrackingCodec::CMD_AI_SET_STREAM_STATUS:
         qCDebug(hardwareAITracker) << "收到命令响应: cmdId=" << cmdId;
@@ -414,6 +595,84 @@ void HardwareAITracker::resetTimeoutTimer()
         m_timeoutTimer->stop();
         m_timeoutTimer->start();
     }
+}
+
+// ========== 主动查询命令 ==========
+
+bool HardwareAITracker::requestTrackingState()
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_initialized || !m_connected) {
+        return false;
+    }
+    
+    QByteArray command = AITrackingCodec::buildGetTrackingStateCommand(m_sequenceNumber++);
+    locker.unlock();
+    
+    return sendCommand(command);
+}
+
+bool HardwareAITracker::requestStreamStatus()
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_initialized || !m_connected) {
+        return false;
+    }
+    
+    QByteArray command = AITrackingCodec::buildGetStreamStatusCommand(m_sequenceNumber++);
+    locker.unlock();
+    
+    return sendCommand(command);
+}
+
+bool HardwareAITracker::requestAIMode()
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_initialized || !m_connected) {
+        return false;
+    }
+    
+    QByteArray command = AITrackingCodec::buildGetAIModeCommand(m_sequenceNumber++);
+    locker.unlock();
+    
+    return sendCommand(command);
+}
+
+// ========== 定时查询 ==========
+
+void HardwareAITracker::startPolling()
+{
+    if (m_pollTimer && !m_pollTimer->isActive()) {
+        m_pollTimer->start();
+        qCDebug(hardwareAITracker) << "开始定时查询跟踪状态";
+    }
+}
+
+void HardwareAITracker::stopPolling()
+{
+    if (m_pollTimer && m_pollTimer->isActive()) {
+        m_pollTimer->stop();
+        qCDebug(hardwareAITracker) << "停止定时查询";
+    }
+}
+
+void HardwareAITracker::onPollTimer()
+{
+    // 交替查询跟踪状态和坐标流状态
+    static int pollCounter = 0;
+    
+    if (pollCounter % 2 == 0) {
+        // 查询跟踪状态
+        requestTrackingState();
+    } else {
+        // 查询坐标流状态（会包含目标坐标）
+        requestStreamStatus();
+    }
+    
+    pollCounter++;
 }
 
 } // namespace RCS

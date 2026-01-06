@@ -29,7 +29,7 @@ struct JoystickHardwareParams {
     int longPressTime = 1000;         // 长按检测时间 (ms)
     bool requireLongPress = false;    // 是否需要长按才触发（true=长按才发信号，false=按下即发信号）
     double deadzone = 0.1;            // 轴死区值 (0.0-0.5)，小于此值的轴输入视为0
-    QString usbPort;                  // USB端口标识 (如 "3-2", "3-3")
+    QStringList usbPort;                  // USB端口标识 (如 "3-2", "3-3")
 };
 
 /**
@@ -122,8 +122,8 @@ private:
     bool m_hotplugBusy = false;
     // 硬件参数配置
     QMap<int, JoystickHardwareParams> m_hardwareParams;  // key: joystickId
-    QString m_leftUsbPort = "3-2";   // 左手柄USB端口（可配置）
-    QString m_rightUsbPort = "3-3";  // 右手柄USB端口（可配置）
+    QStringList m_leftUsbPort;   // 左手柄USB端口（可配置）
+    QStringList m_rightUsbPort;  // 右手柄USB端口（可配置）
 
     // ========== 内部方法 ==========
     // 管理按钮状态与长按

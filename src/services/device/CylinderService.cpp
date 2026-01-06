@@ -67,8 +67,24 @@ bool CylinderService::doStart()
 {
     logInfo("启动油缸服务");
     
+    // 如果数据回调已被取消（登出后重新登录的情况），需要重新注册
+    if (m_cylinderDataCallbackId.isEmpty() && m_communicationService) {
+        m_cylinderDataCallbackId = m_communicationService->registerCylinderDataCallback(
+            [this](const QString& connectionId, const QList<ProtocolDataUnit>& units) {
+                onCylinderDataReceived(connectionId, units);
+            }
+        );
+        logInfo(QString("油缸数据回调已重新注册: %1").arg(m_cylinderDataCallbackId));
+    }
+    
     // 启动批量刷新定时器
     startFlushTimer();
+    
+    // 清空串口连接ID，等待电机服务提供
+    m_serialConnectionId.clear();
+    
+    // 检查串口连接状态
+    logInfo("油缸服务启动，等待电机服务提供串口连接ID");
     
     logInfo("油缸服务已启动，可以开始控制油缸");
     
@@ -80,6 +96,16 @@ void CylinderService::doStop()
 {
     logInfo("停止油缸服务");
     
+    // 取消油缸数据回调，防止服务停止后仍收到数据
+    if (m_communicationService && !m_cylinderDataCallbackId.isEmpty()) {
+        m_communicationService->unregisterDeviceDataCallback(m_cylinderDataCallbackId);
+        m_cylinderDataCallbackId.clear();
+        logDebug("油缸数据回调已取消");
+    }
+    
+    // 停止批量刷新定时器
+    stopFlushTimer();
+    
     // 停止所有油缸
     QMutexLocker locker(&m_mutex);
     for (auto it = m_cylinders.begin(); it != m_cylinders.end(); ++it) {
@@ -87,9 +113,6 @@ void CylinderService::doStop()
         stopCylinder(it.key());
         locker.relock();
     }
-    
-    // 停止批量刷新定时器
-    stopFlushTimer();
     
     logInfo("油缸服务已停止");
     
@@ -120,6 +143,21 @@ void CylinderService::setCommunicationService(CommunicationService* communicatio
 {
     m_communicationService = communicationService;
     logDebug("CommunicationService 已注入");
+}
+
+void CylinderService::setSerialConnectionId(const QString& connectionId)
+{
+    if (connectionId.isEmpty()) {
+        qCWarning(cylinderService) << "[CylinderService] 尝试设置空的串口连接ID";
+        return;
+    }
+    
+    if (m_serialConnectionId != connectionId) {
+        QString oldId = m_serialConnectionId;
+        m_serialConnectionId = connectionId;
+        qCInfo(cylinderService) << "[CylinderService] 串口连接ID已设置:" << connectionId 
+                                << "(之前:" << (oldId.isEmpty() ? "空" : oldId) << ")";
+    }
 }
 
 
@@ -537,7 +575,7 @@ void CylinderService::parseCylinderFeedback(quint8 cylinderId, const QByteArray&
     // 解析反馈数据
     auto result = CylinderCodec::parseFeedback(data);
     if (!result.has_value()) {
-        qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "反馈数据解析失败";
+        // qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "反馈数据解析失败";
         return;
     }
     
