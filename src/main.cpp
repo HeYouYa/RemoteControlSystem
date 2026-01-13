@@ -12,6 +12,15 @@ Q_LOGGING_CATEGORY(mainLog, "RCS.Main")
  */
 int main(int argc, char *argv[])
 {
+    // 启用 Qt 虚拟键盘（必须在创建 QApplication 之前设置）
+    qputenv("QT_IM_MODULE", QByteArray("qtvirtualkeyboard"));
+    
+    // 设置虚拟键盘支持的语言：只保留英文和中文拼音
+    qputenv("QT_VIRTUALKEYBOARD_LAYOUT", QByteArray("en_US,zh_CN"));
+    
+    // 设置虚拟键盘缩放比例
+    qputenv("QT_SCALE_FACTOR", QByteArray("1.0"));
+    
     // 创建应用程序实例
     QApplication app(argc, argv);
     

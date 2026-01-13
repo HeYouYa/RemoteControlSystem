@@ -161,6 +161,8 @@ Rectangle {
                             text: ""
                             selectByMouse: true
                             enabled: !viewModel || !viewModel.isLoggingIn
+                            // 禁用自动大写和自动补全
+                            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                             
                             Keys.onReturnPressed: passwordField.forceActiveFocus()
                         }
@@ -184,6 +186,8 @@ Rectangle {
                             echoMode: showPasswordCheckBox.checked ? TextInput.Normal : TextInput.Password
                             selectByMouse: true
                             enabled: !viewModel || !viewModel.isLoggingIn
+                            // 禁用自动大写和自动补全
+                            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                             
                             Keys.onReturnPressed: loginButton.clicked()
                         }

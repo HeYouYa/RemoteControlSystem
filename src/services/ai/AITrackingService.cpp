@@ -2,7 +2,7 @@
 #include "HardwareAITracker.h"
 #include "SoftwareAITracker.h"
 #include "../communication/CommunicationService.h"
-#include "../device/CameraService.h"
+#include "../device/CameraService.h"  // 仅用于软件跟踪器的云台状态反馈
 #include "../../application/error/ErrorCode.h"
 #include "../../common/types/CoreTypes.h"
 
@@ -29,10 +29,10 @@ void AITrackingService::setCommunicationService(CommunicationService* service)
     qCDebug(aiTrackingService) << "CommunicationService 已注入";
 }
 
-void AITrackingService::setCameraService(CameraService* service)
+void AITrackingService::setCameraServiceForSoftwareTracker(CameraService* service)
 {
-    m_cameraService = service;
-    qCDebug(aiTrackingService) << "CameraService 已注入";
+    m_cameraServiceForSoftware = service;
+    qCDebug(aiTrackingService) << "CameraService 已注入（仅用于软件跟踪器云台状态反馈）";
 }
 
 // ========== BaseService生命周期方法 ==========
@@ -220,9 +220,9 @@ bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareT
     tracker->setAckFailFallbackCount(config.ackFailFallbackCount);
     tracker->setCameraId(cameraId);
     
-    // 注入相机服务
-    if (m_cameraService) {
-        tracker->setCameraService(m_cameraService);
+    // 注入相机服务（用于获取云台姿态反馈）
+    if (m_cameraServiceForSoftware) {
+        tracker->setCameraService(m_cameraServiceForSoftware);
     }
     
     // 初始化跟踪器
@@ -318,7 +318,7 @@ bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const
     
     QMutexLocker locker(&m_mutex);
     
-    // Requirements: 5.2 - 将startTracking调用路由到SoftwareAITracker
+    // 将startTracking调用路由到SoftwareAITracker
     // 先检查软件跟踪器
     auto softIt = m_softwareTrackers.find(cameraId);
     if (softIt != m_softwareTrackers.end()) {
@@ -367,11 +367,18 @@ bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const
         return false;
     }
     
+    // ⭐ 目标自动居中功能
+    // 发射居中请求信号，由 CameraService 处理
+    // 注意：居中逻辑现在由调用方（CameraTrackingController）在调用前处理
+    // 这里直接使用传入的 bbox 进行跟踪
+    qCInfo(aiTrackingService) << "📍 启动硬件跟踪（居中由 CameraTrackingController 处理）";
+    
     // 坐标转换：视频坐标 -> AI模块坐标
     QRectF aiBbox = CoordinateConverter::videoToAI(bbox, videoSize);
     qCDebug(aiTrackingService) << "坐标转换: 视频" << bbox << "-> AI" << aiBbox;
     
     // 启动跟踪
+    qCInfo(aiTrackingService) << "📍 发送跟踪指令到AI模块...";
     bool result = tracker->startTracking(aiBbox);
     if (!result) {
         qCWarning(aiTrackingService) << "启动跟踪失败";
@@ -380,12 +387,11 @@ bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const
         return false;
     }
     
-    // 启动跟踪成功后，启用跟踪坐标流（必须在设置跟踪目标之后）
-    qCInfo(aiTrackingService) << "准备启用跟踪坐标流...";
+    // 启动跟踪成功后，启用跟踪坐标流
+    qCInfo(aiTrackingService) << "📍 启用跟踪坐标流...";
     bool streamResult = tracker->enableTrackingStream(true);
     if (!streamResult) {
         qCWarning(aiTrackingService) << "⚠️ 启用跟踪坐标流失败！";
-        // 继续执行，因为可以通过定时查询获取状态
     } else {
         qCInfo(aiTrackingService) << "✅ 跟踪坐标流已启用";
     }
@@ -465,17 +471,8 @@ bool AITrackingService::stopTracking(quint8 cameraId)
         bool result = tracker->stopTracking();
         if (result) {
             // Requirements: 4.2 - 将相机控制模式切换回Manual
-            // 通过CameraService恢复手动控制模式
-            if (m_cameraService) {
-                // 发送停止云台命令确保云台停止
-                GimbalControl stopControl;
-                stopControl.cameraId = cameraId;
-                stopControl.panSpeed = 0.0f;
-                stopControl.tiltSpeed = 0.0f;
-                stopControl.zoomSpeed = 0.0f;
-                stopControl.stop = true;
-                m_cameraService->controlGimbal(cameraId, stopControl);
-            }
+            // 通过信号通知 CameraService 停止云台
+            emit gimbalStopRequested(cameraId);
             
             logInfo("停止软件跟踪成功", QString("cameraId=%1").arg(cameraId));
         } else {
@@ -503,17 +500,9 @@ bool AITrackingService::stopTracking(quint8 cameraId)
     tracker->enableTrackingStream(false);
     
     // Requirements: 4.2 - 将相机控制模式切换回Manual
-    if (result && m_cameraService) {
-        GimbalControl stopControl;
-        stopControl.cameraId = cameraId;
-        stopControl.panSpeed = 0.0f;
-        stopControl.tiltSpeed = 0.0f;
-        stopControl.zoomSpeed = 0.0f;
-        stopControl.stop = true;
-        m_cameraService->controlGimbal(cameraId, stopControl);
-    }
-    
+    // 通过信号通知 CameraService 停止云台
     if (result) {
+        emit gimbalStopRequested(cameraId);
         logInfo("停止跟踪成功", QString("cameraId=%1").arg(cameraId));
     } else {
         logWarning("停止跟踪失败", QString("cameraId=%1").arg(cameraId));
@@ -749,16 +738,16 @@ void AITrackingService::connectSoftwareTrackerSignals(SoftwareAITracker* tracker
             this, &AITrackingService::onSoftwareTrackerError,
             Qt::QueuedConnection);
     
-    // 连接云台控制请求信号到CameraService
-    if (m_cameraService) {
-        connect(tracker, &SoftwareAITracker::requestSetGimbalAttitude,
-                m_cameraService, &CameraService::setGimbalAttitude,
-                Qt::QueuedConnection);
-        // 速度控制需要通过wrapper转换参数
-        connect(tracker, &SoftwareAITracker::requestSetGimbalSpeed,
-                this, &AITrackingService::onRequestSetGimbalSpeed,
-                Qt::QueuedConnection);
-    }
+    // 软件跟踪器的云台控制请求通过 AITrackingService 中继为信号
+    // 速度控制通过 onRequestSetGimbalSpeed 转发
+    connect(tracker, &SoftwareAITracker::requestSetGimbalSpeed,
+            this, &AITrackingService::onRequestSetGimbalSpeed,
+            Qt::QueuedConnection);
+    
+    // 角度控制（AnglePreferred 模式）通过 onRequestSetGimbalAttitude 转发
+    connect(tracker, &SoftwareAITracker::requestSetGimbalAttitude,
+            this, &AITrackingService::onRequestSetGimbalAttitude,
+            Qt::QueuedConnection);
 }
 
 // ========== 软件跟踪器信号处理槽 ==========
@@ -844,20 +833,28 @@ void AITrackingService::onSoftwareTrackerError(const QString& error)
 
 void AITrackingService::onRequestSetGimbalSpeed(quint8 cameraId, float panSpeed, float tiltSpeed)
 {
-    if (!m_cameraService) {
-        qCWarning(aiTrackingService) << "CameraService未注入，无法发送云台速度命令";
-        return;
+    qCDebug(aiTrackingService) << "[onRequestSetGimbalSpeed] 云台速度控制请求:"
+                               << "cameraId=" << cameraId
+                               << "panSpeed=" << panSpeed
+                               << "tiltSpeed=" << tiltSpeed;
+    
+    // 通过信号发送云台控制请求（由 CameraService 连接处理）
+    if (panSpeed == 0.0f && tiltSpeed == 0.0f) {
+        emit gimbalStopRequested(cameraId);
+    } else {
+        emit gimbalSpeedControlRequested(cameraId, panSpeed, tiltSpeed);
     }
+}
+
+void AITrackingService::onRequestSetGimbalAttitude(quint8 cameraId, float pitch, float yaw)
+{
+    qCDebug(aiTrackingService) << "[onRequestSetGimbalAttitude] 云台角度控制请求:"
+                               << "cameraId=" << cameraId
+                               << "pitch=" << pitch
+                               << "yaw=" << yaw;
     
-    // 转换为GimbalControl结构
-    GimbalControl control;
-    control.cameraId = cameraId;
-    control.panSpeed = panSpeed;
-    control.tiltSpeed = tiltSpeed;
-    control.zoomSpeed = 0.0f;
-    control.stop = (panSpeed == 0.0f && tiltSpeed == 0.0f);
-    
-    m_cameraService->controlGimbal(cameraId, control);
+    // 通过信号发送云台角度控制请求（由 CameraService 连接处理）
+    emit gimbalAttitudeControlRequested(cameraId, pitch, yaw);
 }
 
 quint8 AITrackingService::findCameraIdBySoftwareTracker(SoftwareAITracker* tracker) const
@@ -946,6 +943,28 @@ void AITrackingService::onVideoFrameReady(quint8 cameraId, const QImage& frame)
     QMetaObject::invokeMethod(tracker, "processFrame",
                               Qt::QueuedConnection,
                               Q_ARG(QImage, frame));
+}
+
+// ========== 居中操作回调 ==========
+
+void AITrackingService::onCenterTargetCompleted(quint8 cameraId, bool success, 
+                                                const QRectF& adjustedBbox,
+                                                float actualDeltaPitch, float actualDeltaYaw,
+                                                const QString& errorMessage)
+{
+    qCInfo(aiTrackingService) << "[onCenterTargetCompleted] 居中操作完成:"
+                              << "cameraId=" << cameraId
+                              << "success=" << success
+                              << "adjustedBbox=" << adjustedBbox
+                              << "deltaPitch=" << actualDeltaPitch
+                              << "deltaYaw=" << actualDeltaYaw;
+    
+    if (!success) {
+        qCWarning(aiTrackingService) << "居中操作失败:" << errorMessage;
+    }
+    
+    // 注意：当前设计中居中操作由 CameraTrackingController 同步处理
+    // 此回调主要用于未来的异步居中流程
 }
 
 } // namespace RCS

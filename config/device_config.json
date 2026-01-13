@@ -5,7 +5,10 @@
                 "enabled": true,
                 "ip": "192.168.144.60",
                 "port": 37260,
-                "type": "hardware"
+                "type": "hardware",
+                "auto_center_target": true,
+                "center_threshold_deg": 5.0,
+                "centering_timeout_ms": 3000
             },
             "camera_id": 1,
             "codec": "h265",

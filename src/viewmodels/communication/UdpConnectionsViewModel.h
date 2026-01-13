@@ -24,7 +24,6 @@ class CommunicationService;
  * - 通信统计（发送/接收字节数、数据报数、错误数）
  * - 配置序列化（JSON）
  * 
- * Requirements: 4.1, 4.5, 4.6, 5.1-5.6, 6.1-6.5, 7.1-7.4, 8.1-8.3
  */
 class UdpConnectionsViewModel : public BaseMultiDeviceViewModel
 {
@@ -125,6 +124,17 @@ public:
      */
     Q_INVOKABLE bool sendDatagram(int index, const QByteArray& data, 
                                    const QString& address, int port);
+    
+    /**
+     * @brief 发送数据报到指定地址（QString 版本，用于 QML）
+     * @param index 连接索引
+     * @param data 要发送的数据（QString，会转换为 Latin1 以保留二进制数据）
+     * @param address 目标地址
+     * @param port 目标端口
+     * @return 发送是否成功
+     */
+    Q_INVOKABLE bool sendDatagramString(int index, const QString& data, 
+                                        const QString& address, int port);
     
     // ========== 统计管理 ==========
     

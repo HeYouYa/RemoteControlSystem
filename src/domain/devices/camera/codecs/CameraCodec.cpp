@@ -249,27 +249,33 @@ QByteArray CameraCodec::buildRebootPayload(bool rebootCamera, bool rebootGimbal)
     return payload;
 }
 
-QByteArray CameraCodec::buildSetGimbalAttitudePayload(float pitchDeg, float yawDeg, float rollDeg)
+QByteArray CameraCodec::buildSetGimbalAttitudePayload(float pitchDeg, float yawDeg, float /*rollDeg*/)
 {
     QByteArray payload;
     
+    // A8Mini 物理角度 → 原始协议角度转换
+    // 物理定义：pitch ∈ [-25, 90]，-25=向下，0=水平，90=向上
+    // 协议格式：需发送取反值，即 raw_pitch = -physical_pitch
+    // 例如：physical -25° → 发送 +25 → 相机反馈 -155°
+    //      physical +80° → 发送 -80 → 相机反馈 +100°
+    float rawPitch = -pitchDeg;
+    float rawYaw = yawDeg;  // yaw 不需要转换
+    
     // Convert degrees to 0.1°/LSB units (int16, little-endian)
-    // Protocol format: Pitch(int16) + Yaw(int16) + Roll(int16)
-    qint16 pitchRaw = static_cast<qint16>(qRound(pitchDeg * 10.0f));
-    qint16 yawRaw = static_cast<qint16>(qRound(yawDeg * 10.0f));
-    qint16 rollRaw = static_cast<qint16>(qRound(rollDeg * 10.0f));
+    // 协议格式: Yaw(int16) + Pitch(int16)  【注意：yaw在前，pitch在后】
+    // 角度精度为1位小数，eg：指定yaw 60.5度，则yaw字段需设置为605
+    qint16 yawRaw = static_cast<qint16>(qRound(rawYaw * 10.0f));
+    qint16 pitchRaw = static_cast<qint16>(qRound(rawPitch * 10.0f));
     
-    // Pitch (little-endian)
-    payload.append(static_cast<char>(pitchRaw & 0xFF));
-    payload.append(static_cast<char>((pitchRaw >> 8) & 0xFF));
-    
-    // Yaw (little-endian)
+    // Yaw (little-endian) - 协议要求yaw在前
     payload.append(static_cast<char>(yawRaw & 0xFF));
     payload.append(static_cast<char>((yawRaw >> 8) & 0xFF));
     
-    // Roll (little-endian)
-    payload.append(static_cast<char>(rollRaw & 0xFF));
-    payload.append(static_cast<char>((rollRaw >> 8) & 0xFF));
+    // Pitch (little-endian) - 协议要求pitch在后
+    payload.append(static_cast<char>(pitchRaw & 0xFF));
+    payload.append(static_cast<char>((pitchRaw >> 8) & 0xFF));
+    
+    // 注意：0x0E发送只需要 yaw + pitch (4字节)，协议不要求发送roll
     
     return payload;
 }
@@ -277,28 +283,56 @@ QByteArray CameraCodec::buildSetGimbalAttitudePayload(float pitchDeg, float yawD
 bool CameraCodec::parseGimbalAttitudeAck(const QByteArray& payload, 
                                           float& pitchOut, float& yawOut, float& rollOut)
 {
-    // ACK payload format: Pitch(int16) + Yaw(int16) + Roll(int16), 0.1°/LSB, little-endian
-    // Minimum payload size: 6 bytes
+    // 0x0D (GET_GIMBAL_ATTITUDE) ACK 返回格式（12字节）:
+    //   int16_t yaw           - 偏航角度
+    //   int16_t pitch         - 俯仰角度
+    //   int16_t roll          - 横滚角度
+    //   int16_t yaw_velocity  - 陀螺仪偏航角速度 (忽略)
+    //   int16_t pitch_velocity- 陀螺仪俯仰角速度 (忽略)
+    //   int16_t roll_velocity - 陀螺仪横滚角速度 (忽略)
+    //
+    // 0x0E (SET_GIMBAL_ATTITUDE) ACK 返回格式（6字节）:
+    //   int16_t yaw           - 当前偏航角度
+    //   int16_t pitch         - 当前俯仰角度
+    //   int16_t roll          - 当前横滚角度
+    //
+    // 注：返回的角度除以10后为实际角度，精度为1位小数
+    // Minimum payload size: 6 bytes (只解析姿态角度，不需要角速度)
     if (payload.size() < 6) {
         return false;
     }
     
-    // Parse Pitch (little-endian, signed)
-    qint16 pitchRaw = static_cast<quint8>(payload[0]) | 
-                      (static_cast<qint8>(payload[1]) << 8);
+    // Parse Yaw (little-endian, signed) - 在前
+    qint16 yawRaw = static_cast<quint8>(payload[0]) | 
+                    (static_cast<qint8>(payload[1]) << 8);
     
-    // Parse Yaw (little-endian, signed)
-    qint16 yawRaw = static_cast<quint8>(payload[2]) | 
-                    (static_cast<qint8>(payload[3]) << 8);
+    // Parse Pitch (little-endian, signed) - 在中
+    qint16 pitchRaw = static_cast<quint8>(payload[2]) | 
+                      (static_cast<qint8>(payload[3]) << 8);
     
-    // Parse Roll (little-endian, signed)
+    // Parse Roll (little-endian, signed) - 在后
     qint16 rollRaw = static_cast<quint8>(payload[4]) | 
                      (static_cast<qint8>(payload[5]) << 8);
     
-    // Convert from 0.1°/LSB to degrees
-    pitchOut = pitchRaw / 10.0f;
-    yawOut = yawRaw / 10.0f;
-    rollOut = rollRaw / 10.0f;
+    // Convert from 0.1°/LSB to degrees (除以10)
+    float rawPitch = pitchRaw / 10.0f;
+    float rawYaw = yawRaw / 10.0f;
+    float rawRoll = rollRaw / 10.0f;
+    
+    // A8Mini 原始协议角度 → 物理角度转换
+    // 相机反馈范围：pitch ∈ [-155到-180] ∪ [180到90]
+    // 物理角度范围：pitch ∈ [-25, 90]，-25=向下，0=水平，90=向上
+    // 转换公式：
+    //   若 raw >= 0:  physical = 180 - raw  (反馈180→物理0, 反馈90→物理90)
+    //   若 raw < 0:   physical = -180 - raw (反馈-155→物理-25, 反馈-160→物理-20)
+    if (rawPitch >= 0.0f) {
+        pitchOut = 180.0f - rawPitch;
+    } else {
+        pitchOut = -180.0f - rawPitch;
+    }
+    
+    yawOut = rawYaw;    // yaw 不需要转换
+    rollOut = rawRoll;  // roll 不需要转换
     
     return true;
 }

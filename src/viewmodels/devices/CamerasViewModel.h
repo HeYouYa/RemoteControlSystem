@@ -224,14 +224,12 @@ public:
     /**
      * @brief 重启云台
      * @param cameraId 相机ID (1-2)
-     * Requirements: 5.6
      */
     Q_INVOKABLE void rebootGimbal(int cameraId);
     
     /**
      * @brief 刷新设备信息
      * @param cameraId 相机ID (1-2)
-     * Requirements: 6.2
      */
     Q_INVOKABLE void refreshDeviceInfo(int cameraId);
     
@@ -286,7 +284,7 @@ public:
      */
     Q_INVOKABLE QVariantMap getTrackingBox(int cameraId) const;
     
-    // ========== 当前活动相机跟踪属性访问器 (Requirements: 7.1, 7.2, 7.3, 7.4) ==========
+    // ========== 当前活动相机跟踪属性访问器 ==========
     
     /**
      * @brief 检查当前活动相机是否正在跟踪

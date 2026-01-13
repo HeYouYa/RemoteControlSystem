@@ -73,6 +73,12 @@ SOURCES += \
     $$PWD/src/services/device/MotorService.cpp \
     $$PWD/src/services/device/CylinderService.cpp \
     $$PWD/src/services/device/CameraService.cpp \
+    $$PWD/src/services/device/camera/GimbalController.cpp \
+    $$PWD/src/services/device/camera/VideoStreamController.cpp \
+    $$PWD/src/services/device/camera/CameraResponseParser.cpp \
+    $$PWD/src/services/device/camera/CameraCommandController.cpp \
+    $$PWD/src/services/device/camera/CameraTrackingController.cpp \
+    $$PWD/src/services/device/camera/CameraConnectionController.cpp \
     $$PWD/src/services/device/workers/VideoDecoderWorker.cpp \
     $$PWD/src/services/device/workers/VideoEncoderTask.cpp \
     # 服务层 - 用户服务
@@ -166,6 +172,14 @@ HEADERS += \
     $$PWD/src/services/device/MotorService.h \
     $$PWD/src/services/device/CylinderService.h \
     $$PWD/src/services/device/CameraService.h \
+    $$PWD/src/services/device/camera/GimbalController.h \
+    $$PWD/src/services/device/camera/VideoStreamController.h \
+    $$PWD/src/services/device/camera/GimbalLimits.h \
+    $$PWD/src/services/device/camera/CoordinateTransform.h \
+    $$PWD/src/services/device/camera/CameraResponseParser.h \
+    $$PWD/src/services/device/camera/CameraCommandController.h \
+    $$PWD/src/services/device/camera/CameraTrackingController.h \
+    $$PWD/src/services/device/camera/CameraConnectionController.h \
     $$PWD/src/services/device/workers/VideoDecoderWorker.h \
     $$PWD/src/services/device/workers/VideoEncoderTask.h \
     # 服务层 - 用户服务

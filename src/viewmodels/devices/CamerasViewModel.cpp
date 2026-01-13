@@ -751,6 +751,13 @@ void CamerasViewModel::onCameraStateChanged(quint8 cameraId, const CameraInfo& i
     
     // 判断连接状态
     bool isConnected = (info.connectionState == CameraConnectionState::Online);
+    bool isStreaming = (info.videoState == VideoState::Playing || 
+                        info.videoState == VideoState::Recording);
+    
+    qDebug() << "[CamerasViewModel] onCameraStateChanged: cameraId=" << cameraId
+             << "videoState=" << static_cast<int>(info.videoState)
+             << "streamState=" << static_cast<int>(info.streamState)
+             << "isStreaming=" << isStreaming;
     
     QVariantMap stateMap;
     stateMap[QStringLiteral("deviceId")] = deviceIndex;
@@ -759,8 +766,7 @@ void CamerasViewModel::onCameraStateChanged(quint8 cameraId, const CameraInfo& i
     stateMap[QStringLiteral("name")] = QString("相机%1").arg(cameraId);
     stateMap[QStringLiteral("connectionState")] = connectionStateToString(info.connectionState);
     stateMap[QStringLiteral("videoState")] = videoStateToString(info.videoState);
-    stateMap[QStringLiteral("isStreaming")] = (info.videoState == VideoState::Playing || 
-                                                info.videoState == VideoState::Recording);
+    stateMap[QStringLiteral("isStreaming")] = isStreaming;
     stateMap[QStringLiteral("isRecording")] = (info.videoState == VideoState::Recording);
     stateMap[QStringLiteral("currentFps")] = static_cast<int>(info.currentFps);
     stateMap[QStringLiteral("pan")] = static_cast<double>(info.currentPan);

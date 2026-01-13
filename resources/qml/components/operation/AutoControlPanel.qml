@@ -218,7 +218,7 @@ Rectangle {
                 
                 Text {
                     text: "🤖"
-                    font.pixelSize: 16
+                    font.pixelSize: 18
                     color: "#ffffff"
                 }
                 
@@ -226,14 +226,14 @@ Rectangle {
                     Layout.fillWidth: true
                     text: "自动控制面板"
                     color: "#ffffff"
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                     font.bold: true
                 }
                 
                 Rectangle {
-                    width: 12
-                    height: 12
-                    radius: 6
+                    width: 16
+                    height: 16
+                    radius: 8
                     color: getStateColor()
                     border.width: 1
                     border.color: "#ffffff"
@@ -243,7 +243,7 @@ Rectangle {
                 Text {
                     text: getStateText()
                     color: "#ffffff"
-                    font.pixelSize: 11
+                    font.pixelSize: 16
                     font.bold: true
                 }
             }

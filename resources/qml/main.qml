@@ -2,6 +2,8 @@ import QtQuick 2.12
 import QtQuick.Controls 2.12
 import QtQuick.Layouts 1.12
 import QtQuick.Window 2.12
+import QtQuick.VirtualKeyboard 2.15
+import QtQuick.VirtualKeyboard.Settings 2.15
 import "qrc:/qml/views"
 import "qrc:/qml/views/developer"
 import "qrc:/qml/views/settings"
@@ -12,6 +14,12 @@ ApplicationWindow {
     
     // 窗口属性
     title: appName + " - " + appVersion
+    
+    // 虚拟键盘设置：只支持英文和中文，默认小写
+    Component.onCompleted: {
+        VirtualKeyboardSettings.activeLocales = ["en_US", "zh_CN"]
+        VirtualKeyboardSettings.locale = "en_US"
+    }
     width: 1920
     height: 1080
     minimumWidth: 1024
@@ -389,6 +397,45 @@ ApplicationWindow {
             } else {
                 globalNotificationDialog.showError(code, level, message, context)
             }
+        }
+    }
+    
+    // ==================== Qt 虚拟键盘 ====================
+    // 当 TextField/TextInput 获得焦点时自动弹出，失去焦点时自动隐藏
+    
+    InputPanel {
+        id: virtualKeyboard
+        z: 1000
+        width: mainWindow.width * 0.65
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: active ? mainWindow.height - height : mainWindow.height
+        
+        transform: Scale {
+            origin.x: virtualKeyboard.width / 2
+            origin.y: virtualKeyboard.height
+            xScale: 0.65
+            yScale: 0.65
+        }
+        
+        Behavior on y {
+            NumberAnimation {
+                duration: 200
+                easing.type: Easing.InOutQuad
+            }
+        }
+    }
+    
+    // 点击键盘外部区域时隐藏键盘
+    MouseArea {
+        id: keyboardDismissArea
+        anchors.fill: parent
+        visible: virtualKeyboard.active
+        z: 999
+        propagateComposedEvents: true
+        onPressed: function(mouse) {
+            // 隐藏键盘，但让事件继续传递给下面的控件
+            Qt.inputMethod.hide()
+            mouse.accepted = false
         }
     }
 }

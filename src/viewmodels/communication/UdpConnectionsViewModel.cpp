@@ -191,6 +191,7 @@ int UdpConnectionsViewModel::addConnection(const QVariantMap& config)
     
     // 创建连接配置
     ConnectionConfig connConfig;
+    connConfig.connectionId = QString("UDP_TEST_%1").arg(freeIndex);  // 必须设置连接ID
     connConfig.type = CommunicationType::UDP;
     connConfig.name = QString("UDP_%1").arg(freeIndex);
     connConfig.parameters[QStringLiteral("localAddress")] = localAddress;
@@ -364,6 +365,7 @@ void UdpConnectionsViewModel::connectDevice(int index)
         
         // 创建连接配置
         ConnectionConfig connConfig;
+        connConfig.connectionId = QString("UDP_TEST_%1").arg(index);  // 必须设置连接ID
         connConfig.type = CommunicationType::UDP;
         connConfig.name = QString("UDP_%1").arg(index);
         connConfig.parameters[QStringLiteral("localAddress")] = localAddress;
@@ -371,7 +373,7 @@ void UdpConnectionsViewModel::connectDevice(int index)
         connConfig.parameters[QStringLiteral("remoteAddress")] = remoteAddress;
         connConfig.parameters[QStringLiteral("remotePort")] = remotePort;
         
-        // 创建连接
+        // 创建连接 - createConnection 会自动调用 connect 进行绑定
         connectionId = m_communicationService->createConnection(connConfig);
         if (connectionId.isEmpty()) {
             emitFailure("创建连接失败");
@@ -384,8 +386,12 @@ void UdpConnectionsViewModel::connectDevice(int index)
         updateDeviceState(index, state);
         
         qCDebug(udpConnectionsViewModel) << "自动创建连接:" << index << connectionId;
+        // createConnection 已经自动绑定，不需要再调用 connectConnection
+        qCDebug(udpConnectionsViewModel) << "绑定 UDP 端口:" << index << connectionId;
+        return;
     }
     
+    // 连接已存在但未绑定，调用 connectConnection
     bool success = m_communicationService->connectConnection(connectionId);
     if (!success) {
         state[QStringLiteral("lastError")] = QStringLiteral("绑定端口失败");
@@ -414,13 +420,14 @@ void UdpConnectionsViewModel::disconnectDevice(int index)
     }
     
     QVariantMap state = m_deviceStates[index].toMap();
-    if (!state.value(QStringLiteral("isConnected")).toBool()) {
-        return;  // 已断开
-    }
     
     bool success = m_communicationService->closeConnection(connectionId);
     if (success) {
+        // 清空连接ID，下次绑定时会重新创建连接
+        m_connectionIds[index].clear();
+        
         state[QStringLiteral("isConnected")] = false;
+        state[QStringLiteral("connectionId")] = QString();
         updateDeviceState(index, state);
         updateConnectedCount();
         emitSuccess(QString("UDP%1已关闭").arg(index));
@@ -589,6 +596,21 @@ bool UdpConnectionsViewModel::sendDatagram(int index, const QByteArray& data,
     return success;
 }
 
+bool UdpConnectionsViewModel::sendDatagramString(int index, const QString& data, 
+                                                  const QString& address, int port)
+{
+    // 使用 Latin1 编码转换，保留二进制数据（每个字符的低8位）
+    QByteArray byteData = data.toLatin1();
+    
+    qCDebug(udpConnectionsViewModel) << "sendDatagramString: index=" << index 
+                                      << "data.length=" << data.length()
+                                      << "byteData.size=" << byteData.size()
+                                      << "address=" << address << "port=" << port
+                                      << "hex=" << byteData.toHex(' ');
+    
+    return sendDatagram(index, byteData, address, port);
+}
+
 // ========== 私有槽函数 ==========
 
 void UdpConnectionsViewModel::onConnectionStateChanged(const QString& connectionId, int state)
@@ -633,10 +655,20 @@ void UdpConnectionsViewModel::onConnectionError(const QString& connectionId, con
 
 void UdpConnectionsViewModel::onMessageReceived(const QString& connectionId, const QByteArray& data)
 {
-    int index = findIndexByConnectionId(connectionId);
-    if (index < 0) {
+    // 只处理 UDP 测试连接的消息
+    if (!connectionId.startsWith("UDP_TEST_")) {
         return;
     }
+    
+    int index = findIndexByConnectionId(connectionId);
+    if (index < 0) {
+        qCWarning(udpConnectionsViewModel) << "onMessageReceived: 未找到连接ID:" << connectionId;
+        return;
+    }
+    
+    qCDebug(udpConnectionsViewModel) << "onMessageReceived: index=" << index 
+                                      << "data.size=" << data.size()
+                                      << "hex=" << data.toHex(' ');
     
     // 更新接收统计
     QVariantMap state = m_deviceStates[index].toMap();

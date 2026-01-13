@@ -463,12 +463,14 @@ std::shared_ptr<BaseService> ServiceLifecycleManager::createServiceInstance(cons
             // Requirements: 4.1 - 注入AITrackingService依赖
             auto aiTrackingService = m_container->getService<AITrackingService>();
             if (aiTrackingService) {
+                // CameraService -> AITrackingService（用于跟踪控制）
                 cameraService->setAITrackingService(aiTrackingService.get());
                 qCDebug(serviceLifecycleLog) << "  ✓ AITrackingService已注入到CameraService";
                 
-                // 反向注入：AITrackingService也需要CameraService来发送云台控制命令
-                aiTrackingService->setCameraService(cameraService.get());
-                qCDebug(serviceLifecycleLog) << "  ✓ CameraService已注入到AITrackingService（用于云台控制）";
+                // AITrackingService -> CameraService（仅用于软件跟踪器的云台状态反馈）
+                // 云台控制命令通过信号解耦，在 CameraService::setAITrackingService 中连接
+                aiTrackingService->setCameraServiceForSoftwareTracker(cameraService.get());
+                qCDebug(serviceLifecycleLog) << "  ✓ CameraService已注入到AITrackingService（用于软件跟踪器状态反馈）";
             }
         }
     }
