@@ -4,10 +4,13 @@
 #include <QObject>
 #include <QMutex>
 #include <QImage>
+#include <QRect>
 #include <QRectF>
 #include <QSize>
 #include <QElapsedTimer>
 #include <QLoggingCategory>
+#include <QFile>
+#include <QTextStream>
 #include <atomic>
 #include "../../common/types/AITrackingTypes.h"
 
@@ -196,6 +199,7 @@ private:
      * @return 速度值 (-100 ~ 100)
      */
     float errorToSpeed(float errorDeg) const;
+    float errorToSpeed(float errorDeg, float deadZone) const;  // 支持自定义死区
     
     // OpenCV跟踪器 (使用void* to avoid OpenCV header dependency)
     void* m_tracker = nullptr;
@@ -215,9 +219,37 @@ private:
     // 缓存的初始帧（用于跟踪器初始化）
     QImage m_initFrame;
     
-    // ROI偏移量（用于坐标转换）
+    // ========== ROI区域跟踪参数 ==========
+    // ROI偏移量（用于坐标转换：ROI坐标 → 全图坐标）
     int m_roiOffsetX = 0;
     int m_roiOffsetY = 0;
+    
+    // ROI扩展倍数（目标框每边扩展的倍数）
+    // 例如：1.0 表示每边扩展1倍目标尺寸，总ROI = 目标 × 3
+    static constexpr float ROI_EXPAND_RATIO = 1.0f;
+    
+    // ROI最小尺寸（避免ROI太小导致跟踪不稳定）
+    static constexpr int ROI_MIN_SIZE = 150;
+    
+    // ROI最大尺寸（限制计算量）
+    static constexpr int ROI_MAX_SIZE = 500;
+    
+    // ========== ROI降采样参数 ==========
+    // 跟踪器内部处理分辨率（ROI会被缩放到这个尺寸）
+    // 256×256 ≈ 65K像素，预期耗时 ~15-20ms
+    static constexpr int TRACKER_INTERNAL_SIZE = 256;
+    
+    // 是否启用ROI降采样
+    bool m_useRoiDownscale = true;
+    
+    // 当前降采样比例（用于坐标转换）
+    float m_downscaleRatio = 1.0f;
+    
+    // 是否启用ROI跟踪
+    bool m_useRoiTracking = true;
+    
+    // 上一帧的ROI区域（用于计算下一帧ROI）
+    QRect m_lastRoi;
 
     // 当前姿态（从0x25姿态流更新）
     float m_yawCur = 0.0f;
@@ -242,11 +274,51 @@ private:
 
     // 帧率限制
     QElapsedTimer m_lastFrameTimer;
-    static constexpr int MIN_FRAME_INTERVAL_MS = 50;  // 20fps跟踪
+    static constexpr int MIN_FRAME_INTERVAL_MS = 33;  // 30fps跟踪（优化：从40ms减少到33ms）
     
     // 上一次发送的速度（用于平滑和去重）
     float m_lastPanSpeed = 0.0f;
     float m_lastTiltSpeed = 0.0f;
+    
+    // ========== PID控制参数 ==========
+    // 上一帧的误差（用于计算微分项）
+    float m_lastErrYaw = 0.0f;
+    float m_lastErrPitch = 0.0f;
+    // 上一帧的时间戳（用于计算dt）
+    qint64 m_lastControlTime = 0;
+    
+    // 微分增益（Kd），Pitch增大以加快响应
+    static constexpr float KD_YAW = 0.12f;    // Yaw微分增益
+    static constexpr float KD_PITCH = 0.28f;  // Pitch微分增益（从0.20增大到0.28）
+    
+    // 积分增益（Ki），用于消除稳态误差
+    static constexpr float KI_YAW = 0.02f;    // Yaw积分增益（小值，避免积分饱和）
+    static constexpr float KI_PITCH = 0.03f;  // Pitch积分增益（稍大，帮助消除稳态误差）
+    // 积分项累积值
+    float m_integralYaw = 0.0f;
+    float m_integralPitch = 0.0f;
+    // 积分限幅（防止积分饱和）
+    static constexpr float INTEGRAL_MAX = 5.0f;
+    
+    // ========== 死区参数（Yaw/Pitch分离）==========
+    static constexpr float DEAD_ZONE_YAW = 0.3f;    // Yaw死区（度）
+    static constexpr float DEAD_ZONE_PITCH = 0.4f;  // Pitch死区（度）- 稍大减少振荡
+    
+    // ========== 一阶速度预测参数 ==========
+    // 上一帧目标位置（用于计算目标速度）
+    float m_lastTargetX = 0.0f;
+    float m_lastTargetY = 0.0f;
+    // 预测时间（秒）- 补偿系统延迟
+    static constexpr float PREDICT_TIME = 0.10f;  // 100ms预测（从80ms增加）
+    // 是否启用预测
+    bool m_enablePrediction = true;
+    
+    // ========== 速度平滑参数 ==========
+    // 平滑系数（0~1，越大越平滑，但响应越慢）
+    static constexpr float SPEED_SMOOTH_ALPHA = 0.3f;
+    // 平滑后的速度
+    float m_smoothedPanSpeed = 0.0f;
+    float m_smoothedTiltSpeed = 0.0f;
 
     // ========== 队列深度控制 ==========
     // 待处理帧计数（原子操作，跨线程安全）
@@ -255,6 +327,48 @@ private:
     // 帧丢弃统计
     mutable std::atomic<int> m_droppedFrameCount{0};
 
+    // ========== 论文数据记录 ==========
+    /**
+     * @brief 跟踪数据记录结构
+     */
+    struct TrackingLogEntry {
+        qint64 timestamp_ms;      ///< 相对时间戳(ms)
+        float error_yaw_deg;      ///< Yaw角度误差(°)
+        float error_pitch_deg;    ///< Pitch角度误差(°)
+        float error_total_deg;    ///< 总角度误差(°)
+        float speed_pan;          ///< Pan速度命令
+        float speed_tilt;         ///< Tilt速度命令
+        float target_center_x;    ///< 目标中心X(像素)
+        float target_center_y;    ///< 目标中心Y(像素)
+        float gimbal_yaw;         ///< 云台Yaw角度(°)
+        float gimbal_pitch;       ///< 云台Pitch角度(°)
+    };
+    
+    QVector<TrackingLogEntry> m_trackingLog;  ///< 跟踪数据日志
+    QElapsedTimer m_logStartTimer;            ///< 日志计时器
+    bool m_enableDataLogging = false;         ///< 是否启用数据记录
+    QString m_logFilePath;                    ///< 日志文件路径
+    
+public:
+    /**
+     * @brief 启用/禁用数据记录
+     * @param enable 是否启用
+     * @param filePath 日志文件路径（CSV格式）
+     */
+    void setDataLoggingEnabled(bool enable, const QString& filePath = QString());
+    
+    /**
+     * @brief 保存跟踪数据到CSV文件
+     * @return 成功返回true
+     */
+    bool saveTrackingDataToCSV();
+    
+    /**
+     * @brief 获取当前记录的数据点数量
+     */
+    int getLoggedDataCount() const { return m_trackingLog.size(); }
+
+private:
     mutable QMutex m_mutex;
 };
 

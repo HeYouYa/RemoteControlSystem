@@ -5,6 +5,8 @@
 #include <QDebug>
 #include <QtMath>
 #include <QDateTime>
+#include <QFile>
+#include <QTextStream>
 
 // OpenCV includes
 #include <opencv2/core.hpp>
@@ -228,6 +230,15 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
     // Reset gimbal control state
 //    m_yawPrev = m_yawCur;
 //    m_pitchPrev = m_pitchCur;
+
+    // ⭐ 自动启用论文数据记录
+    m_trackingLog.clear();
+    m_trackingLog.reserve(10000);
+    m_logStartTimer.start();
+    m_logFilePath = QString("/tmp/tracking_data_%1.csv")
+        .arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss"));
+    m_enableDataLogging = true;
+    qCInfo(softwareAITracker) << "论文数据记录已自动启用，文件:" << m_logFilePath;
     
     // 【关键修复】延迟初始化跟踪器到processFrame中
     // 在processFrame的第一帧时进行tracker初始化，以避免主线程阻塞
@@ -277,9 +288,37 @@ bool SoftwareAITracker::stopTracking()
     m_lastPanSpeed = 0.0f;
     m_lastTiltSpeed = 0.0f;
 
+    // ⭐ 重置ROI状态
+    m_roiOffsetX = 0;
+    m_roiOffsetY = 0;
+    m_lastRoi = QRect();
+    m_downscaleRatio = 1.0f;
+    
+    // ⭐ 重置PID控制状态
+    m_lastErrYaw = 0.0f;
+    m_lastErrPitch = 0.0f;
+    m_lastControlTime = 0;
+    m_integralYaw = 0.0f;
+    m_integralPitch = 0.0f;
+    
+    // ⭐ 重置预测和平滑状态
+    m_lastTargetX = 0.0f;
+    m_lastTargetY = 0.0f;
+    m_smoothedPanSpeed = 0.0f;
+    m_smoothedTiltSpeed = 0.0f;
+
+    // ⭐ 自动保存论文数据
+    bool shouldSaveLog = m_enableDataLogging && !m_trackingLog.isEmpty();
+    
     // 解锁后发送停止命令（速度控制模式下需要明确停止）
     locker.unlock();
     emit requestSetGimbalSpeed(m_cameraId, 0.0f, 0.0f);
+    
+    // 保存数据（在锁外执行，避免阻塞）
+    if (shouldSaveLog) {
+        saveTrackingDataToCSV();
+    }
+    
     locker.relock();
 
     // 发出模式恢复信号（由AITrackingService处理切换回Manual模式）
@@ -404,7 +443,6 @@ void SoftwareAITracker::processFrame(const QImage& frame)
 
     // 1. 快速检查状态（短暂持锁）
     AITrackingState currentState;
-    bool hasTracker;
     qint64 lockTime1;
     {
         QMutexLocker locker(&m_mutex);
@@ -419,8 +457,6 @@ void SoftwareAITracker::processFrame(const QImage& frame)
             return;  // 跳过此帧
         }
         m_lastFrameTimer.restart();
-
-        hasTracker = (m_tracker != nullptr);
         lockTime1 = totalTimer.elapsed();
     }
 
@@ -482,22 +518,99 @@ void SoftwareAITracker::processFrame(const QImage& frame)
             qCWarning(softwareAITracker) << "使用CSRT跟踪器（精度优先，可能导致性能问题）";
         }
         
-        // Convert QRectF to cv::Rect
-        cv::Rect2d initRect(
-            m_currentBbox.x(),
-            m_currentBbox.y(),
-            m_currentBbox.width(),
-            m_currentBbox.height()
-        );
+        // ========== ROI初始化 ==========
+        // 首帧初始化：计算以目标为中心的ROI区域
+        cv::Mat trackMat;
+        cv::Rect2d initRect;
         
-        // Initialize tracker with full frame and bbox
+        if (m_useRoiTracking) {
+            // 计算ROI区域
+            int roiW = qBound(ROI_MIN_SIZE, 
+                              static_cast<int>(m_currentBbox.width() * (1 + ROI_EXPAND_RATIO * 2)), 
+                              ROI_MAX_SIZE);
+            int roiH = qBound(ROI_MIN_SIZE, 
+                              static_cast<int>(m_currentBbox.height() * (1 + ROI_EXPAND_RATIO * 2)), 
+                              ROI_MAX_SIZE);
+            
+            // ROI中心 = 目标中心
+            int roiCenterX = static_cast<int>(m_currentBbox.x() + m_currentBbox.width() / 2);
+            int roiCenterY = static_cast<int>(m_currentBbox.y() + m_currentBbox.height() / 2);
+            
+            // 计算ROI左上角，确保不超出图像边界
+            m_roiOffsetX = qBound(0, roiCenterX - roiW / 2, initMat.cols - roiW);
+            m_roiOffsetY = qBound(0, roiCenterY - roiH / 2, initMat.rows - roiH);
+            
+            // 调整ROI尺寸以适应边界
+            roiW = qMin(roiW, initMat.cols - m_roiOffsetX);
+            roiH = qMin(roiH, initMat.rows - m_roiOffsetY);
+            
+            m_lastRoi = QRect(m_roiOffsetX, m_roiOffsetY, roiW, roiH);
+            
+            // 裁剪ROI区域
+            cv::Rect roiRect(m_roiOffsetX, m_roiOffsetY, roiW, roiH);
+            cv::Mat roiMat = initMat(roiRect).clone();  // 必须clone，避免引用原图
+            
+            // ========== ROI降采样 ==========
+            if (m_useRoiDownscale && roiW > TRACKER_INTERNAL_SIZE) {
+                // 计算降采样比例
+                m_downscaleRatio = static_cast<float>(TRACKER_INTERNAL_SIZE) / qMax(roiW, roiH);
+                int newW = static_cast<int>(roiW * m_downscaleRatio);
+                int newH = static_cast<int>(roiH * m_downscaleRatio);
+                
+                cv::resize(roiMat, trackMat, cv::Size(newW, newH), 0, 0, cv::INTER_LINEAR);
+                
+                // 将bbox坐标转换到降采样坐标系
+                initRect = cv::Rect2d(
+                    (m_currentBbox.x() - m_roiOffsetX) * m_downscaleRatio,
+                    (m_currentBbox.y() - m_roiOffsetY) * m_downscaleRatio,
+                    m_currentBbox.width() * m_downscaleRatio,
+                    m_currentBbox.height() * m_downscaleRatio
+                );
+                
+                qCInfo(softwareAITracker) << "ROI跟踪初始化(带降采样): ROI=" << m_lastRoi 
+                                          << "降采样后=" << newW << "x" << newH
+                                          << "比例=" << m_downscaleRatio
+                                          << "全图bbox:" << m_currentBbox
+                                          << "降采样bbox: (" << initRect.x << "," << initRect.y 
+                                          << "," << initRect.width << "," << initRect.height << ")";
+            } else {
+                trackMat = roiMat;
+                m_downscaleRatio = 1.0f;
+                
+                // 将bbox坐标转换到ROI坐标系（无降采样）
+                initRect = cv::Rect2d(
+                    m_currentBbox.x() - m_roiOffsetX,
+                    m_currentBbox.y() - m_roiOffsetY,
+                    m_currentBbox.width(),
+                    m_currentBbox.height()
+                );
+                
+                qCInfo(softwareAITracker) << "ROI跟踪初始化(无降采样): ROI=" << m_lastRoi 
+                                          << "全图bbox:" << m_currentBbox
+                                          << "ROI内bbox: (" << initRect.x << "," << initRect.y 
+                                          << "," << initRect.width << "," << initRect.height << ")";
+            }
+        } else {
+            trackMat = initMat;
+            initRect = cv::Rect2d(
+                m_currentBbox.x(),
+                m_currentBbox.y(),
+                m_currentBbox.width(),
+                m_currentBbox.height()
+            );
+            m_roiOffsetX = 0;
+            m_roiOffsetY = 0;
+        }
+        
+        // Initialize tracker with ROI frame and bbox
         try {
-            newTracker->init(initMat, initRect);
+            newTracker->init(trackMat, initRect);
             m_tracker = new cv::Ptr<cv::Tracker>(newTracker);
             setState(AITrackingState::Tracking);
             m_initFrame = QImage();  // 清除缓存
             qCInfo(softwareAITracker) << "Tracker initialized successfully with" << initSource
-                                      << "bbox:" << m_currentBbox;
+                                      << "bbox:" << m_currentBbox
+                                      << "ROI enabled:" << m_useRoiTracking;
         } catch (const cv::Exception& e) {
             qCWarning(softwareAITracker) << "Failed to initialize tracker:" << e.what();
             emit errorOccurred(tr("Failed to initialize tracker"));
@@ -510,19 +623,125 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         return;
     }
     
-    // Update tracker with full frame
+    // ========== ROI区域跟踪 ==========
     cv::Rect updatedRect;
     cv::Ptr<cv::Tracker>* trackerPtr = static_cast<cv::Ptr<cv::Tracker>*>(m_tracker);
     bool success = false;
-
+    
+    // 准备跟踪用的图像
+    cv::Mat trackMat;
+    qint64 roiTime = 0;
+    
     perfTimer.restart();
-    try {
-        // 直接在完整帧上更新跟踪器
-        success = (*trackerPtr)->update(cvFrame, updatedRect);
-    } catch (const cv::Exception& e) {
-        qCWarning(softwareAITracker) << "Tracker update exception:" << e.what();
-        success = false;
+    
+    if (m_useRoiTracking && !m_lastRoi.isEmpty()) {
+        // 基于上一帧目标位置计算新的ROI
+        // ROI中心跟随目标移动
+        int targetCenterX = static_cast<int>(m_currentBbox.x() + m_currentBbox.width() / 2);
+        int targetCenterY = static_cast<int>(m_currentBbox.y() + m_currentBbox.height() / 2);
+        
+        // ROI尺寸：目标尺寸 × 扩展系数，但限制在合理范围内
+        int roiW = qBound(ROI_MIN_SIZE, 
+                          static_cast<int>(m_currentBbox.width() * (1 + ROI_EXPAND_RATIO * 2)), 
+                          ROI_MAX_SIZE);
+        int roiH = qBound(ROI_MIN_SIZE, 
+                          static_cast<int>(m_currentBbox.height() * (1 + ROI_EXPAND_RATIO * 2)), 
+                          ROI_MAX_SIZE);
+        
+        // 计算ROI左上角，确保不超出图像边界
+        int newRoiX = qBound(0, targetCenterX - roiW / 2, cvFrame.cols - roiW);
+        int newRoiY = qBound(0, targetCenterY - roiH / 2, cvFrame.rows - roiH);
+        
+        // 调整ROI尺寸以适应边界
+        roiW = qMin(roiW, cvFrame.cols - newRoiX);
+        roiH = qMin(roiH, cvFrame.rows - newRoiY);
+        
+        // 裁剪ROI区域
+        cv::Rect roiRect(newRoiX, newRoiY, roiW, roiH);
+        cv::Mat roiMat = cvFrame(roiRect);  // 浅拷贝即可，不修改原图
+        
+        // 更新ROI偏移量（用于坐标转换）
+        m_roiOffsetX = newRoiX;
+        m_roiOffsetY = newRoiY;
+        m_lastRoi = QRect(newRoiX, newRoiY, roiW, roiH);
+        
+        // ========== ROI降采样 ==========
+        if (m_useRoiDownscale && m_downscaleRatio < 1.0f) {
+            int newW = static_cast<int>(roiW * m_downscaleRatio);
+            int newH = static_cast<int>(roiH * m_downscaleRatio);
+            cv::resize(roiMat, trackMat, cv::Size(newW, newH), 0, 0, cv::INTER_LINEAR);
+        } else {
+            trackMat = roiMat;
+        }
+        
+        roiTime = perfTimer.elapsed();
+        perfTimer.restart();
+        
+        // 将当前bbox转换到降采样坐标系
+        cv::Rect2d bboxInTrack(
+            (m_currentBbox.x() - m_roiOffsetX) * m_downscaleRatio,
+            (m_currentBbox.y() - m_roiOffsetY) * m_downscaleRatio,
+            m_currentBbox.width() * m_downscaleRatio,
+            m_currentBbox.height() * m_downscaleRatio
+        );
+        
+        // 验证bbox在跟踪图像内
+        int trackW = trackMat.cols;
+        int trackH = trackMat.rows;
+        if (bboxInTrack.x < 0 || bboxInTrack.y < 0 || 
+            bboxInTrack.x + bboxInTrack.width > trackW ||
+            bboxInTrack.y + bboxInTrack.height > trackH) {
+            // bbox超出边界，需要重新初始化
+            qCWarning(softwareAITracker) << "Bbox outside tracking area, reinitializing tracker";
+            
+            // 重建跟踪器
+            cv::Ptr<cv::Tracker> newTracker;
+            if (m_trackerType == TrackerType::KCF) {
+                newTracker = cv::TrackerKCF::create();
+            } else {
+                newTracker = cv::TrackerCSRT::create();
+            }
+            
+            // 调整bbox到有效范围内
+            bboxInTrack.x = qBound(0.0, bboxInTrack.x, static_cast<double>(trackW - bboxInTrack.width));
+            bboxInTrack.y = qBound(0.0, bboxInTrack.y, static_cast<double>(trackH - bboxInTrack.height));
+            
+            try {
+                newTracker->init(trackMat, bboxInTrack);
+                delete trackerPtr;
+                m_tracker = new cv::Ptr<cv::Tracker>(newTracker);
+                trackerPtr = static_cast<cv::Ptr<cv::Tracker>*>(m_tracker);
+            } catch (const cv::Exception& e) {
+                qCWarning(softwareAITracker) << "Failed to reinitialize tracker:" << e.what();
+                success = false;
+            }
+        }
+        
+        // 在降采样图像上运行跟踪
+        try {
+            success = (*trackerPtr)->update(trackMat, updatedRect);
+            
+            if (success) {
+                // 坐标转换：降采样坐标 → ROI坐标 → 全图坐标
+                updatedRect.x = updatedRect.x / m_downscaleRatio + m_roiOffsetX;
+                updatedRect.y = updatedRect.y / m_downscaleRatio + m_roiOffsetY;
+                updatedRect.width = updatedRect.width / m_downscaleRatio;
+                updatedRect.height = updatedRect.height / m_downscaleRatio;
+            }
+        } catch (const cv::Exception& e) {
+            qCWarning(softwareAITracker) << "Tracker update exception:" << e.what();
+            success = false;
+        }
+    } else {
+        // 不使用ROI，直接在全图上跟踪
+        try {
+            success = (*trackerPtr)->update(cvFrame, updatedRect);
+        } catch (const cv::Exception& e) {
+            qCWarning(softwareAITracker) << "Tracker update exception:" << e.what();
+            success = false;
+        }
     }
+    
     qint64 trackerTime = perfTimer.elapsed();
     
     if (success) {
@@ -550,22 +769,28 @@ void SoftwareAITracker::processFrame(const QImage& frame)
 
         // 性能日志（每30帧输出一次）
         static int frameCount = 0;
-        static qint64 sumTotal = 0, sumConvert = 0, sumTracker = 0, sumLock = 0;
+        static qint64 sumTotal = 0, sumConvert = 0, sumTracker = 0, sumLock = 0, sumRoi = 0;
 
         qint64 totalTime = totalTimer.elapsed();
         sumTotal += totalTime;
         sumConvert += convertTime;
         sumTracker += trackerTime;
         sumLock += lockTime1;
+        sumRoi += roiTime;
 
         if (++frameCount % 30 == 0) {
+            int actualW = static_cast<int>(m_lastRoi.width() * m_downscaleRatio);
+            int actualH = static_cast<int>(m_lastRoi.height() * m_downscaleRatio);
             qCInfo(softwareAITracker) << "[PERF] 30帧平均耗时:"
                                       << "总计=" << (sumTotal/30.0) << "ms"
                                       << "锁检查=" << (sumLock/30.0) << "ms"
                                       << "图像转换=" << (sumConvert/30.0) << "ms"
+                                      << "ROI+缩放=" << (sumRoi/30.0) << "ms"
                                       << "跟踪器=" << (sumTracker/30.0) << "ms"
+                                      << "实际处理=" << actualW << "x" << actualH
+                                      << "缩放比=" << QString::number(m_downscaleRatio, 'f', 2)
                                       << "跟踪器类型=" << (m_trackerType == TrackerType::KCF ? "KCF" : "CSRT");
-            sumTotal = sumConvert = sumTracker = sumLock = 0;
+            sumTotal = sumConvert = sumTracker = sumLock = sumRoi = 0;
         }
 
         emit trackingTargetUpdated(target);
@@ -662,15 +887,20 @@ cv::Mat SoftwareAITracker::qImageToMat(const QImage& image)
  * @param errorDeg 角度误差（度），正=目标在右/上，负=目标在左/下
  * @return 速度值 (-70 ~ 70)
  */
-float SoftwareAITracker::errorToSpeed(float errorDeg) const
+/**
+ * @brief P控制部分：误差→基础速度（支持自定义死区）
+ * 
+ * @param errorDeg 角度误差（度）
+ * @param deadZone 死区大小（度）
+ * @return 速度值
+ */
+float SoftwareAITracker::errorToSpeed(float errorDeg, float deadZone) const
 {
     float absErr = qAbs(errorDeg);
     float speed = 0.0f;
     
-    // 调整参数：减小死区，降低饱和阈值
-    const float deadZone = 0.5f;      // 减小死区（原0.8°）
-    const float saturation = 15.0f;   // 降低饱和点（原20°）
-    const float maxSpeed = 20.0f;     // 稍微降低最大速度
+    const float saturation = 12.0f;   // 饱和点
+    const float maxSpeed = 20.0f;     // 最大速度
     
     if (absErr <= deadZone) {
         // 死区：目标已在中心附近，不动（防抖动）
@@ -682,7 +912,6 @@ float SoftwareAITracker::errorToSpeed(float errorDeg) const
     } 
     else {
         // 非线性区：使用平方根映射
-        // 优势：大误差时速度高，接近中心时速度快速下降
         float range = saturation - deadZone;
         float normalizedErr = (absErr - deadZone) / range;  // 0~1
         speed = qSqrt(normalizedErr) * maxSpeed;  // 平方根映射
@@ -690,6 +919,12 @@ float SoftwareAITracker::errorToSpeed(float errorDeg) const
     
     // 保持方向（符号）
     return (errorDeg > 0) ? speed : -speed;
+}
+
+// 兼容旧接口（使用默认死区）
+float SoftwareAITracker::errorToSpeed(float errorDeg) const
+{
+    return errorToSpeed(errorDeg, DEAD_ZONE_YAW);
 }
 
 /**
@@ -710,8 +945,32 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     // 1. 计算目标偏离画面中心的像素距离
     QPointF targetCenter = targetBox.center();
     QPointF frameCenter(m_videoSize.width() / 2.0, m_videoSize.height() / 2.0);
-    float offsetX = targetCenter.x() - frameCenter.x();  // 正=目标在右
-    float offsetY = targetCenter.y() - frameCenter.y();  // 正=目标在下
+    
+    // ⭐ 一阶速度预测：预测目标未来位置
+    float predictedX = targetCenter.x();
+    float predictedY = targetCenter.y();
+    
+    qint64 currentTime = QDateTime::currentMSecsSinceEpoch();
+    if (m_enablePrediction && m_lastControlTime > 0) {
+        float dt = (currentTime - m_lastControlTime) / 1000.0f;
+        if (dt > 0.001f && dt < 0.2f) {
+            // 计算目标速度（像素/秒）
+            float targetVx = (targetCenter.x() - m_lastTargetX) / dt;
+            float targetVy = (targetCenter.y() - m_lastTargetY) / dt;
+            
+            // 预测未来位置
+            predictedX = targetCenter.x() + targetVx * PREDICT_TIME;
+            predictedY = targetCenter.y() + targetVy * PREDICT_TIME;
+        }
+    }
+    
+    // 更新历史目标位置
+    m_lastTargetX = targetCenter.x();
+    m_lastTargetY = targetCenter.y();
+    
+    // 使用预测位置计算误差
+    float offsetX = predictedX - frameCenter.x();  // 正=目标在右
+    float offsetY = predictedY - frameCenter.y();  // 正=目标在下
 
     // 2. 像素偏移 → 角度误差
     // 使用 GimbalLimits 中的 FOV 参数
@@ -724,9 +983,65 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     // Y轴反向：画面Y向下为正，但云台pitch向上为正
     float errPitch = -(offsetY / frameCenter.y()) * (vfov / 2.0f);
 
-    // 3. 角度误差 → 速度值
-    float panSpeed = errorToSpeed(errYaw);    // 水平速度（yaw方向）
-    float tiltSpeed = errorToSpeed(errPitch); // 垂直速度（pitch方向）
+    // 3. PID控制：P项（比例） + I项（积分） + D项（微分）
+    
+    // P项：基于当前误差（使用分离的死区）
+    float panSpeedP = errorToSpeed(errYaw, DEAD_ZONE_YAW);
+    float tiltSpeedP = errorToSpeed(errPitch, DEAD_ZONE_PITCH);
+    
+    // I项和D项：基于误差变化
+    float panSpeedI = 0.0f;
+    float tiltSpeedI = 0.0f;
+    float panSpeedD = 0.0f;
+    float tiltSpeedD = 0.0f;
+    
+    // 注意：currentTime已在预测部分定义
+    if (m_lastControlTime > 0) {
+        float dt = (currentTime - m_lastControlTime) / 1000.0f;  // 秒
+        if (dt > 0.001f && dt < 0.5f) {  // 有效范围：1ms ~ 500ms
+            // D项：误差变化率（减少超调）
+            float dErrYaw = (errYaw - m_lastErrYaw) / dt;
+            float dErrPitch = (errPitch - m_lastErrPitch) / dt;
+            panSpeedD = qBound(-10.0f, KD_YAW * dErrYaw, 10.0f);
+            tiltSpeedD = qBound(-10.0f, KD_PITCH * dErrPitch, 10.0f);
+            
+            // I项：误差积分（消除稳态误差）
+            // 只在死区外累积，避免积分饱和
+            if (qAbs(errYaw) > DEAD_ZONE_YAW) {
+                m_integralYaw += errYaw * dt;
+                m_integralYaw = qBound(-INTEGRAL_MAX, m_integralYaw, INTEGRAL_MAX);
+            } else {
+                m_integralYaw *= 0.9f;  // 在死区内缓慢衰减
+            }
+            
+            if (qAbs(errPitch) > DEAD_ZONE_PITCH) {
+                m_integralPitch += errPitch * dt;
+                m_integralPitch = qBound(-INTEGRAL_MAX, m_integralPitch, INTEGRAL_MAX);
+            } else {
+                m_integralPitch *= 0.9f;  // 在死区内缓慢衰减
+            }
+            
+            panSpeedI = KI_YAW * m_integralYaw;
+            tiltSpeedI = KI_PITCH * m_integralPitch;
+        }
+    }
+    
+    // 更新历史误差
+    m_lastErrYaw = errYaw;
+    m_lastErrPitch = errPitch;
+    m_lastControlTime = currentTime;
+    
+    // 合成PID输出
+    float rawPanSpeed = qBound(-20.0f, panSpeedP + panSpeedI + panSpeedD, 20.0f);
+    float rawTiltSpeed = qBound(-20.0f, tiltSpeedP + tiltSpeedI + tiltSpeedD, 20.0f);
+    
+    // ⭐ 速度平滑：低通滤波减少抖动
+    // 公式：smoothed = alpha * raw + (1 - alpha) * smoothed_prev
+    m_smoothedPanSpeed = SPEED_SMOOTH_ALPHA * rawPanSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedPanSpeed;
+    m_smoothedTiltSpeed = SPEED_SMOOTH_ALPHA * rawTiltSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedTiltSpeed;
+    
+    float panSpeed = m_smoothedPanSpeed;
+    float tiltSpeed = m_smoothedTiltSpeed;
 
     // 4. 速度去重：避免发送相同的速度命令
     // 只有速度变化超过阈值才发送（减少通信负载）
@@ -749,7 +1064,26 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     m_lastPanSpeed = panSpeed;
     m_lastTiltSpeed = tiltSpeed;
 
-    // 7. 调试日志（每10帧输出一次，避免刷屏）
+    // 7. 论文数据记录
+    if (m_enableDataLogging) {
+        float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
+        
+        TrackingLogEntry entry;
+        entry.timestamp_ms = m_logStartTimer.elapsed();
+        entry.error_yaw_deg = errYaw;
+        entry.error_pitch_deg = errPitch;
+        entry.error_total_deg = errorMagnitude;
+        entry.speed_pan = panSpeed;
+        entry.speed_tilt = tiltSpeed;
+        entry.target_center_x = targetCenter.x();
+        entry.target_center_y = targetCenter.y();
+        entry.gimbal_yaw = m_yawCur;
+        entry.gimbal_pitch = m_pitchCur;
+        
+        m_trackingLog.append(entry);
+    }
+
+    // 8. 调试日志（每10帧输出一次，避免刷屏）
     static int logCounter = 0;
     if (++logCounter % 10 == 0) {
         float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
@@ -760,7 +1094,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
                                    << " 总误差=" << QString::number(errorMagnitude, 'f', 1) << "°";
     }
 
-    // 8. 限位保护检测（可选：在接近限位时减速）
+    // 9. 限位保护检测（可选：在接近限位时减速）
     // 注意：速度控制下，云台自身也有限位保护，这里只是发出警告
     GimbalLimits limits = GimbalLimits::forA8Mini();
     float effectiveMinYaw = limits.yaw_min_raw + m_softMargin;
@@ -813,6 +1147,79 @@ void SoftwareAITracker::applyAngleLimits(float& yaw, float& pitch, LimitStatus& 
         pitch = effectiveMaxPitch;
         status.pitchAtMax = true;
     }
+}
+
+// ========== 论文数据记录功能 ==========
+
+void SoftwareAITracker::setDataLoggingEnabled(bool enable, const QString& filePath)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (enable && !m_enableDataLogging) {
+        // 启用数据记录
+        m_trackingLog.clear();
+        m_trackingLog.reserve(10000);  // 预分配空间（约5分钟@30fps）
+        m_logStartTimer.start();
+        m_logFilePath = filePath.isEmpty() ? 
+            QString("/tmp/tracking_data_%1.csv").arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss")) :
+            filePath;
+        qCInfo(softwareAITracker) << "论文数据记录已启用，文件:" << m_logFilePath;
+    } else if (!enable && m_enableDataLogging) {
+        // 禁用数据记录，自动保存
+        locker.unlock();
+        saveTrackingDataToCSV();
+        locker.relock();
+        qCInfo(softwareAITracker) << "论文数据记录已禁用，共记录" << m_trackingLog.size() << "个数据点";
+    }
+    
+    m_enableDataLogging = enable;
+}
+
+bool SoftwareAITracker::saveTrackingDataToCSV()
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (m_trackingLog.isEmpty()) {
+        qCWarning(softwareAITracker) << "没有数据可保存";
+        return false;
+    }
+    
+    QString filePath = m_logFilePath;
+    QVector<TrackingLogEntry> logCopy = m_trackingLog;  // 复制数据
+    locker.unlock();  // 释放锁后写文件
+    
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qCWarning(softwareAITracker) << "无法打开文件:" << filePath;
+        return false;
+    }
+    
+    QTextStream out(&file);
+    
+    // 写入CSV头
+    out << "timestamp_ms,error_yaw_deg,error_pitch_deg,error_total_deg,"
+        << "speed_pan,speed_tilt,target_center_x,target_center_y,"
+        << "gimbal_yaw,gimbal_pitch\n";
+    
+    // 写入数据
+    for (const auto& entry : logCopy) {
+        out << entry.timestamp_ms << ","
+            << QString::number(entry.error_yaw_deg, 'f', 4) << ","
+            << QString::number(entry.error_pitch_deg, 'f', 4) << ","
+            << QString::number(entry.error_total_deg, 'f', 4) << ","
+            << QString::number(entry.speed_pan, 'f', 2) << ","
+            << QString::number(entry.speed_tilt, 'f', 2) << ","
+            << QString::number(entry.target_center_x, 'f', 1) << ","
+            << QString::number(entry.target_center_y, 'f', 1) << ","
+            << QString::number(entry.gimbal_yaw, 'f', 2) << ","
+            << QString::number(entry.gimbal_pitch, 'f', 2) << "\n";
+    }
+    
+    file.close();
+    qCInfo(softwareAITracker) << "论文数据已保存到:" << filePath 
+                              << "共" << logCopy.size() << "个数据点";
+    
+    return true;
 }
 
 } // namespace RCS
