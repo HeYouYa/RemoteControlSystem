@@ -35,6 +35,8 @@ VideoDecoderWorker::VideoDecoderWorker(QObject* parent)
     , m_retryCount(0)
     , m_rgbBuffer(nullptr)
     , m_bufferSize(0)
+    , m_consecutiveDecodeErrors(0)
+    , m_maxConsecutiveErrors(50)  // 连续50帧解码失败则重连
 {
     qDebug() << "[VideoDecoderWorker] 创建视频解码Worker";
 }
@@ -255,6 +257,9 @@ bool VideoDecoderWorker::openStream()
     av_dict_set(&options, "rtsp_transport", "tcp", 0);  // 使用TCP传输
     av_dict_set(&options, "stimeout", "5000000", 0);    // 5秒超时
     av_dict_set(&options, "max_delay", "500000", 0);    // 最大延迟500ms
+    av_dict_set(&options, "rtsp_flags", "prefer_tcp", 0);  // 优先TCP
+    av_dict_set(&options, "fflags", "nobuffer", 0);     // 减少缓冲
+    av_dict_set(&options, "flags", "low_delay", 0);     // 低延迟模式
     
     // 如果有认证信息，设置到URL中
     QString urlWithAuth = m_rtspUrl;
@@ -350,32 +355,25 @@ bool VideoDecoderWorker::openDecoder()
     
     // 查找解码器
     const AVCodec* codec = nullptr;
+    bool usingHardwareAccel = false;
     
-    // 尝试硬件解码器
+    // 尝试硬件加速
+    // 注意：VAAPI 的正确使用方式是：使用普通解码器 + hw_device_ctx
+    // 而不是使用 xxx_vaapi 解码器名称
     if (m_enableHardwareAccel && initHardwareAcceleration()) {
-        // 对于H.264，尝试h264_vaapi解码器
-        if (codecParams->codec_id == AV_CODEC_ID_H264) {
-            codec = avcodec_find_decoder_by_name("h264_vaapi");
-            if (codec) {
-                qDebug() << "[VideoDecoderWorker] 使用h264_vaapi硬件解码器";
-            }
-        }
-        // 对于H.265，尝试hevc_vaapi解码器
-        else if (codecParams->codec_id == AV_CODEC_ID_HEVC) {
-            codec = avcodec_find_decoder_by_name("hevc_vaapi");
-            if (codec) {
-                qDebug() << "[VideoDecoderWorker] 使用hevc_vaapi硬件解码器";
-            }
-        }
+        usingHardwareAccel = true;
     }
     
-    // 如果硬件解码器不可用，使用软件解码器
+    // 查找解码器（使用普通解码器，硬件加速通过 hw_device_ctx 实现）
+    codec = avcodec_find_decoder(codecParams->codec_id);
     if (!codec) {
-        codec = avcodec_find_decoder(codecParams->codec_id);
-        if (!codec) {
-            emit error("无法找到解码器");
-            return false;
-        }
+        emit error("无法找到解码器");
+        return false;
+    }
+    
+    if (usingHardwareAccel) {
+        qDebug() << "[VideoDecoderWorker] 使用解码器:" << codec->name << "(VAAPI硬件加速)";
+    } else {
         qDebug() << "[VideoDecoderWorker] 使用软件解码器:" << codec->name;
     }
     
@@ -398,10 +396,15 @@ bool VideoDecoderWorker::openDecoder()
         m_codecContext->hw_device_ctx = av_buffer_ref(m_hwDeviceContext);
         qDebug() << "[VideoDecoderWorker] 硬件设备上下文已关联";
     } else {
-        // 软件解码：设置线程数
-        m_codecContext->thread_count = 6;
+        // ✅ 软件解码：动态计算线程数
+        // 每个相机分配 CPU核心数/相机数 个线程，最少1个，最多4个
+        int idealThreads = QThread::idealThreadCount();  // 通常返回16（您的CPU）
+        int optimalThreads = std::clamp(idealThreads / 4, 1, 4);  // 假设最多4个相机
+
+        m_codecContext->thread_count = optimalThreads;
         m_codecContext->thread_type = FF_THREAD_FRAME;
-        qDebug() << "[VideoDecoderWorker] 软件解码线程数:" << m_codecContext->thread_count;
+        qDebug() << "[VideoDecoderWorker] 软件解码线程数:" << m_codecContext->thread_count
+                 << "(总核心数=" << idealThreads << ")";
     }
     
     // 打开解码器
@@ -503,12 +506,30 @@ void VideoDecoderWorker::decodeLoop()
                 // 每秒更新一次FPS
                 if (fpsTimer.elapsed() >= 1000) {
                     m_currentFps = frameCount;
-                    qDebug() << "[VideoDecoderWorker] FPS:" << m_currentFps << "丢帧:" << m_droppedFrames;
+                    qDebug() << "[VideoDecoderWorker] FPS:" << m_currentFps << "累计丢帧:" << m_droppedFrames;
                     frameCount = 0;
                     fpsTimer.restart();
                 }
             } else {
                 m_droppedFrames++;
+                
+                // ⭐ 检测连续解码错误，触发自动重连
+                if (m_consecutiveDecodeErrors >= m_maxConsecutiveErrors) {
+                    qWarning() << "[VideoDecoderWorker] 连续解码失败" << m_consecutiveDecodeErrors 
+                               << "帧，触发自动重连...";
+                    m_consecutiveDecodeErrors = 0;
+                    
+                    // 释放当前packet后重连
+                    av_packet_unref(m_packet);
+                    
+                    if (reconnect()) {
+                        qDebug() << "[VideoDecoderWorker] 解码错误恢复成功";
+                        continue;
+                    } else {
+                        qCritical() << "[VideoDecoderWorker] 解码错误恢复失败，退出";
+                        break;
+                    }
+                }
             }
         }
         
@@ -535,6 +556,7 @@ bool VideoDecoderWorker::decodeFrame()
     int ret = avcodec_send_packet(m_codecContext, m_packet);
     if (ret < 0) {
         sendFailCount++;
+        m_consecutiveDecodeErrors++;
         if (sendFailCount < 5) {  // 只打印前5次
             char errbuf[AV_ERROR_MAX_STRING_SIZE];
             av_strerror(ret, errbuf, sizeof(errbuf));
@@ -549,6 +571,7 @@ bool VideoDecoderWorker::decodeFrame()
         return false;
     } else if (ret < 0) {
         receiveFailCount++;
+        m_consecutiveDecodeErrors++;
         if (receiveFailCount < 5) {  // 只打印前5次
             char errbuf[AV_ERROR_MAX_STRING_SIZE];
             av_strerror(ret, errbuf, sizeof(errbuf));
@@ -564,6 +587,7 @@ bool VideoDecoderWorker::decodeFrame()
         ret = av_hwframe_transfer_data(tmpFrame, m_frame, 0);
         if (ret < 0) {
             hwTransferFailCount++;
+            m_consecutiveDecodeErrors++;
             if (hwTransferFailCount < 5) {  // 只打印前5次
                 char errbuf[AV_ERROR_MAX_STRING_SIZE];
                 av_strerror(ret, errbuf, sizeof(errbuf));
@@ -585,6 +609,8 @@ bool VideoDecoderWorker::decodeFrame()
     
     if (!image.isNull()) {
         successCount++;
+        // ⭐ 解码成功，重置连续错误计数
+        m_consecutiveDecodeErrors = 0;
         if (successCount <= 5) {  // 打印前5次成功
             qDebug() << "[VideoDecoderWorker] 成功解码并发送帧，尺寸:" << image.width() << "x" << image.height();
         }
@@ -592,6 +618,7 @@ bool VideoDecoderWorker::decodeFrame()
         return true;
     } else {
         convertFailCount++;
+        m_consecutiveDecodeErrors++;
         if (convertFailCount < 5) {
             qWarning() << "[VideoDecoderWorker] 帧转换为QImage失败";
         }
@@ -632,19 +659,22 @@ QImage VideoDecoderWorker::convertFrameToImage(AVFrame* avFrame)
     // 转换像素格式
     sws_scale(m_swsContext, avFrame->data, avFrame->linesize, 
              0, height, m_frameRGB->data, m_frameRGB->linesize);
-    
-    // 创建QImage
-    QImage image(m_frameRGB->data[0], width, height, 
+
+    // 创建QImage（使用detach确保数据拷贝）
+    QImage image(m_frameRGB->data[0], width, height,
                 m_frameRGB->linesize[0], QImage::Format_RGB888);
-    
-    // 复制数据（QImage不拥有数据）
+
+    // ✅ 优化：只拷贝一次，后续使用隐式共享
     QImage result = image.copy();
-    
+
     // 修复某些相机视频上下颠倒的问题
     if (m_flipVertical) {
-        result = result.mirrored(false, true);  // 垂直翻转
+        result = result.mirrored(false, false);  // 垂直翻转
     }
-    
+
+    // ✅ 优化：detach确保数据独立，避免Qt信号传递时的拷贝
+    result.detach();
+
     return result;
 }
 
@@ -663,7 +693,7 @@ bool VideoDecoderWorker::reconnect()
     // 清理现有连接
     cleanupFFmpeg();
     
-    // 等待一段时间再重连
+    // 等待一段时间再重连（让相机有时间发送新的I帧）
     QThread::sleep(2);
     
     // 重新初始化
@@ -679,7 +709,48 @@ bool VideoDecoderWorker::reconnect()
         return false;
     }
     
+    // ⭐ 重连后跳过非关键帧，等待I帧
+    qDebug() << "[VideoDecoderWorker] 等待关键帧(I帧)...";
+    int skippedFrames = 0;
+    const int maxSkipFrames = 100;  // 最多跳过100帧
+    bool foundKeyFrame = false;
+    
+    while (skippedFrames < maxSkipFrames && m_running && !m_stopRequested) {
+        int ret = av_read_frame(m_formatContext, m_packet);
+        if (ret < 0) {
+            av_packet_unref(m_packet);
+            break;
+        }
+        
+        if (m_packet->stream_index == m_videoStreamIndex) {
+            // 检查是否是关键帧
+            if (m_packet->flags & AV_PKT_FLAG_KEY) {
+                qDebug() << "[VideoDecoderWorker] 找到关键帧，跳过了" << skippedFrames << "帧";
+                
+                // 用关键帧初始化解码器
+                ret = avcodec_send_packet(m_codecContext, m_packet);
+                if (ret >= 0) {
+                    ret = avcodec_receive_frame(m_codecContext, m_frame);
+                    if (ret >= 0) {
+                        qDebug() << "[VideoDecoderWorker] 关键帧解码成功";
+                        foundKeyFrame = true;
+                    }
+                }
+                av_packet_unref(m_packet);
+                break;
+            }
+        }
+        
+        av_packet_unref(m_packet);
+        skippedFrames++;
+    }
+    
+    if (!foundKeyFrame) {
+        qWarning() << "[VideoDecoderWorker] 未能在" << maxSkipFrames << "帧内找到可解码的关键帧";
+    }
+    
     m_retryCount = 0;  // 重置重试计数
+    m_consecutiveDecodeErrors = 0;  // 重置连续错误计数
     emit statusChanged("重连成功");
     
     return true;

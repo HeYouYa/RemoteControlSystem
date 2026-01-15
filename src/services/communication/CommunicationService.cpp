@@ -527,9 +527,7 @@ void CommunicationService::onConnectionMessageSent(const QString& messageId, con
             return;
         }
     }
-    
-    qCDebug(communicationService) << "消息发送完成:" << messageId << "连接:" << connectionId << "成功:" << success;
-    
+
     // 发射信号（没有持有锁）
     emit messageSent(connectionId, messageId, success);
 }

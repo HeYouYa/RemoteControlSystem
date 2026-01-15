@@ -123,6 +123,26 @@ public:
     bool requestGimbalAttitude();
     
     /**
+     * @brief 设置姿态数据流推送频率 (0x25)
+     * @param freq 频率 (0=关闭, 1=2Hz, 2=4Hz, 3=5Hz, 4=10Hz, 5=20Hz, 6=50Hz, 7=100Hz)
+     * @return 发送成功返回true
+     * 
+     * 说明：设置后云台会按指定频率主动推送姿态数据，无需轮询0x0D
+     * 推荐在相机连接成功后调用，设置为10Hz或20Hz
+     */
+    bool setAttitudeStreamFreq(int freq);
+    
+    /**
+     * @brief 启用姿态数据流 (便捷方法，默认20Hz)
+     */
+    bool enableAttitudeStream();
+    
+    /**
+     * @brief 禁用姿态数据流
+     */
+    bool disableAttitudeStream();
+    
+    /**
      * @brief 批量请求所有设备信息
      */
     void requestAllDeviceInfo();

@@ -132,12 +132,10 @@ bool SerialConnectionInstance::connect()
     // 创建串口配置
     SerialPortConfig serialConfig = createSerialConfig();
     qCDebug(serialConnection) << "串口配置:" << serialConfig.portName << serialConfig.baudRate;
-    
+
     // 发射异步连接请求信号
     emit connectRequested(serialConfig);
-    
-    qCDebug(serialConnection) << "异步连接请求已发送:" << m_config.connectionId;
-    
+
     // 立即返回 true，表示请求已提交
     // 实际连接结果会通过 onPortOpened 槽函数处理
     return true;
@@ -240,9 +238,7 @@ bool SerialConnectionInstance::sendMessage(const CommunicationMessage& message)
     // 异步发送：发射信号，立即返回
     // 实际的编码和发送会在工作线程中完成
     emit sendMessageRequested(message);
-    
-    qCDebug(serialConnection) << "消息发送请求已提交:" << message.messageId;
-    
+
     // 注意：这里返回 true 只表示请求已提交，不表示实际发送成功
     // 实际发送结果需要通过其他机制反馈（如果需要的话）
     return true;

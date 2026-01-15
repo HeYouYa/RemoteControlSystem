@@ -95,12 +95,10 @@ bool UdpConnectionInstance::connect()
     // 保存远程地址
     m_remoteAddress = QHostAddress(udpConfig.remoteAddress);
     m_remotePort = udpConfig.remotePort;
-    
+
     // 发射异步绑定请求信号
     emit bindRequested(udpConfig);
-    
-    qCDebug(udpConnection) << "异步绑定请求已发送:" << m_config.connectionId;
-    
+
     // 立即返回 true，表示请求已提交
     // 实际绑定结果会通过 onSocketBound 槽函数处理
     return true;
@@ -170,9 +168,7 @@ bool UdpConnectionInstance::sendMessage(const CommunicationMessage& message)
     // 异步发送：发射信号，立即返回
     // 实际的发送会在工作线程中完成
     emit sendDatagramRequested(message.payload, m_remoteAddress, m_remotePort, message.messageId);
-    
-    qCDebug(udpConnection) << "消息发送请求已提交:" << message.messageId;
-    
+
     // 注意：这里返回 true 只表示请求已提交，不表示实际发送成功
     // 实际发送结果通过 messageSent 信号反馈
     return true;

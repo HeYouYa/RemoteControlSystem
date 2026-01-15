@@ -1,8 +1,10 @@
 #include "SoftwareAITracker.h"
 #include "../device/CameraService.h"
+#include "../device/camera/GimbalLimits.h"
 
 #include <QDebug>
 #include <QtMath>
+#include <QDateTime>
 
 // OpenCV includes
 #include <opencv2/core.hpp>
@@ -42,7 +44,7 @@ void SoftwareAITracker::setCameraService(CameraService* service)
     // Connect to new service signals
     if (m_cameraService) {
         // Connect gimbal attitude feedback signal for ACK handling
-        // Requirements: 3.2 - 从ACK更新当前yaw/pitch
+        // 从ACK更新当前yaw/pitch
         connect(m_cameraService, &CameraService::gimbalAttitudeUpdated,
                 this, [this](quint8 cameraId, float pitch, float yaw, float roll) {
             // Only process feedback for our camera
@@ -78,85 +80,6 @@ void SoftwareAITracker::setCameraId(quint8 cameraId)
     m_cameraId = cameraId;
 }
 
-void SoftwareAITracker::setCurrentZoom(float zoom)
-{
-    QMutexLocker locker(&m_mutex);
-    m_currentZoom = qBound(1.0f, zoom, 30.0f);
-}
-
-// ========== 云台控制配置 ==========
-
-void SoftwareAITracker::setControlMode(GimbalControlMode mode)
-{
-    QMutexLocker locker(&m_mutex);
-    if (m_controlMode != mode) {
-        m_controlMode = mode;
-        emit controlModeChanged(mode);
-    }
-}
-
-void SoftwareAITracker::setAngleLimits(float minYaw, float maxYaw, float minPitch, float maxPitch)
-{
-    QMutexLocker locker(&m_mutex);
-    m_minYaw = minYaw;
-    m_maxYaw = maxYaw;
-    m_minPitch = minPitch;
-    m_maxPitch = maxPitch;
-    qCDebug(softwareAITracker) << "Angle limits set - Yaw:" << minYaw << "to" << maxYaw
-                               << "Pitch:" << minPitch << "to" << maxPitch;
-}
-
-void SoftwareAITracker::setFovTable(const QVector<FovCalibrationPoint>& table)
-{
-    QMutexLocker locker(&m_mutex);
-    if (!table.isEmpty()) {
-        m_fovTable = table;
-    }
-}
-
-void SoftwareAITracker::setDeadZonePixels(int pixels)
-{
-    QMutexLocker locker(&m_mutex);
-    m_deadZonePx = qMax(0, pixels);
-}
-
-void SoftwareAITracker::setSlewRateLimit(float degPerFrame)
-{
-    QMutexLocker locker(&m_mutex);
-    m_slewRate = qMax(0.1f, degPerFrame);
-}
-
-void SoftwareAITracker::setSmoothingFactor(float alpha)
-{
-    QMutexLocker locker(&m_mutex);
-    m_smoothAlpha = qBound(0.0f, alpha, 1.0f);
-}
-
-void SoftwareAITracker::setProportionalGain(float kpYaw, float kpPitch)
-{
-    QMutexLocker locker(&m_mutex);
-    m_kpYaw = qMax(0.0f, kpYaw);
-    m_kpPitch = qMax(0.0f, kpPitch);
-}
-
-void SoftwareAITracker::setAckTimeoutMs(int ms)
-{
-    QMutexLocker locker(&m_mutex);
-    m_ackTimeoutMs = qMax(10, ms);
-}
-
-void SoftwareAITracker::setAckFailFallbackCount(int count)
-{
-    QMutexLocker locker(&m_mutex);
-    m_ackFailFallbackCount = qMax(1, count);
-}
-
-void SoftwareAITracker::setSoftMargin(float margin)
-{
-    QMutexLocker locker(&m_mutex);
-    m_softMargin = qMax(0.0f, margin);
-}
-
 // ========== 生命周期 ==========
 
 bool SoftwareAITracker::initialize()
@@ -168,7 +91,6 @@ bool SoftwareAITracker::initialize()
     // Reset state
     m_state = AITrackingState::Idle;
     m_lostFrameCount = 0;
-    m_lostAckCount = 0;
     
     // 初始化帧率限制计时器
     m_lastFrameTimer.invalidate();
@@ -190,13 +112,13 @@ void SoftwareAITracker::shutdown()
 
 bool SoftwareAITracker::validateBbox(const QRectF& bbox)
 {
-    // Requirements: 1.3 - 边界框宽度和高度必须 >= 20像素
+    // 边界框宽度和高度必须 >= 20像素
     return bbox.width() >= MIN_BBOX_WIDTH && bbox.height() >= MIN_BBOX_HEIGHT;
 }
 
 QRectF SoftwareAITracker::clipBboxToFrame(const QRectF& bbox, const QSize& frameSize)
 {
-    // Requirements: 1.4 - 裁剪边界框到视频帧范围内
+    //  裁剪边界框到视频帧范围内
     if (frameSize.width() <= 0 || frameSize.height() <= 0) {
         return QRectF();
     }
@@ -207,6 +129,24 @@ QRectF SoftwareAITracker::clipBboxToFrame(const QRectF& bbox, const QSize& frame
     return clipped;
 }
 
+// ========== 队列深度控制 ==========
+
+bool SoftwareAITracker::canAcceptFrame() const
+{
+    // 使用原子操作，无需加锁
+    return m_pendingFrameCount.load(std::memory_order_relaxed) < MAX_PENDING_FRAMES;
+}
+
+void SoftwareAITracker::incrementPendingFrameCount()
+{
+    m_pendingFrameCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+int SoftwareAITracker::pendingFrameCount() const
+{
+    return m_pendingFrameCount.load(std::memory_order_relaxed);
+}
+
 // ========== 跟踪控制 ==========
 
 bool SoftwareAITracker::startTracking(const QRectF& bbox)
@@ -215,7 +155,7 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
     
     qCInfo(softwareAITracker) << "Starting tracking with bbox:" << bbox;
     
-    // Requirements: 4.4 - 新请求到达时停止当前跟踪
+    // 新请求到达时停止当前跟踪
     // If already tracking, stop current tracking first
     if (m_state == AITrackingState::Tracking || m_state == AITrackingState::Recognizing) {
         qCInfo(softwareAITracker) << "Re-tracking: stopping current tracking to start new tracking";
@@ -234,7 +174,7 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
         return false;
     }
     
-    // Requirements: 1.3 - Validate bbox size
+    // Validate bbox size
     if (!validateBbox(bbox)) {
         qCWarning(softwareAITracker) << "Invalid bbox size:" << bbox.size()
                                      << "- minimum required:" << MIN_BBOX_WIDTH << "x" << MIN_BBOX_HEIGHT;
@@ -243,7 +183,7 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
         return false;
     }
     
-    // Requirements: 1.4 - Clip bbox to frame boundaries
+    // Clip bbox to frame boundaries
     QRectF clippedBbox = clipBboxToFrame(bbox, m_videoSize);
     
     // Verify clipped bbox has positive area
@@ -266,40 +206,28 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
     // Set state to recognizing
     setState(AITrackingState::Recognizing);
     
-    // Requirements: 4.4 - 使用新边界框开始新跟踪
+    // 使用新边界框开始新跟踪
     // Store the bbox for tracker initialization on first frame
     m_currentBbox = clippedBbox;
     m_lostFrameCount = 0;
-    m_lostAckCount = 0;
     
-    // Reset control mode to default for new tracking session
-    m_controlMode = GimbalControlMode::AnglePreferred;
-    
-    // 【关键修复】从CameraService获取当前云台姿态
-    // 如果不初始化，m_yawCur/m_pitchCur 默认为0，会导致云台立即移动到(0,0)位置
+    // 从CameraService获取当前云台姿态作为初始值
+    // 后续会通过 gimbalAttitudeUpdated 信号持续更新
     if (m_cameraService) {
         CameraInfo cameraState = m_cameraService->getCameraState(m_cameraId);
         m_yawCur = cameraState.currentPan;
         m_pitchCur = cameraState.currentTilt;
-        qCWarning(softwareAITracker) << "【调试】获取云台姿态: cameraId=" << m_cameraId
-                                     << "yaw=" << m_yawCur << "pitch=" << m_pitchCur
-                                     << "connectionState=" << static_cast<int>(cameraState.connectionState);
-        
-        // 【重要】如果姿态数据看起来无效（都是0），切换到速度控制模式
-        // 因为角度控制需要准确的当前姿态，而速度控制不需要
-        if (qFuzzyIsNull(m_yawCur) && qFuzzyIsNull(m_pitchCur)) {
-            qCWarning(softwareAITracker) << "Gimbal attitude is (0,0), likely invalid. "
-                                         << "Switching to velocity control mode to avoid erratic movement.";
-            m_controlMode = GimbalControlMode::VelocityFallback;
-        }
+        qCInfo(softwareAITracker) << "初始云台姿态: cameraId=" << m_cameraId
+                                  << "yaw=" << m_yawCur << "pitch=" << m_pitchCur;
     } else {
-        qCWarning(softwareAITracker) << "CameraService not available, using velocity control mode";
-        m_controlMode = GimbalControlMode::VelocityFallback;
+        qCWarning(softwareAITracker) << "CameraService not available, using default attitude (0,0)";
+        m_yawCur = 0.0f;
+        m_pitchCur = 0.0f;
     }
     
     // Reset gimbal control state
-    m_yawPrev = m_yawCur;
-    m_pitchPrev = m_pitchCur;
+//    m_yawPrev = m_yawCur;
+//    m_pitchPrev = m_pitchCur;
     
     // 【关键修复】延迟初始化跟踪器到processFrame中
     // 在processFrame的第一帧时进行tracker初始化，以避免主线程阻塞
@@ -329,35 +257,36 @@ bool SoftwareAITracker::startTrackingWithFrame(const QRectF& bbox, const QImage&
 bool SoftwareAITracker::stopTracking()
 {
     QMutexLocker locker(&m_mutex);
-    
+
     qCInfo(softwareAITracker) << "Stopping tracking";
-    
-    // Requirements: 4.1 - 释放OpenCV跟踪器资源
+
+    // 释放OpenCV跟踪器资源
     resetTracker();
-    
-    // Requirements: 4.1 - 重置状态为Idle
+
+    // 重置状态为Idle
     setState(AITrackingState::Idle);
     m_currentBbox = QRectF();
-    
+
     // 清除缓存的初始帧
     m_initFrame = QImage();
-    
+
     // Reset tracking-related counters
     m_lostFrameCount = 0;
-    m_lostAckCount = 0;
-    
-    // Reset control mode to default
-    m_controlMode = GimbalControlMode::AnglePreferred;
-    
-    // Requirements: 4.1, 4.3 - 停止云台移动
-    // Send zero speed command to stop any ongoing gimbal movement
+
+    // ⭐ 重置速度控制状态
+    m_lastPanSpeed = 0.0f;
+    m_lastTiltSpeed = 0.0f;
+
+    // 解锁后发送停止命令（速度控制模式下需要明确停止）
+    locker.unlock();
     emit requestSetGimbalSpeed(m_cameraId, 0.0f, 0.0f);
-    
-    // Requirements: 4.2 - 发出模式恢复信号（由AITrackingService处理切换回Manual模式）
+    locker.relock();
+
+    // 发出模式恢复信号（由AITrackingService处理切换回Manual模式）
     emit trackingStateChanged(AITrackingState::Idle);
-    
-    qCInfo(softwareAITracker) << "Tracking stopped, resources released, gimbal movement stopped";
-    
+
+    qCInfo(softwareAITracker) << "Tracking stopped, resources released";
+
     return true;
 }
 
@@ -439,12 +368,6 @@ bool SoftwareAITracker::isTracking() const
     return m_state == AITrackingState::Tracking || m_state == AITrackingState::Recognizing;
 }
 
-GimbalControlMode SoftwareAITracker::currentControlMode() const
-{
-    QMutexLocker locker(&m_mutex);
-    return m_controlMode;
-}
-
 float SoftwareAITracker::currentYaw() const
 {
     QMutexLocker locker(&m_mutex);
@@ -467,38 +390,68 @@ QRectF SoftwareAITracker::currentTrackingBox() const
 
 void SoftwareAITracker::processFrame(const QImage& frame)
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (m_state == AITrackingState::Idle) {
-        return;
+    // ⭐ 队列深度控制：帧已从队列取出，减少计数
+    // 无论后续是否处理，都要减少计数（因为帧已经离开队列）
+    int prevCount = m_pendingFrameCount.fetch_sub(1, std::memory_order_relaxed);
+    if (prevCount <= 0) {
+        // 计数异常，重置为0（防止负数）
+        m_pendingFrameCount.store(0, std::memory_order_relaxed);
     }
     
-    // 帧率限制：避免处理过多帧导致UI卡顿
-    // 如果距离上次处理不足 MIN_FRAME_INTERVAL_MS，跳过此帧
-    if (m_lastFrameTimer.isValid() && m_lastFrameTimer.elapsed() < MIN_FRAME_INTERVAL_MS) {
-        return;  // 跳过此帧
+    // 性能测量
+    QElapsedTimer totalTimer;
+    totalTimer.start();
+
+    // 1. 快速检查状态（短暂持锁）
+    AITrackingState currentState;
+    bool hasTracker;
+    qint64 lockTime1;
+    {
+        QMutexLocker locker(&m_mutex);
+
+        currentState = m_state;
+        if (currentState == AITrackingState::Idle) {
+            return;
+        }
+
+        // 帧率限制：避免处理过多帧
+        if (m_lastFrameTimer.isValid() && m_lastFrameTimer.elapsed() < MIN_FRAME_INTERVAL_MS) {
+            return;  // 跳过此帧
+        }
+        m_lastFrameTimer.restart();
+
+        hasTracker = (m_tracker != nullptr);
+        lockTime1 = totalTimer.elapsed();
     }
-    m_lastFrameTimer.restart();
-    
+
+    // 2. 验证帧有效性（无锁）
     if (frame.isNull()) {
         qCWarning(softwareAITracker) << "Received null frame";
         return;
     }
-    
-    // Convert QImage to cv::Mat
+
+    // 3. 在锁外进行图像转换（耗时操作）
+    QElapsedTimer perfTimer;
+    perfTimer.start();
+
     cv::Mat cvFrame = qImageToMat(frame);
     if (cvFrame.empty()) {
         qCWarning(softwareAITracker) << "Failed to convert frame to cv::Mat";
         return;
     }
+
+    qint64 convertTime = perfTimer.elapsed();
+
+    // 4. 持锁进行跟踪器操作
+    QMutexLocker locker(&m_mutex);
     
-    cv::Tracker* tracker = static_cast<cv::Tracker*>(m_tracker);
+    // 重新检查状态（可能在转换期间被停止）
+    if (m_state == AITrackingState::Idle) {
+        return;
+    }
     
     // Initialize tracker on first frame after startTracking
-    // 【优先级】：
-    // 1. 首先尝试使用缓存的初始帧（如果有）
-    // 2. 否则使用当前实时帧
-    if (m_state == AITrackingState::Recognizing && !tracker) {
+    if (m_state == AITrackingState::Recognizing && !m_tracker) {
         cv::Mat initMat;
         QString initSource;
         
@@ -522,9 +475,11 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         // Create OpenCV tracker based on type
         cv::Ptr<cv::Tracker> newTracker;
         if (m_trackerType == TrackerType::KCF) {
-            newTracker = cv::TrackerKCF::create();  
+            newTracker = cv::TrackerKCF::create();
+            qCInfo(softwareAITracker) << "使用KCF跟踪器（速度优先）";
         } else {
             newTracker = cv::TrackerCSRT::create();
+            qCWarning(softwareAITracker) << "使用CSRT跟踪器（精度优先，可能导致性能问题）";
         }
         
         // Convert QRectF to cv::Rect
@@ -535,40 +490,40 @@ void SoftwareAITracker::processFrame(const QImage& frame)
             m_currentBbox.height()
         );
         
-        // Initialize tracker with init frame and bbox
+        // Initialize tracker with full frame and bbox
         try {
             newTracker->init(initMat, initRect);
-            // Store raw pointer (we manage lifetime manually)
             m_tracker = new cv::Ptr<cv::Tracker>(newTracker);
             setState(AITrackingState::Tracking);
-            // 清除缓存的初始帧（已使用）
-            m_initFrame = QImage();
-            qCInfo(softwareAITracker) << "Tracker initialized successfully with" << initSource;
+            m_initFrame = QImage();  // 清除缓存
+            qCInfo(softwareAITracker) << "Tracker initialized successfully with" << initSource
+                                      << "bbox:" << m_currentBbox;
         } catch (const cv::Exception& e) {
             qCWarning(softwareAITracker) << "Failed to initialize tracker:" << e.what();
             emit errorOccurred(tr("Failed to initialize tracker"));
             setState(AITrackingState::TrackingFailed);
             return;
         }
-        
-        tracker = static_cast<cv::Tracker*>(m_tracker);
     }
     
-    if (!tracker || m_state != AITrackingState::Tracking) {
+    if (!m_tracker || m_state != AITrackingState::Tracking) {
         return;
     }
     
-    // Update tracker
-    cv::Rect updatedRect;  // OpenCV 4.x uses cv::Rect (int) for tracker update
+    // Update tracker with full frame
+    cv::Rect updatedRect;
     cv::Ptr<cv::Tracker>* trackerPtr = static_cast<cv::Ptr<cv::Tracker>*>(m_tracker);
     bool success = false;
-    
+
+    perfTimer.restart();
     try {
+        // 直接在完整帧上更新跟踪器
         success = (*trackerPtr)->update(cvFrame, updatedRect);
     } catch (const cv::Exception& e) {
         qCWarning(softwareAITracker) << "Tracker update exception:" << e.what();
         success = false;
     }
+    qint64 trackerTime = perfTimer.elapsed();
     
     if (success) {
         // Update current bbox
@@ -578,13 +533,8 @@ void SoftwareAITracker::processFrame(const QImage& frame)
                                static_cast<double>(updatedRect.height));
         m_lostFrameCount = 0;
         
-        // Create target info
-        // 注意：软件跟踪器使用视频坐标系，pos_x/pos_y 存储的是左上角坐标
-        // 为了与 toVideoRect 兼容，我们需要存储中心点坐标
-        // 但由于软件跟踪器已经是视频坐标系，我们直接存储左上角坐标
-        // 并在 CameraService 中特殊处理
+        // 准备目标信息（在锁内）
         AITrackingTargetInfo target;
-        // 存储左上角坐标（而不是中心点），因为软件跟踪器已经是视频坐标系
         target.pos_x = static_cast<quint16>(m_currentBbox.x());
         target.pos_y = static_cast<quint16>(m_currentBbox.y());
         target.pos_width = static_cast<quint16>(m_currentBbox.width());
@@ -592,22 +542,43 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         target.targetType = AITargetType::Arbitrary;
         target.trackStatus = AITrackStatusCode::NormalArbitrary;
         
-        qCDebug(softwareAITracker) << "Tracking update: bbox=" << m_currentBbox;
+        // 计算云台命令所需的数据（在锁内）
+        QRectF targetBox = m_currentBbox;
         
-        // Emit target update (will be received in main thread via QueuedConnection)
+        // 释放锁后发射信号和计算云台命令（避免在锁内发射信号）
+        locker.unlock();
+
+        // 性能日志（每30帧输出一次）
+        static int frameCount = 0;
+        static qint64 sumTotal = 0, sumConvert = 0, sumTracker = 0, sumLock = 0;
+
+        qint64 totalTime = totalTimer.elapsed();
+        sumTotal += totalTime;
+        sumConvert += convertTime;
+        sumTracker += trackerTime;
+        sumLock += lockTime1;
+
+        if (++frameCount % 30 == 0) {
+            qCInfo(softwareAITracker) << "[PERF] 30帧平均耗时:"
+                                      << "总计=" << (sumTotal/30.0) << "ms"
+                                      << "锁检查=" << (sumLock/30.0) << "ms"
+                                      << "图像转换=" << (sumConvert/30.0) << "ms"
+                                      << "跟踪器=" << (sumTracker/30.0) << "ms"
+                                      << "跟踪器类型=" << (m_trackerType == TrackerType::KCF ? "KCF" : "CSRT");
+            sumTotal = sumConvert = sumTracker = sumLock = 0;
+        }
+
         emit trackingTargetUpdated(target);
-        
-        // Calculate and send gimbal command
-        calculateAndSendGimbalCommand(m_currentBbox);
+        calculateAndSendGimbalCommand(targetBox);
         
     } else {
         // Tracking failed for this frame
         m_lostFrameCount++;
         
-        // Requirements: 2.3 - 10 consecutive lost frames triggers TrackingLost
         if (m_lostFrameCount >= MAX_LOST_FRAMES) {
             qCWarning(softwareAITracker) << "Tracking lost after" << MAX_LOST_FRAMES << "frames";
             setState(AITrackingState::TrackingLost);
+            locker.unlock();
             emit trackingLost();
         }
     }
@@ -619,41 +590,10 @@ void SoftwareAITracker::onAttitudeFeedback(float pitch, float yaw, float roll)
 {
     QMutexLocker locker(&m_mutex);
     
-    // Update current attitude from ACK
+    // 更新当前姿态（来自0x25姿态流）
     m_pitchCur = pitch;
     m_yawCur = yaw;
     m_rollCur = roll;
-    
-    // Reset ACK timeout counter on successful feedback
-    // Requirements: 3.6 - ACK恢复时切换回角度控制
-    m_lostAckCount = 0;
-    m_lastAckTimer.restart();
-    
-    // If we were in velocity fallback mode, switch back to angle mode
-    if (m_controlMode == GimbalControlMode::VelocityFallback) {
-        qCInfo(softwareAITracker) << "ACK received, switching back to angle control mode";
-        switchToAngleMode();
-    }
-}
-
-void SoftwareAITracker::onAckTimeout()
-{
-    QMutexLocker locker(&m_mutex);
-    
-    // Only count timeouts when in angle control mode and actively tracking
-    if (m_state != AITrackingState::Tracking) {
-        return;
-    }
-    
-    m_lostAckCount++;
-    
-    // Requirements: 3.6 - 5次失败后切换到速度控制 (0x07)
-    if (m_lostAckCount >= m_ackFailFallbackCount && 
-        m_controlMode == GimbalControlMode::AnglePreferred) {
-        qCWarning(softwareAITracker) << "ACK timeout threshold reached (" 
-                                     << m_ackFailFallbackCount << "), switching to velocity fallback";
-        switchToVelocityMode();
-    }
 }
 
 // ========== 私有方法 ==========
@@ -678,161 +618,184 @@ void SoftwareAITracker::resetTracker()
 
 cv::Mat SoftwareAITracker::qImageToMat(const QImage& image)
 {
-    // 优化：减少不必要的图像拷贝
+    // 优化：减少不必要的图像拷贝和格式转换
     // 对于 1920x1080 的图像，每次拷贝都很耗时
-    
+
+    // 1. 检查格式，如果不是RGB888则转换（应在视频源处预处理）
     const QImage* sourceImage = &image;
     QImage converted;
-    
-    // 只有在格式不匹配时才转换
+
     if (image.format() != QImage::Format_RGB888) {
+        // 格式转换耗时，建议在CameraCodec中统一提供RGB888格式
         converted = image.convertToFormat(QImage::Format_RGB888);
         sourceImage = &converted;
     }
-    
-    // 直接从 QImage 数据创建 cv::Mat（避免额外拷贝）
+
+    // 2. 使用浅拷贝创建Mat（直接引用QImage数据）
     cv::Mat mat(sourceImage->height(), sourceImage->width(), CV_8UC3,
                 const_cast<uchar*>(sourceImage->bits()),
                 static_cast<size_t>(sourceImage->bytesPerLine()));
-    
-    // 只做颜色空间转换，避免 clone()
+
+    // 3. OpenCV跟踪器需要BGR格式，执行颜色空间转换
+    // cvtColor会创建新Mat，无需额外clone
     cv::Mat result;
     cv::cvtColor(mat, result, cv::COLOR_RGB2BGR);
-    
-    return result;  // 移除 clone()，cvtColor 已经创建了新的 Mat
+
+    return result;
 }
 
-// ========== 云台控制 ==========
+// ========== 云台控制（速度模式） ==========
 
-void SoftwareAITracker::calculateAndSendGimbalCommand(const QRectF& targetBox)
+/**
+ * @brief 角度误差转速度值（平方根映射，优化小误差响应）
+ * 
+ * 映射策略：
+ * - 死区 (|err| < 0.5°): 速度=0，目标在中心附近，保持稳定
+ * - 非线性区 (0.5° < |err| < 15°): 使用平方根映射，小误差时速度衰减更快
+ * - 饱和区 (|err| > 15°): 全速追踪
+ * 
+ * 平方根映射的优势：
+ * - 大误差时速度高（快速追踪）
+ * - 接近中心时速度快速下降（减少超调）
+ * - 比线性映射更平滑的减速过程
+ * 
+ * @param errorDeg 角度误差（度），正=目标在右/上，负=目标在左/下
+ * @return 速度值 (-70 ~ 70)
+ */
+float SoftwareAITracker::errorToSpeed(float errorDeg) const
+{
+    float absErr = qAbs(errorDeg);
+    float speed = 0.0f;
+    
+    // 调整参数：减小死区，降低饱和阈值
+    const float deadZone = 0.5f;      // 减小死区（原0.8°）
+    const float saturation = 15.0f;   // 降低饱和点（原20°）
+    const float maxSpeed = 20.0f;     // 稍微降低最大速度
+    
+    if (absErr <= deadZone) {
+        // 死区：目标已在中心附近，不动（防抖动）
+        speed = 0.0f;
+    } 
+    else if (absErr >= saturation) {
+        // 饱和区：全速追踪
+        speed = maxSpeed;
+    } 
+    else {
+        // 非线性区：使用平方根映射
+        // 优势：大误差时速度高，接近中心时速度快速下降
+        float range = saturation - deadZone;
+        float normalizedErr = (absErr - deadZone) / range;  // 0~1
+        speed = qSqrt(normalizedErr) * maxSpeed;  // 平方根映射
+    }
+    
+    // 保持方向（符号）
+    return (errorDeg > 0) ? speed : -speed;
+}
+
+/**
+ * @brief 速度控制：计算并发送云台速度命令
+ * 
+ * 核心思想：
+ * - 根据目标偏离中心的角度计算速度
+ * - 误差大→速度大（快速追踪），误差小→速度小（精细调整）
+ * - 目标在中心时速度为0，云台自动停止
+ * - 不需要"等待到位"，可持续高频发送命令
+ */
+void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
 {
     if (m_videoSize.isEmpty()) {
         return;
     }
-    
-    // Calculate target center
+
+    // 1. 计算目标偏离画面中心的像素距离
     QPointF targetCenter = targetBox.center();
     QPointF frameCenter(m_videoSize.width() / 2.0, m_videoSize.height() / 2.0);
+    float offsetX = targetCenter.x() - frameCenter.x();  // 正=目标在右
+    float offsetY = targetCenter.y() - frameCenter.y();  // 正=目标在下
+
+    // 2. 像素偏移 → 角度误差
+    // 使用 GimbalLimits 中的 FOV 参数
+    CameraFOV fov = GimbalLimits::forA8MiniFOV();
+    float hfov = fov.horizontal_deg;  // 81°
+    float vfov = fov.vertical_deg;    // 39°
+
+    // 归一化到 [-1, 1]，然后乘以半视场角得到角度误差
+    float errYaw = (offsetX / frameCenter.x()) * (hfov / 2.0f);
+    // Y轴反向：画面Y向下为正，但云台pitch向上为正
+    float errPitch = -(offsetY / frameCenter.y()) * (vfov / 2.0f);
+
+    // 3. 角度误差 → 速度值
+    float panSpeed = errorToSpeed(errYaw);    // 水平速度（yaw方向）
+    float tiltSpeed = errorToSpeed(errPitch); // 垂直速度（pitch方向）
+
+    // 4. 速度去重：避免发送相同的速度命令
+    // 只有速度变化超过阈值才发送（减少通信负载）
+    const float SPEED_CHANGE_THRESHOLD = 2.0f;
+    float deltaPan = qAbs(panSpeed - m_lastPanSpeed);
+    float deltaTilt = qAbs(tiltSpeed - m_lastTiltSpeed);
     
-    // Requirements: 3.3 - Check dead zone
-    if (isInDeadZone(targetCenter)) {
-        return;
+    if (deltaPan < SPEED_CHANGE_THRESHOLD && deltaTilt < SPEED_CHANGE_THRESHOLD) {
+        // 速度变化太小，跳过（但如果都是0也不跳过，确保停止命令能发送）
+        if (!(panSpeed == 0.0f && tiltSpeed == 0.0f && 
+              (m_lastPanSpeed != 0.0f || m_lastTiltSpeed != 0.0f))) {
+            return;
+        }
     }
-    
-    // Calculate pixel offset
-    float offsetX = targetCenter.x() - frameCenter.x();
-    float offsetY = targetCenter.y() - frameCenter.y();
-    
-    // Normalize to [-1, 1]
-    float ex = offsetX / frameCenter.x();
-    float ey = offsetY / frameCenter.y();
-    
-    // Get FOV for current zoom
-    float hfov = interpolateFov(m_currentZoom, true);
-    float vfov = interpolateFov(m_currentZoom, false);
-    
-    // Calculate angle error
-    float errYaw = ex * hfov / 2.0f;
-    float errPitch = ey * vfov / 2.0f;
-    
-    // Proportional control - calculate target angle
-    float yawSet = m_yawCur + m_kpYaw * errYaw;
-    float pitchSet = m_pitchCur + m_kpPitch * errPitch;
-    
-    // Requirements: 3.5 - Apply slew rate limiting
-    yawSet = qBound(m_yawPrev - m_slewRate, yawSet, m_yawPrev + m_slewRate);
-    pitchSet = qBound(m_pitchPrev - m_slewRate, pitchSet, m_pitchPrev + m_slewRate);
-    
-    // Apply exponential smoothing
-    yawSet = m_smoothAlpha * yawSet + (1.0f - m_smoothAlpha) * m_yawPrev;
-    pitchSet = m_smoothAlpha * pitchSet + (1.0f - m_smoothAlpha) * m_pitchPrev;
-    
-    // Requirements: 3.4 - Apply angle limits with soft margin
-    LimitStatus limitStatus;
-    applyAngleLimits(yawSet, pitchSet, limitStatus);
-    
-    if (limitStatus.isLimited()) {
-        emit gimbalLimitReached(limitStatus.yawAtMin || limitStatus.yawAtMax,
-                               limitStatus.pitchAtMin || limitStatus.pitchAtMax);
+
+    // 5. 发送速度命令
+    emit requestSetGimbalSpeed(m_cameraId, panSpeed, tiltSpeed);
+
+    // 6. 更新历史值
+    m_lastPanSpeed = panSpeed;
+    m_lastTiltSpeed = tiltSpeed;
+
+    // 7. 调试日志（每10帧输出一次，避免刷屏）
+    static int logCounter = 0;
+    if (++logCounter % 10 == 0) {
+        float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
+        qCDebug(softwareAITracker) << "[SPEED_CTRL] 误差=(" << QString::number(errYaw, 'f', 1) 
+                                   << "," << QString::number(errPitch, 'f', 1) << ")°"
+                                   << " 速度=(" << QString::number(panSpeed, 'f', 0)
+                                   << "," << QString::number(tiltSpeed, 'f', 0) << ")"
+                                   << " 总误差=" << QString::number(errorMagnitude, 'f', 1) << "°";
     }
+
+    // 8. 限位保护检测（可选：在接近限位时减速）
+    // 注意：速度控制下，云台自身也有限位保护，这里只是发出警告
+    GimbalLimits limits = GimbalLimits::forA8Mini();
+    float effectiveMinYaw = limits.yaw_min_raw + m_softMargin;
+    float effectiveMaxYaw = limits.yaw_max_raw - m_softMargin;
+    float effectiveMinPitch = limits.pitch_min_raw + m_softMargin;
+    float effectiveMaxPitch = limits.pitch_max_raw - m_softMargin;
     
-    // Update previous values
-    m_yawPrev = yawSet;
-    m_pitchPrev = pitchSet;
+    bool yawAtLimit = (m_yawCur <= effectiveMinYaw && panSpeed < 0) ||
+                      (m_yawCur >= effectiveMaxYaw && panSpeed > 0);
+    bool pitchAtLimit = (m_pitchCur <= effectiveMinPitch && tiltSpeed < 0) ||
+                        (m_pitchCur >= effectiveMaxPitch && tiltSpeed > 0);
     
-    // Send command based on control mode
-    if (m_controlMode == GimbalControlMode::AnglePreferred) {
-        emit requestSetGimbalAttitude(m_cameraId, pitchSet, yawSet);
-    } else {
-        // Velocity mode - convert angle error to speed
-        float panSpeed = qBound(-100.0f, errYaw * 10.0f, 100.0f);
-        float tiltSpeed = qBound(-100.0f, errPitch * 10.0f, 100.0f);
-        emit requestSetGimbalSpeed(m_cameraId, panSpeed, tiltSpeed);
+    if (yawAtLimit || pitchAtLimit) {
+        emit gimbalLimitReached(yawAtLimit, pitchAtLimit);
     }
 }
 
-float SoftwareAITracker::interpolateFov(float zoom, bool horizontal) const
+// 保留旧的角度控制函数作为备用（暂时不用）
+void SoftwareAITracker::calculateAndSendGimbalCommand(const QRectF& targetBox)
 {
-    if (m_fovTable.isEmpty()) {
-        return horizontal ? 81.0f : 52.0f;  // Default A8mini values
-    }
-    
-    // Find surrounding calibration points
-    const FovCalibrationPoint* lower = nullptr;
-    const FovCalibrationPoint* upper = nullptr;
-    
-    for (const auto& point : m_fovTable) {
-        if (point.zoom <= zoom) {
-            if (!lower || point.zoom > lower->zoom) {
-                lower = &point;
-            }
-        }
-        if (point.zoom >= zoom) {
-            if (!upper || point.zoom < upper->zoom) {
-                upper = &point;
-            }
-        }
-    }
-    
-    // Handle edge cases
-    if (!lower && !upper) {
-        return horizontal ? 81.0f : 52.0f;
-    }
-    if (!lower) {
-        return horizontal ? upper->hfov : upper->vfov;
-    }
-    if (!upper) {
-        return horizontal ? lower->hfov : lower->vfov;
-    }
-    if (qFuzzyCompare(lower->zoom, upper->zoom)) {
-        return horizontal ? lower->hfov : lower->vfov;
-    }
-    
-    // Linear interpolation
-    float t = (zoom - lower->zoom) / (upper->zoom - lower->zoom);
-    float lowerFov = horizontal ? lower->hfov : lower->vfov;
-    float upperFov = horizontal ? upper->hfov : upper->vfov;
-    
-    return lowerFov + t * (upperFov - lowerFov);
+    // 现在使用速度控制，直接调用新函数
+    calculateAndSendSpeedCommand(targetBox);
 }
 
-bool SoftwareAITracker::isInDeadZone(const QPointF& targetCenter) const
-{
-    QPointF frameCenter(m_videoSize.width() / 2.0, m_videoSize.height() / 2.0);
-    
-    float dx = qAbs(targetCenter.x() - frameCenter.x());
-    float dy = qAbs(targetCenter.y() - frameCenter.y());
-    
-    return dx <= m_deadZonePx && dy <= m_deadZonePx;
-}
 
 void SoftwareAITracker::applyAngleLimits(float& yaw, float& pitch, LimitStatus& status)
 {
-    float effectiveMinYaw = m_minYaw + m_softMargin;
-    float effectiveMaxYaw = m_maxYaw - m_softMargin;
-    float effectiveMinPitch = m_minPitch + m_softMargin;
-    float effectiveMaxPitch = m_maxPitch - m_softMargin;
-    
+    // 使用 GimbalLimits 中的限位参数
+    GimbalLimits limits = GimbalLimits::forA8Mini();
+
+    float effectiveMinYaw = limits.yaw_min_raw + m_softMargin;
+    float effectiveMaxYaw = limits.yaw_max_raw - m_softMargin;
+    float effectiveMinPitch = limits.pitch_min_raw + m_softMargin;
+    float effectiveMaxPitch = limits.pitch_max_raw - m_softMargin;
+
     // Check and clamp yaw
     if (yaw < effectiveMinYaw) {
         yaw = effectiveMinYaw;
@@ -841,7 +804,7 @@ void SoftwareAITracker::applyAngleLimits(float& yaw, float& pitch, LimitStatus& 
         yaw = effectiveMaxYaw;
         status.yawAtMax = true;
     }
-    
+
     // Check and clamp pitch
     if (pitch < effectiveMinPitch) {
         pitch = effectiveMinPitch;
@@ -850,66 +813,6 @@ void SoftwareAITracker::applyAngleLimits(float& yaw, float& pitch, LimitStatus& 
         pitch = effectiveMaxPitch;
         status.pitchAtMax = true;
     }
-}
-
-void SoftwareAITracker::switchToVelocityMode()
-{
-    qCWarning(softwareAITracker) << "Switching to velocity fallback mode due to ACK timeouts";
-    m_controlMode = GimbalControlMode::VelocityFallback;
-    emit controlModeChanged(m_controlMode);
-}
-
-void SoftwareAITracker::switchToAngleMode()
-{
-    qCInfo(softwareAITracker) << "Switching back to angle control mode";
-    m_controlMode = GimbalControlMode::AnglePreferred;
-    m_lostAckCount = 0;
-    emit controlModeChanged(m_controlMode);
-}
-
-// ========== FOV和角度计算（公开方法，用于测试） ==========
-
-float SoftwareAITracker::getFovForZoom(float zoom, bool horizontal) const
-{
-    QMutexLocker locker(&m_mutex);
-    return interpolateFov(zoom, horizontal);
-}
-
-void SoftwareAITracker::calculateAngleError(float pixelOffsetX, float pixelOffsetY,
-                                           int frameWidth, int frameHeight, float zoom,
-                                           float& outYawError, float& outPitchError) const
-{
-    QMutexLocker locker(&m_mutex);
-    
-    // Validate inputs
-    if (frameWidth <= 0 || frameHeight <= 0) {
-        outYawError = 0.0f;
-        outPitchError = 0.0f;
-        return;
-    }
-    
-    // Calculate half frame dimensions (center reference)
-    float halfWidth = frameWidth / 2.0f;
-    float halfHeight = frameHeight / 2.0f;
-    
-    // Normalize pixel offset to [-1, 1] range
-    // Requirements: 3.1 - 计算归一化偏移ex, ey在[-1, 1]范围内
-    float ex = pixelOffsetX / halfWidth;
-    float ey = pixelOffsetY / halfHeight;
-    
-    // Clamp to valid range
-    ex = qBound(-1.0f, ex, 1.0f);
-    ey = qBound(-1.0f, ey, 1.0f);
-    
-    // Get FOV for current zoom level
-    // Requirements: 6.5 - 使用插值FOV值进行像素到角度映射
-    float hfov = interpolateFov(zoom, true);
-    float vfov = interpolateFov(zoom, false);
-    
-    // Calculate angle error
-    // The normalized offset maps to half the FOV (since ex=1 means edge of frame)
-    outYawError = ex * hfov / 2.0f;
-    outPitchError = ey * vfov / 2.0f;
 }
 
 } // namespace RCS

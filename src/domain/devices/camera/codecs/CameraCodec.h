@@ -39,8 +39,29 @@ public:
     static constexpr quint8 CMD_GET_GIMBAL_MODE = 0x19;        ///< 获取云台模式
     static constexpr quint8 CMD_GET_ENCODING_PARAMS = 0x20;    ///< 获取编码参数
     static constexpr quint8 CMD_SET_ENCODING_PARAMS = 0x21;    ///< 设置编码参数
+    static constexpr quint8 CMD_SET_DATA_STREAM = 0x25;        ///< 设置数据流推送频率
     static constexpr quint8 CMD_SET_UTC_TIME = 0x30;           ///< 设置UTC时间
     static constexpr quint8 CMD_SET_REBOOT = 0x80;             ///< 重启设备
+    
+    // ==================== 数据流类型定义 (0x25) ====================
+    enum class DataStreamType : quint8 {
+        Attitude = 1,       ///< 姿态数据 (yaw/pitch/roll)
+        LaserRange = 2,     ///< 激光测距数据
+        MagEncoder = 3,     ///< 磁编码角度数据
+        MotorVoltage = 4    ///< 电机电压数据
+    };
+    
+    // ==================== 数据流频率定义 (0x25) ====================
+    enum class DataStreamFreq : quint8 {
+        Off = 0,            ///< 关闭发送
+        Hz2 = 1,            ///< 2Hz
+        Hz4 = 2,            ///< 4Hz
+        Hz5 = 3,            ///< 5Hz
+        Hz10 = 4,           ///< 10Hz
+        Hz20 = 5,           ///< 20Hz
+        Hz50 = 6,           ///< 50Hz
+        Hz100 = 7           ///< 100Hz
+    };
     
     /**
      * @brief 构造命令帧
@@ -141,6 +162,24 @@ public:
      */
     static bool parseGimbalAttitudeAck(const QByteArray& payload, 
                                         float& pitchOut, float& yawOut, float& rollOut);
+    
+    /**
+     * @brief 构造数据流设置命令载荷 (0x25)
+     * @param dataType 数据类型 (1=姿态, 2=激光测距, 3=磁编码, 4=电机电压)
+     * @param freq 输出频率 (0=关闭, 1=2Hz, 2=4Hz, 3=5Hz, 4=10Hz, 5=20Hz, 6=50Hz, 7=100Hz)
+     * @return 命令载荷
+     * 
+     * 说明：设置后云台会按指定频率主动推送数据，无需轮询
+     * 姿态数据推送格式与0x0D响应相同
+     */
+    static QByteArray buildDataStreamPayload(DataStreamType dataType, DataStreamFreq freq);
+    
+    /**
+     * @brief 便捷方法：设置姿态数据推送频率
+     * @param freq 频率枚举
+     * @return 命令载荷
+     */
+    static QByteArray buildAttitudeStreamPayload(DataStreamFreq freq);
     
 private:
     /**

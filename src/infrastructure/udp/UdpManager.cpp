@@ -136,17 +136,15 @@ qint64 UdpManager::sendDatagram(const QByteArray& data, const QHostAddress& addr
         m_lastError = "UDP 套接字未初始化";
         return -1;
     }
-    
+
     // 不检查绑定状态，让Qt自动处理（与V1版本一致）
     // writeDatagram() 会自动绑定到随机本地端口
     qint64 bytesWritten = m_socket->writeDatagram(data, address, port);
     if (bytesWritten == -1) {
         m_lastError = QString("发送数据报失败: %1").arg(m_socket->errorString());
         qCWarning(udpManager) << m_lastError;
-    } else {
-        qCDebug(udpManager) << "发送数据报:" << bytesWritten << "字节 ->" << address.toString() << ":" << port;
     }
-    
+
     return bytesWritten;
 }
 
@@ -182,9 +180,6 @@ void UdpManager::onReadyRead()
             if (bytesRead < datagram.size()) {
                 datagram.resize(static_cast<int>(bytesRead));
             }
-            
-            qCDebug(udpManager) << "接收数据报:" << bytesRead << "字节 <-" 
-                               << senderAddress.toString() << ":" << senderPort;
             
             // 发射信号
             emit datagramReceived(datagram, senderAddress, senderPort);

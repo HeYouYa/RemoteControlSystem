@@ -24,32 +24,10 @@ class SoftwareAITracker;
 
 /**
  * @brief 软件跟踪配置
- * Requirements: 6.1, 6.2, 6.3, 6.4, 6.5
  */
 struct SoftwareTrackingConfig {
     bool enabled = false;
-    QString trackerType = "csrt";  // "csrt" 或 "kcf"
-    QString controlMode = "angle_preferred";  // "angle_preferred" | "velocity_fallback" | "velocity_only"
-    
-    // 控制参数
-    int deadZonePixels = 50;       // 死区像素
-    float slewRateDegPerFrame = 3.0f;  // 目标角限速
-    float smoothingAlpha = 0.7f;   // 指数平滑系数
-    
-    // 比例增益
-    float kpYaw = 0.8f;
-    float kpPitch = 0.8f;
-    
-    // 云台限位 (A8mini: Yaw ±135°, Pitch -90°~+25°)
-    float minYaw = -135.0f;
-    float maxYaw = 135.0f;
-    float minPitch = -90.0f;
-    float maxPitch = 25.0f;
-    float softMarginDeg = 5.0f;
-    
-    // ACK超时配置
-    int ackTimeoutMs = 120;
-    int ackFailFallbackCount = 5;
+    QString trackerType = "csrt";  // "kcf"（推荐，快速）或 "csrt"（精确但慢）
     
     bool isValid() const { return enabled; }
 };
@@ -127,6 +105,25 @@ public:
      */
     bool isSoftwareTracker(quint8 cameraId) const;
     
+    /**
+     * @brief 获取软件跟踪器实例（用于直接连接视频帧信号）
+     * @param cameraId 相机ID
+     * @return 跟踪器指针，不存在返回nullptr
+     * 
+     * 注意：返回的指针由 AITrackingService 管理生命周期，
+     * 调用方不应删除或长期持有此指针。
+     * 主要用于 CameraService 直接连接 videoFrameReady 信号到跟踪器，
+     * 避免通过 AITrackingService 中转导致的性能开销。
+     */
+    SoftwareAITracker* getSoftwareTracker(quint8 cameraId) const;
+    
+    /**
+     * @brief 获取硬件跟踪器实例（用于直接连接视频帧信号）
+     * @param cameraId 相机ID
+     * @return 跟踪器指针，不存在返回nullptr
+     */
+    HardwareAITracker* getHardwareTracker(quint8 cameraId) const;
+    
     // ========== 跟踪控制 ==========
     /**
      * @brief 启动跟踪
@@ -134,7 +131,6 @@ public:
      * @param bbox 目标边界框（视频坐标系）
      * @param videoSize 视频尺寸
      * @return 启动是否成功
-     * Requirements: 1.1, 1.4
      */
     bool startTracking(quint8 cameraId, const QRectF& bbox, const QSize& videoSize);
     
@@ -248,14 +244,6 @@ protected:
     bool doStart() override;
     void doStop() override;
     void doShutdown() override;
-
-public slots:
-    /**
-     * @brief 处理视频帧（转发给软件跟踪器）
-     * @param cameraId 相机ID
-     * @param frame 视频帧
-     */
-    void onVideoFrameReady(quint8 cameraId, const QImage& frame);
 
 private slots:
     void onTrackerTargetUpdated(const RCS::AITrackingTargetInfo& target);

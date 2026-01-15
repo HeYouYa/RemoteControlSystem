@@ -52,7 +52,7 @@ public:
     
     /**
      * @brief 构建设置跟踪目标命令
-     * @param bbox 目标边界框（AI模块坐标系，1280x720）
+     * @param bbox 目标边界框（与视频流分辨率一致）
      * @param enable true启动跟踪，false停止跟踪
      * @param seq 序列号
      * @return 完整的命令帧

@@ -1,5 +1,6 @@
 #include "CameraTrackingController.h"
 #include "../../ai/AITrackingService.h"
+#include "../../ai/SoftwareAITracker.h"
 #include "GimbalController.h"
 #include "../../../application/log/LogManager.h"
 #include "../../../application/error/ErrorManager.h"
@@ -171,7 +172,6 @@ bool CameraTrackingController::startTrackingWithFrame(const QRectF& bbox, const 
         }
     }
     
-    // ⭐ 关键修复：居中后 initFrame 已失效（画面已改变）
     // - 如果已居中：使用不带帧的 startTracking，让跟踪器等待下一帧
     // - 如果未居中：使用带帧的 startTrackingWithFrame
     bool success;
@@ -297,8 +297,7 @@ bool CameraTrackingController::registerAITracker(const AITrackingConfig& config)
         // 注册软件跟踪器
         SoftwareTrackingConfig softConfig;
         softConfig.enabled = true;
-        softConfig.trackerType = "csrt";  // 默认使用CSRT跟踪器
-        softConfig.controlMode = "angle_preferred";
+        softConfig.trackerType = config.trackerType;  // 使用配置文件中的跟踪算法类型
         
         if (m_aiTrackingService->registerSoftwareTracker(m_cameraId, softConfig)) {
             qDebug() << TAG << "软件AI跟踪器注册成功:" << m_cameraId
@@ -330,10 +329,104 @@ bool CameraTrackingController::registerAITracker(const AITrackingConfig& config)
 
 void CameraTrackingController::unregisterAITracker()
 {
+    // 先断开视频帧连接
+    disconnectVideoFrameSignal();
+    
     if (m_aiTrackingService && m_aiTrackingService->hasTracker(m_cameraId)) {
         m_aiTrackingService->unregisterTracker(m_cameraId);
         qDebug() << TAG << "AI跟踪器已注销:" << m_cameraId;
     }
+}
+
+// ==================== 视频帧信号连接 ====================
+
+void CameraTrackingController::connectVideoFrameSignal(QObject* videoFrameSignalSource)
+{
+    if (!videoFrameSignalSource || !m_aiTrackingService) {
+        qWarning() << TAG << "无法连接视频帧信号：参数无效";
+        return;
+    }
+    
+    // 先断开旧连接
+    disconnectVideoFrameSignal();
+    
+    // 获取软件跟踪器
+    m_cachedSoftwareTracker = m_aiTrackingService->getSoftwareTracker(m_cameraId);
+    if (m_cachedSoftwareTracker) {
+        // ⭐ 关键改动：使用 DirectConnection 连接到过滤器槽
+        // 在帧进入队列前检查队列深度，防止无限积压导致内存耗尽
+        m_videoFrameConn = connect(videoFrameSignalSource, SIGNAL(frameReady(QImage)),
+                                   this, SLOT(onVideoFrameReceived(QImage)),
+                                   Qt::DirectConnection);
+        
+        if (m_videoFrameConn) {
+            m_droppedFrameCount = 0;
+            m_totalFrameCount = 0;
+            qDebug() << TAG << "视频帧信号已连接到过滤器，相机ID:" << m_cameraId
+                     << "（带队列深度限制）";
+        } else {
+            qWarning() << TAG << "视频帧信号连接失败，相机ID:" << m_cameraId;
+        }
+        return;
+    }
+    
+    // 硬件跟踪器目前不需要视频帧
+    qDebug() << TAG << "硬件跟踪器不需要视频帧连接，相机ID:" << m_cameraId;
+}
+
+void CameraTrackingController::disconnectVideoFrameSignal()
+{
+    if (m_videoFrameConn) {
+        disconnect(m_videoFrameConn);
+        m_videoFrameConn = QMetaObject::Connection();
+        
+        // 输出丢帧统计
+        if (m_totalFrameCount > 0) {
+            float dropRate = 100.0f * m_droppedFrameCount / m_totalFrameCount;
+            qDebug() << TAG << "视频帧信号连接已断开，相机ID:" << m_cameraId
+                     << "总帧数:" << m_totalFrameCount
+                     << "丢弃帧数:" << m_droppedFrameCount
+                     << "丢帧率:" << QString::number(dropRate, 'f', 1) << "%";
+        } else {
+            qDebug() << TAG << "视频帧信号连接已断开，相机ID:" << m_cameraId;
+        }
+    }
+    m_cachedSoftwareTracker = nullptr;
+}
+
+void CameraTrackingController::onVideoFrameReceived(const QImage& frame)
+{
+    // ⭐ 帧过滤：在帧进入队列前检查队列深度
+    // 此函数在视频解码线程中执行（DirectConnection）
+    
+    m_totalFrameCount++;
+    
+    if (!m_cachedSoftwareTracker) {
+        return;
+    }
+    
+    // 检查跟踪器是否可以接收新帧
+    if (!m_cachedSoftwareTracker->canAcceptFrame()) {
+        // 队列已满，丢弃此帧
+        m_droppedFrameCount++;
+        
+        // 每100帧输出一次警告（避免日志刷屏）
+        if (m_droppedFrameCount % 100 == 1) {
+            qWarning() << TAG << "⚠️ 跟踪器队列已满，丢弃帧，相机ID:" << m_cameraId
+                       << "已丢弃:" << m_droppedFrameCount << "帧"
+                       << "待处理:" << m_cachedSoftwareTracker->pendingFrameCount() << "帧";
+        }
+        return;
+    }
+    
+    // 队列未满，增加计数并排队帧
+    m_cachedSoftwareTracker->incrementPendingFrameCount();
+    
+    // 使用 QueuedConnection 将帧排队到跟踪器线程
+    // invokeMethod 比直接调用 processFrame 更安全，确保在正确的线程中执行
+    QMetaObject::invokeMethod(m_cachedSoftwareTracker, "processFrame",
+                              Qt::QueuedConnection,
+                              Q_ARG(QImage, frame));
 }
 
 // ==================== AI信号处理 ====================
@@ -342,8 +435,16 @@ void CameraTrackingController::onAITargetUpdated(quint8 cameraId, const AITracki
 {
     if (cameraId != m_cameraId) return;
     
-    // 将AI坐标转换为视频坐标并更新跟踪框
-    m_trackingBox = target.toVideoRect(m_videoSize.width(), m_videoSize.height());
+    // 区分软件跟踪器和硬件跟踪器的坐标处理
+    // - 硬件跟踪器：AI模块坐标系与视频流分辨率一致，pos_x/pos_y是中心点，需要转换为左上角
+    // - 软件跟踪器：直接使用视频坐标系，pos_x/pos_y是左上角，不需要转换
+    if (m_aiTrackingService && m_aiTrackingService->isSoftwareTracker(cameraId)) {
+        // 软件跟踪器：直接使用原始坐标（已经是视频坐标系的左上角+宽高）
+        m_trackingBox = QRectF(target.pos_x, target.pos_y, target.pos_width, target.pos_height);
+    } else {
+        // 硬件跟踪器：中心点转换为左上角坐标（坐标系与视频流一致，无需缩放）
+        m_trackingBox = target.toVideoRect();
+    }
     
     // 转换为TrackingTarget并发出信号
     TrackingTarget trackTarget;

@@ -471,6 +471,11 @@ std::shared_ptr<BaseService> ServiceLifecycleManager::createServiceInstance(cons
                 // 云台控制命令通过信号解耦，在 CameraService::setAITrackingService 中连接
                 aiTrackingService->setCameraServiceForSoftwareTracker(cameraService.get());
                 qCDebug(serviceLifecycleLog) << "  ✓ CameraService已注入到AITrackingService（用于软件跟踪器状态反馈）";
+                
+                // 【性能优化】视频帧信号直接连接到跟踪器
+                // 不再通过 AITrackingService 中转，避免主线程锁竞争和 QImage 深拷贝
+                // 连接在 CameraService::registerCamera 中动态建立
+                qCDebug(serviceLifecycleLog) << "  ✓ 视频帧信号将在相机注册时直接连接到跟踪器";
             }
         }
     }

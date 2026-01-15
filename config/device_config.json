@@ -6,10 +6,9 @@
                 "ip": "192.168.144.60",
                 "port": 37260,
                 "type": "hardware",
-                "auto_center_target": true,
-                "center_threshold_deg": 5.0,
-                "centering_timeout_ms": 3000
+                "tracker_type": "kcf"
             },
+            "attitude_stream_freq": 5,
             "camera_id": 1,
             "codec": "h265",
             "flip_vertical": false,
@@ -31,8 +30,10 @@
                 "enabled": true,
                 "ip": "192.168.144.25",
                 "port": 37260,
-                "type": "software"
+                "type": "software",
+                "tracker_type": "kcf"
             },
+            "attitude_stream_freq": 5,
             "camera_id": 2,
             "codec": "h265",
             "flip_vertical": false,

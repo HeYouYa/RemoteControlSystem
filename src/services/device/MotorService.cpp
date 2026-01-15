@@ -614,22 +614,13 @@ void MotorService::flushPending()
         m_lastPublishTime[motorId] = now;
         m_lastPublishedInfo[motorId] = info;
         publishedCount++;
-        
-        // 降低日志频率（每10次发布输出一次）
-        static int logCounter = 0;
-        if (++logCounter % 10 == 0) {
-            qCDebug(motorService) << "电机" << motorId << "状态"
-                     << " 速度=" << info.speed_rpm
-                     << " 位置=" << info.position
-                     << " 温度=" << info.temperature;
-        }
     }
     
     // 批量发布统计（降低日志频率）
     if (publishedCount > 0) {
         static QDateTime lastLogTime;
         if (!lastLogTime.isValid() || lastLogTime.msecsTo(now) > 1000) {
-            qCDebug(motorService) << "批量发布" << publishedCount << "个电机状态更新";
+            // qCDebug(motorService) << "批量发布" << publishedCount << "个电机状态更新";
             lastLogTime = now;
         }
     }

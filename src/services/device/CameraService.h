@@ -98,6 +98,26 @@ public:
     bool setGimbalAttitude(quint8 cameraId, float pitch, float yaw);
     void requestGimbalAttitude(quint8 cameraId);
     
+    /**
+     * @brief 设置姿态数据流推送频率 (0x25)
+     * @param cameraId 相机ID
+     * @param freq 频率 (0=关闭, 1=2Hz, 2=4Hz, 3=5Hz, 4=10Hz, 5=20Hz, 6=50Hz, 7=100Hz)
+     * @return 发送成功返回true
+     * 
+     * 说明：设置后云台会按指定频率主动推送姿态数据，无需轮询0x0D
+     */
+    bool setAttitudeStreamFreq(quint8 cameraId, int freq);
+    
+    /**
+     * @brief 启用姿态数据流 (便捷方法，默认20Hz)
+     */
+    bool enableAttitudeStream(quint8 cameraId);
+    
+    /**
+     * @brief 禁用姿态数据流
+     */
+    bool disableAttitudeStream(quint8 cameraId);
+    
     // ========================================================================
     // 变焦控制
     // ========================================================================

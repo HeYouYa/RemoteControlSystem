@@ -54,40 +54,27 @@ enum class AITrackStatusCode : quint8 {
  * @brief AI跟踪目标信息
  * 包含目标位置、尺寸和跟踪状态
  * 
- * @note AI模块坐标系固定为 1280x720（硬件固定，无关视频分辨率）
- *       如果视频源分辨率（如1920x1080）不同，需要在上层进行坐标转换
- *       转换公式：
- *         scaleX = 1280.0 / videoWidth
- *         scaleY = 720.0 / videoHeight
- *         aiCoord = videoCoord * scale
+ * @note AI模块坐标系与当前视频流分辨率一致，无需额外转换
+ *       pos_x/pos_y 是目标中心点坐标
  */
 struct AITrackingTargetInfo {
-    quint16 pos_x = 0;          ///< 目标中心X坐标（AI模块坐标系1280x720）
-    quint16 pos_y = 0;          ///< 目标中心Y坐标（AI模块坐标系1280x720）
+    quint16 pos_x = 0;          ///< 目标中心X坐标（与视频流分辨率一致）
+    quint16 pos_y = 0;          ///< 目标中心Y坐标（与视频流分辨率一致）
     quint16 pos_width = 0;      ///< 目标宽度
     quint16 pos_height = 0;     ///< 目标高度
     AITargetType targetType = AITargetType::Arbitrary;      ///< 目标类型
     AITrackStatusCode trackStatus = AITrackStatusCode::Lost; ///< 跟踪状态码
     
     /**
-     * @brief 转换为视频坐标系的矩形
-     * @param videoWidth 视频宽度
-     * @param videoHeight 视频高度
+     * @brief 转换为视频坐标系的矩形（左上角+宽高）
+     * @note AI模块返回的是中心点坐标，需要转换为左上角坐标
      * @return 视频坐标系下的边界框
      */
-    QRectF toVideoRect(int videoWidth, int videoHeight) const {
-        constexpr float AI_WIDTH = 1280.0f;
-        constexpr float AI_HEIGHT = 720.0f;
-        
-        float scaleX = static_cast<float>(videoWidth) / AI_WIDTH;
-        float scaleY = static_cast<float>(videoHeight) / AI_HEIGHT;
-        
-        float x = (pos_x - pos_width / 2.0f) * scaleX;
-        float y = (pos_y - pos_height / 2.0f) * scaleY;
-        float w = pos_width * scaleX;
-        float h = pos_height * scaleY;
-        
-        return QRectF(x, y, w, h);
+    QRectF toVideoRect() const {
+        // pos_x/pos_y 是中心点，转换为左上角坐标
+        float x = pos_x - pos_width / 2.0f;
+        float y = pos_y - pos_height / 2.0f;
+        return QRectF(x, y, pos_width, pos_height);
     }
     
     bool isValid() const {
@@ -107,7 +94,8 @@ struct AITrackingTargetInfo {
  */
 struct AITrackingConfig {
     bool enabled = false;
-    QString type = "hardware";
+    QString type = "hardware";      ///< 跟踪器类型: "hardware" 或 "software"
+    QString trackerType = "kcf";    ///< 软件跟踪算法: "kcf"(快速) 或 "csrt"(精确但慢)
     QString aiModuleIp;
     quint16 aiModulePort = 37260;
     
@@ -122,42 +110,30 @@ struct AITrackingConfig {
 
 /**
  * @brief 坐标转换器
+ * @note AI模块坐标系与视频流分辨率一致，此类主要用于中心点与左上角坐标的转换
  */
 class CoordinateConverter {
 public:
-    static constexpr int AI_WIDTH = 1280;
-    static constexpr int AI_HEIGHT = 720;
-    
-    static QRectF videoToAI(const QRectF& bbox, const QSize& videoSize) {
-        if (videoSize.width() <= 0 || videoSize.height() <= 0) {
-            return QRectF();
-        }
-        
-        float scaleX = static_cast<float>(AI_WIDTH) / videoSize.width();
-        float scaleY = static_cast<float>(AI_HEIGHT) / videoSize.height();
-        
-        return QRectF(
-            bbox.x() * scaleX,
-            bbox.y() * scaleY,
-            bbox.width() * scaleX,
-            bbox.height() * scaleY
-        );
+    /**
+     * @brief 将左上角+宽高的bbox转换为中心点+宽高格式（发送给AI模块）
+     */
+    static void bboxToCenterPoint(const QRectF& bbox, 
+                                   quint16& centerX, quint16& centerY,
+                                   quint16& width, quint16& height) {
+        centerX = static_cast<quint16>(bbox.x() + bbox.width() / 2.0);
+        centerY = static_cast<quint16>(bbox.y() + bbox.height() / 2.0);
+        width = static_cast<quint16>(bbox.width());
+        height = static_cast<quint16>(bbox.height());
     }
     
-    static QRectF aiToVideo(const QRectF& bbox, const QSize& videoSize) {
-        if (videoSize.width() <= 0 || videoSize.height() <= 0) {
-            return QRectF();
-        }
-        
-        float scaleX = static_cast<float>(videoSize.width()) / AI_WIDTH;
-        float scaleY = static_cast<float>(videoSize.height()) / AI_HEIGHT;
-        
-        return QRectF(
-            bbox.x() * scaleX,
-            bbox.y() * scaleY,
-            bbox.width() * scaleX,
-            bbox.height() * scaleY
-        );
+    /**
+     * @brief 将中心点+宽高转换为左上角+宽高的bbox（从AI模块接收）
+     */
+    static QRectF centerPointToBbox(quint16 centerX, quint16 centerY,
+                                     quint16 width, quint16 height) {
+        float x = centerX - width / 2.0f;
+        float y = centerY - height / 2.0f;
+        return QRectF(x, y, width, height);
     }
     
 private:

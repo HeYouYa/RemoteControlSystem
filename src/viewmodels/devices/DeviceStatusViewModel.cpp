@@ -342,10 +342,6 @@ void DeviceStatusViewModel::onCameraStateChanged(quint8 cameraId, const CameraIn
     // 只有 Online 状态才算已连接，Probing 状态不算
     bool connected = (state.connectionState == CameraConnectionState::Online);
     
-    qDebug() << "[DeviceStatusViewModel] 收到相机状态变化: cameraId=" << cameraId
-             << "connectionState=" << static_cast<int>(state.connectionState)
-             << "connected=" << connected;
-    
     // 检查是否有变化
     bool oldConnected = m_cameraConnections.value(cameraId, false);
     if (oldConnected != connected) {

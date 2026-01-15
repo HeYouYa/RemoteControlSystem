@@ -102,6 +102,14 @@ CameraResponseData CameraResponseParser::parse(quint8 cmdId, const QByteArray& p
             result.hasAttitude = result.valid;
             break;
             
+        case CameraCodec::CMD_SET_DATA_STREAM:
+            // 0x25 ACK: 1字节 data_type
+            if (payload.size() >= 1) {
+                result.dataStreamType = static_cast<quint8>(payload[0]);
+                result.valid = true;
+            }
+            break;
+            
         default:
             result.valid = false;
             break;

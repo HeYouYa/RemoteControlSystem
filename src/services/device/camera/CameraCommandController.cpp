@@ -238,6 +238,51 @@ bool CameraCommandController::requestGimbalAttitude()
     return sendCommand(CameraCodec::CMD_GET_GIMBAL_ATTITUDE);
 }
 
+bool CameraCommandController::setAttitudeStreamFreq(int freq)
+{
+    if (freq < 0 || freq > 7) {
+        qCWarning(cameraCommand) << "[CameraCommandController] 无效的姿态流频率:" << freq;
+        return false;
+    }
+    
+    QString freqStr;
+    switch (freq) {
+        case 0: freqStr = "关闭"; break;
+        case 1: freqStr = "2Hz"; break;
+        case 2: freqStr = "4Hz"; break;
+        case 3: freqStr = "5Hz"; break;
+        case 4: freqStr = "10Hz"; break;
+        case 5: freqStr = "20Hz"; break;
+        case 6: freqStr = "50Hz"; break;
+        case 7: freqStr = "100Hz"; break;
+    }
+    
+    qCInfo(cameraCommand) << "[CameraCommandController] 设置姿态数据流频率:" << freqStr;
+    
+    QByteArray payload = CameraCodec::buildAttitudeStreamPayload(
+        static_cast<CameraCodec::DataStreamFreq>(freq));
+    bool success = sendCommand(CameraCodec::CMD_SET_DATA_STREAM, payload);
+    
+    if (success && m_logManager) {
+        m_logManager->logDevice(m_connectionId, "camera", "attitude_stream_set",
+                               LogLevel::Info,
+                               QString("姿态数据流频率已设置为: %1").arg(freqStr));
+    }
+    
+    return success;
+}
+
+bool CameraCommandController::enableAttitudeStream()
+{
+    // 默认使用20Hz，平衡实时性和带宽
+    return setAttitudeStreamFreq(5);  // 5 = 20Hz
+}
+
+bool CameraCommandController::disableAttitudeStream()
+{
+    return setAttitudeStreamFreq(0);  // 0 = 关闭
+}
+
 void CameraCommandController::requestAllDeviceInfo()
 {
     qCInfo(cameraCommand) << "[CameraCommandController] 批量请求设备信息";

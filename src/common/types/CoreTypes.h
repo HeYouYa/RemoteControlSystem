@@ -409,6 +409,9 @@ struct CameraParams {
 
     // 云台运动模式
     int motionMode;                  // 运动模式 (0=锁定, 1=跟随, 2=FPV)
+    
+    // 云台姿态反馈频率 (0x25指令)
+    int attitudeStreamFreq;          // 姿态反馈频率 (0=关闭, 1=2Hz, 2=4Hz, 3=5Hz, 4=10Hz, 5=20Hz, 6=50Hz, 7=100Hz)
 
     // 默认构造函数
     CameraParams()
@@ -423,6 +426,7 @@ struct CameraParams {
         , retry_interval_ms(300)
         , recording_path("/tmp/recordings")
         , motionMode(0)
+        , attitudeStreamFreq(4)      // 默认10Hz，平衡实时性和性能
     {}
 };
 

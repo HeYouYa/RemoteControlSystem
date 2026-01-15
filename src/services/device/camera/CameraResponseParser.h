@@ -44,11 +44,14 @@ struct CameraResponseData {
     float zoomMax = -1.0f;
     float currentZoom = -1.0f;
     
-    // === 云台姿态 (CMD 0x0D, 0x0E) ===
+    // === 云台姿态 (CMD 0x0D, 0x0E, 0x25主动推送) ===
     float pitch = 0.0f;
     float yaw = 0.0f;
     float roll = 0.0f;
     bool hasAttitude = false;
+    
+    // === 数据流设置响应 (CMD 0x25) ===
+    int dataStreamType = -1;  // 1=姿态, 2=激光, 3=磁编码, 4=电机电压
 };
 
 /**
@@ -61,11 +64,12 @@ struct CameraResponseData {
  * - 0x01: 固件版本
  * - 0x02: 硬件ID
  * - 0x03: 系统信息
- * - 0x0D: 云台姿态查询响应
+ * - 0x0D: 云台姿态查询响应 / 主动推送姿态数据
  * - 0x0E: 云台姿态设置响应
  * - 0x16: 最大变倍
  * - 0x18: 当前变倍
  * - 0x21: 编码参数
+ * - 0x25: 数据流设置响应
  */
 class CameraResponseParser {
 public:

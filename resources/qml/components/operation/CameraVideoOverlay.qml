@@ -11,7 +11,6 @@ import QtQuick.Layouts 1.15
  * - AITrackingOverlay集成
  * - 确认对话框
  * 
- * Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 3.4
  */
 Item {
     id: root
@@ -285,7 +284,6 @@ Item {
     }
 
     // ========== AI跟踪状态栏（右上角，与CameraParameterOverlay水平对齐） ==========
-    // Requirements: 1.1, 3.1, 3.2, 3.3, 3.4
     AITrackingOverlay {
         id: aiTrackingOverlay
         anchors.top: parent.top
@@ -350,7 +348,7 @@ Item {
             font.pixelSize: 14
         }
         
-        // Requirements: 1.5 确认后调用startTracking
+        //确认后调用startTracking
         onAccepted: {
             if (root.camerasVM) {
                 // 将UI坐标转换为视频坐标
@@ -598,8 +596,6 @@ Item {
         
         function onTrackingUpdated(camId, box) {
             if (camId === root.cameraId) {
-                console.log("[CameraVideoOverlay] 收到跟踪更新，相机:", camId, 
-                           "box:", JSON.stringify(box))
                 root.trackingBox = box
                 if (root.trackingState !== "tracking") {
                     root.trackingState = "tracking"

@@ -58,53 +58,37 @@ void printHex(const std::vector<uint8_t>& data, const char* label = nullptr) {
 // ==================== 测试用例 ====================
 
 void test_coordinate_conversion() {
-    std::cout << "\n=== 测试：坐标转换 ===" << std::endl;
+    std::cout << "\n=== 测试：坐标转换（中心点与左上角） ===" << std::endl;
     
-    // 视频分辨率 1920x1080，用户框选 (500, 400, 200, 150)
-    int videoW = 1920, videoH = 1080;
+    // AI模块坐标系与视频流分辨率一致，无需缩放转换
+    // 只需要处理中心点与左上角的转换
+    
+    // 假设视频分辨率 1920x1080，用户框选 (500, 400, 200, 150)
     float bbox_x = 500, bbox_y = 400, bbox_w = 200, bbox_h = 150;
     
-    // 转换到 AI 坐标 (1280x720)
-    float scaleX = 1280.0f / videoW;
-    float scaleY = 720.0f / videoH;
-    
-    float ai_x = bbox_x * scaleX;
-    float ai_y = bbox_y * scaleY;
-    float ai_w = bbox_w * scaleX;
-    float ai_h = bbox_h * scaleY;
-    
-    std::cout << "视频坐标: (" << bbox_x << ", " << bbox_y << ", " 
+    std::cout << "视频坐标（左上角）: (" << bbox_x << ", " << bbox_y << ", " 
               << bbox_w << ", " << bbox_h << ")" << std::endl;
-    std::cout << "AI坐标:   (" << ai_x << ", " << ai_y << ", " 
-              << ai_w << ", " << ai_h << ")" << std::endl;
     
-    // 中心点坐标
-    float center_x = ai_x + ai_w / 2.0f;
-    float center_y = ai_y + ai_h / 2.0f;
-    std::cout << "中心点: (" << center_x << ", " << center_y << ")" << std::endl;
+    // 转换为中心点坐标（发送给AI模块）
+    float center_x = bbox_x + bbox_w / 2.0f;
+    float center_y = bbox_y + bbox_h / 2.0f;
+    std::cout << "中心点坐标: (" << center_x << ", " << center_y << ")" << std::endl;
     
-    // 转换回视频坐标
-    float scaleX_inv = 1920.0f / 1280.0f;
-    float scaleY_inv = 1080.0f / 720.0f;
-    float video_x = (center_x - ai_w/2.0f) * scaleX_inv;
-    float video_y = (center_y - ai_h/2.0f) * scaleY_inv;
-    float video_w = ai_w * scaleX_inv;
-    float video_h = ai_h * scaleY_inv;
+    // 从中心点转换回左上角（从AI模块接收）
+    float video_x = center_x - bbox_w / 2.0f;
+    float video_y = center_y - bbox_h / 2.0f;
     
-    std::cout << "转换回视频: (" << video_x << ", " << video_y << ", " 
-              << video_w << ", " << video_h << ")" << std::endl;
+    std::cout << "转换回左上角: (" << video_x << ", " << video_y << ", " 
+              << bbox_w << ", " << bbox_h << ")" << std::endl;
     
     // 验证误差
     float err_x = std::abs(bbox_x - video_x);
     float err_y = std::abs(bbox_y - video_y);
-    float err_w = std::abs(bbox_w - video_w);
-    float err_h = std::abs(bbox_h - video_h);
     
-    std::cout << "误差: X=" << err_x << ", Y=" << err_y 
-              << ", W=" << err_w << ", H=" << err_h << std::endl;
+    std::cout << "误差: X=" << err_x << ", Y=" << err_y << std::endl;
     
-    if (err_x < 1.0f && err_y < 1.0f && err_w < 1.0f && err_h < 1.0f) {
-        std::cout << "✓ PASS：误差在可接受范围内" << std::endl;
+    if (err_x < 0.001f && err_y < 0.001f) {
+        std::cout << "✓ PASS：坐标转换正确" << std::endl;
     } else {
         std::cout << "✗ FAIL：坐标转换误差过大" << std::endl;
     }

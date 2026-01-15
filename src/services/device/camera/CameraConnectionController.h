@@ -36,11 +36,11 @@ public:
      * @brief 连接配置
      */
     struct Config {
-        int heartbeatOnlineMs = 10000;   ///< 在线时心跳间隔（ms）
-        int heartbeatOfflineMs = 3000;   ///< 离线时心跳间隔（ms）
-        int connectionTimeoutMs = 15000; ///< 连接超时时间（ms）
+        int heartbeatOnlineMs = 10000;   ///< 在线时心跳间隔（ms）- 姿态流模式下不使用
+        int heartbeatOfflineMs = 3000;   ///< 离线时重连间隔（ms）
+        int connectionTimeoutMs = 3000;  ///< 姿态数据超时时间（ms）- 3秒无数据判定离线
         int videoFrameTimeoutMs = 5000;  ///< 视频帧超时时间（ms）
-        int maxHeartbeatFailures = 2;    ///< 最大心跳失败次数
+        int maxHeartbeatFailures = 2;    ///< 最大重连失败次数
     };
 
     explicit CameraConnectionController(quint8 cameraId, QObject* parent = nullptr);
@@ -53,6 +53,17 @@ public:
     // ==================== 配置 ====================
     void setConfig(const Config& config);
     Config config() const { return m_config; }
+    
+    /**
+     * @brief 设置姿态流模式
+     * @param freq 姿态流频率 (0=关闭, 1=2Hz, ..., 7=100Hz)
+     * 
+     * 当启用姿态流时，连接检测依赖0x25推送的数据，
+     * 离线时通过定时器周期性发送0x25尝试重连
+     */
+    void setAttitudeStreamFreq(int freq);
+    bool isAttitudeStreamEnabled() const { return m_attitudeStreamEnabled; }
+    int attitudeStreamFreq() const { return m_attitudeStreamFreq; }
 
     // ==================== 状态查询 ====================
     CameraConnectionState connectionState() const { return m_connectionState; }
@@ -121,11 +132,13 @@ signals:
     void heartbeatRequired();
 
 private slots:
-    void onHeartbeatTimer();
+    void onReconnectTimer();
+    void onTimeoutChecker();
 
 private:
     // ==================== 私有方法 ====================
-    void updateConnectionState();
+    void startTimeoutChecker();
+    void stopTimeoutChecker();
     void checkVideoFrameTimeout();
     void setConnectionState(CameraConnectionState newState);
 
@@ -139,12 +152,19 @@ private:
     QDateTime m_lastVideoFrameTime;
     int m_probeFailureCount = 0;
     
-    // 心跳定时器
+    // 心跳定时器（用于离线时重连）
     QTimer* m_heartbeatTimer = nullptr;
+    
+    // 超时检测定时器（用于在线时检测断连）
+    QTimer* m_timeoutChecker = nullptr;
     
     // 依赖
     CameraCommandController* m_commandController = nullptr;
     LogManager* m_logManager = nullptr;
+    
+    // 姿态流配置
+    bool m_attitudeStreamEnabled = false;
+    int m_attitudeStreamFreq = 0;
 };
 
 } // namespace RCS

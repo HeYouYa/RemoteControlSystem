@@ -647,11 +647,11 @@ void CamerasViewModel::onTrackingUpdated(quint8 cameraId, const TrackingTarget& 
         return;
     }
     
-    qDebug() << "[CamerasViewModel] onTrackingUpdated - cameraId:" << cameraId
-             << "bbox:" << target.boundingBox
-             << "trackStatus:" << target.trackStatus;
+//    qDebug() << "[CamerasViewModel] onTrackingUpdated - cameraId:" << cameraId
+//             << "bbox:" << target.boundingBox
+//             << "trackStatus:" << target.trackStatus;
     
-    // 构建跟踪框数据 (Requirements: 4.4)
+    // 构建跟踪框数据
     QVariantMap box;
     box[QStringLiteral("x")] = target.boundingBox.x();
     box[QStringLiteral("y")] = target.boundingBox.y();
@@ -666,18 +666,16 @@ void CamerasViewModel::onTrackingUpdated(quint8 cameraId, const TrackingTarget& 
         m_trackingStates[cameraId] = QStringLiteral("tracking");
         emit trackingStateChanged(cameraId, QStringLiteral("tracking"));
         
-        // 如果是当前活动相机，发出属性变化信号 (Requirements: 7.1, 7.2)
+        // 如果是当前活动相机，发出属性变化信号
         if (cameraId == m_activeCameraId) {
             emit trackingStatusChanged();
         }
     }
     
-    // 发出跟踪更新信号 (Requirements: 4.4)
-    qDebug() << "[CamerasViewModel] 发出 trackingUpdated 信号 - cameraId:" << cameraId
-             << "box:" << box;
+    // 发出跟踪更新信号
     emit trackingUpdated(cameraId, box);
     
-    // 如果是当前活动相机，发出属性变化信号 (Requirements: 7.3, 7.4)
+    // 如果是当前活动相机，发出属性变化信号
     if (cameraId == m_activeCameraId) {
         emit trackingBoxChanged();
     }
@@ -753,11 +751,6 @@ void CamerasViewModel::onCameraStateChanged(quint8 cameraId, const CameraInfo& i
     bool isConnected = (info.connectionState == CameraConnectionState::Online);
     bool isStreaming = (info.videoState == VideoState::Playing || 
                         info.videoState == VideoState::Recording);
-    
-    qDebug() << "[CamerasViewModel] onCameraStateChanged: cameraId=" << cameraId
-             << "videoState=" << static_cast<int>(info.videoState)
-             << "streamState=" << static_cast<int>(info.streamState)
-             << "isStreaming=" << isStreaming;
     
     QVariantMap stateMap;
     stateMap[QStringLiteral("deviceId")] = deviceIndex;

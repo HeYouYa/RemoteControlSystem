@@ -163,7 +163,7 @@ bool AITrackingService::registerHardwareTracker(quint8 cameraId, const AITrackin
 }
 
 // ========== 软件跟踪器注册 ==========
-// Requirements: 5.1 - 在AITrackingService中添加registerSoftwareTracker()方法
+// 在AITrackingService中添加registerSoftwareTracker()方法
 
 bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareTrackingConfig& config)
 {
@@ -191,7 +191,7 @@ bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareT
     }
     
     // 创建跟踪器线程
-    // Requirements: 2.4 - 在AITrackingService中添加m_trackerThread成员
+    // 在AITrackingService中添加m_trackerThread成员
     QThread* trackerThread = createTrackerThread(cameraId);
     if (!trackerThread) {
         qCWarning(aiTrackingService) << "创建跟踪器线程失败";
@@ -203,21 +203,17 @@ bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareT
     auto tracker = std::make_unique<SoftwareAITracker>(nullptr);
     
     // 配置跟踪器类型
-    if (config.trackerType.toLower() == "kcf") {
-        tracker->setTrackerType(SoftwareAITracker::TrackerType::KCF);
-    } else {
+    // 默认使用KCF以提高性能，避免系统卡死
+    // CSRT虽然精度更高，但对1920x1080图像处理太慢（100ms/帧）
+    if (config.trackerType.toLower() == "csrt") {
         tracker->setTrackerType(SoftwareAITracker::TrackerType::CSRT);
+        qCWarning(aiTrackingService) << "使用CSRT跟踪器，可能导致高CPU占用";
+    } else {
+        tracker->setTrackerType(SoftwareAITracker::TrackerType::KCF);
+        qCInfo(aiTrackingService) << "使用KCF跟踪器（推荐）";
     }
     
     // 配置控制参数
-    tracker->setDeadZonePixels(config.deadZonePixels);
-    tracker->setSlewRateLimit(config.slewRateDegPerFrame);
-    tracker->setSmoothingFactor(config.smoothingAlpha);
-    tracker->setProportionalGain(config.kpYaw, config.kpPitch);
-    tracker->setAngleLimits(config.minYaw, config.maxYaw, config.minPitch, config.maxPitch);
-    tracker->setSoftMargin(config.softMarginDeg);
-    tracker->setAckTimeoutMs(config.ackTimeoutMs);
-    tracker->setAckFailFallbackCount(config.ackFailFallbackCount);
     tracker->setCameraId(cameraId);
     
     // 注入相机服务（用于获取云台姿态反馈）
@@ -234,15 +230,15 @@ bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareT
     }
     
     // 连接信号（使用Qt::QueuedConnection进行跨线程通信）
-    // Requirements: 5.3, 5.4 - 转发trackingTargetUpdated和trackingLost信号
+    // 转发trackingTargetUpdated和trackingLost信号
     connectSoftwareTrackerSignals(tracker.get());
     
     // 将跟踪器移到独立线程
-    // Requirements: 2.4 - 将SoftwareAITracker移到独立线程 (moveToThread)
+    // 将SoftwareAITracker移到独立线程 (moveToThread)
     tracker->moveToThread(trackerThread);
     
     // 存储跟踪器
-    // Requirements: 5.1 - 将跟踪器存储在tracker map中
+    // 将跟踪器存储在tracker map中
     m_softwareTrackers[cameraId] = std::move(tracker);
     
     logInfo("软件AI跟踪器注册成功", QString("cameraId=%1, trackerType=%2")
@@ -296,6 +292,26 @@ bool AITrackingService::isSoftwareTracker(quint8 cameraId) const
 {
     QMutexLocker locker(&m_mutex);
     return m_softwareTrackers.find(cameraId) != m_softwareTrackers.end();
+}
+
+SoftwareAITracker* AITrackingService::getSoftwareTracker(quint8 cameraId) const
+{
+    QMutexLocker locker(&m_mutex);
+    auto it = m_softwareTrackers.find(cameraId);
+    if (it != m_softwareTrackers.end()) {
+        return it->second.get();
+    }
+    return nullptr;
+}
+
+HardwareAITracker* AITrackingService::getHardwareTracker(quint8 cameraId) const
+{
+    QMutexLocker locker(&m_mutex);
+    auto it = m_trackers.find(cameraId);
+    if (it != m_trackers.end()) {
+        return it->second.get();
+    }
+    return nullptr;
 }
 
 // ========== 跟踪控制 ==========
@@ -373,13 +389,12 @@ bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const
     // 这里直接使用传入的 bbox 进行跟踪
     qCInfo(aiTrackingService) << "📍 启动硬件跟踪（居中由 CameraTrackingController 处理）";
     
-    // 坐标转换：视频坐标 -> AI模块坐标
-    QRectF aiBbox = CoordinateConverter::videoToAI(bbox, videoSize);
-    qCDebug(aiTrackingService) << "坐标转换: 视频" << bbox << "-> AI" << aiBbox;
+    // AI模块坐标系与视频流分辨率一致，直接使用视频坐标
+    qCDebug(aiTrackingService) << "使用视频坐标:" << bbox;
     
     // 启动跟踪
     qCInfo(aiTrackingService) << "📍 发送跟踪指令到AI模块...";
-    bool result = tracker->startTracking(aiBbox);
+    bool result = tracker->startTracking(bbox);
     if (!result) {
         qCWarning(aiTrackingService) << "启动跟踪失败";
         logError("启动跟踪失败", QString("cameraId=%1").arg(cameraId));
@@ -396,9 +411,9 @@ bool AITrackingService::startTracking(quint8 cameraId, const QRectF& bbox, const
         qCInfo(aiTrackingService) << "✅ 跟踪坐标流已启用";
     }
     
-    logInfo("启动跟踪成功", QString("cameraId=%1, aiBbox=(%2,%3,%4,%5)")
+    logInfo("启动跟踪成功", QString("cameraId=%1, bbox=(%2,%3,%4,%5)")
             .arg(cameraId)
-            .arg(aiBbox.x()).arg(aiBbox.y()).arg(aiBbox.width()).arg(aiBbox.height()));
+            .arg(bbox.x()).arg(bbox.y()).arg(bbox.width()).arg(bbox.height()));
     
     return result;
 }
@@ -592,9 +607,9 @@ void AITrackingService::onTrackerTargetUpdated(const RCS::AITrackingTargetInfo& 
         return;
     }
     
-    qCDebug(aiTrackingService) << "跟踪目标更新，相机ID:" << cameraId
-                               << "位置:(" << target.pos_x << "," << target.pos_y << ")"
-                               << "尺寸:(" << target.pos_width << "x" << target.pos_height << ")";
+//    qCDebug(aiTrackingService) << "跟踪目标更新，相机ID:" << cameraId
+//                               << "位置:(" << target.pos_x << "," << target.pos_y << ")"
+//                               << "尺寸:(" << target.pos_width << "x" << target.pos_height << ")";
     
     emit trackingTargetUpdated(cameraId, target);
 }
@@ -765,11 +780,11 @@ void AITrackingService::onSoftwareTrackerTargetUpdated(const RCS::AITrackingTarg
         return;
     }
     
-    qCDebug(aiTrackingService) << "软件跟踪目标更新，相机ID:" << cameraId
-                               << "位置:(" << target.pos_x << "," << target.pos_y << ")"
-                               << "尺寸:(" << target.pos_width << "x" << target.pos_height << ")";
+//    qCDebug(aiTrackingService) << "软件跟踪目标更新，相机ID:" << cameraId
+//                               << "位置:(" << target.pos_x << "," << target.pos_y << ")"
+//                               << "尺寸:(" << target.pos_width << "x" << target.pos_height << ")";
     
-    // Requirements: 5.3 - 转发trackingTargetUpdated信号
+    // 转发trackingTargetUpdated信号
     emit trackingTargetUpdated(cameraId, target);
 }
 
@@ -919,30 +934,6 @@ void AITrackingService::destroyTrackerThread(quint8 cameraId)
     m_trackerThreads.erase(it);
     
     qCInfo(aiTrackingService) << "销毁跟踪器线程成功，相机ID:" << cameraId;
-}
-
-// ========== 视频帧处理 ==========
-// Requirements: 2.4 - 转发视频帧给软件跟踪器
-
-void AITrackingService::onVideoFrameReady(quint8 cameraId, const QImage& frame)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    auto it = m_softwareTrackers.find(cameraId);
-    if (it == m_softwareTrackers.end()) {
-        return;
-    }
-    
-    SoftwareAITracker* tracker = it->second.get();
-    if (!tracker || !tracker->isTracking()) {
-        return;
-    }
-    
-    // 通过信号槽机制将帧传递给跟踪器线程
-    // 由于跟踪器在独立线程，这里使用QMetaObject::invokeMethod
-    QMetaObject::invokeMethod(tracker, "processFrame",
-                              Qt::QueuedConnection,
-                              Q_ARG(QImage, frame));
 }
 
 // ========== 居中操作回调 ==========

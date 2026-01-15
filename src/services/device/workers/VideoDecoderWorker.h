@@ -231,6 +231,10 @@ private:
     uint8_t* m_rgbBuffer;
     int m_bufferSize;
     
+    // ⭐ 解码错误恢复
+    int m_consecutiveDecodeErrors;   // 连续解码错误计数
+    int m_maxConsecutiveErrors;      // 触发重连的阈值
+    
     // FFmpeg中断回调（用于停止阻塞的av_read_frame）
     static int interruptCallback(void* ctx);
 };

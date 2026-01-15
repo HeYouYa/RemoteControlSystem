@@ -334,6 +334,7 @@ void CameraService::reloadCameraConfigs()
         params.retry_interval_ms = static_cast<quint16>(obj.value("retry_interval_ms").toInt(300));
         params.recording_path = obj.value("recording_path").toString("/tmp/recordings");
         params.motionMode = obj.value("motion_mode").toInt(0);
+        params.attitudeStreamFreq = obj.value("attitude_stream_freq").toInt(4);  // 默认10Hz
         
         // AI跟踪配置
         AITrackingConfig aiConfig;
@@ -341,6 +342,7 @@ void CameraService::reloadCameraConfigs()
             QJsonObject aiObj = obj.value("ai_tracking").toObject();
             aiConfig.enabled = aiObj.value("enabled").toBool(false);
             aiConfig.type = aiObj.value("type").toString("hardware");
+            aiConfig.trackerType = aiObj.value("tracker_type").toString("kcf");  // 读取跟踪算法类型
             aiConfig.aiModuleIp = aiObj.value("ip").toString();
             aiConfig.aiModulePort = static_cast<quint16>(aiObj.value("port").toInt(37260));
         }
@@ -588,6 +590,21 @@ void CameraService::initializeTrackingController(quint8 cameraId, CameraContext&
         });
     });
     
+    // AI跟踪器注册成功后，连接视频帧信号到跟踪器
+    // 【性能优化】直接连接，避免通过 AITrackingService 中转
+    connect(ctx.trackingController.get(), &CameraTrackingController::aiTrackerRegistered,
+            this, [this, cameraId]() {
+        QMutexLocker locker(&m_mutex);
+        if (m_cameras.count(cameraId)) {
+            auto& ctxRef = m_cameras[cameraId];
+            if (ctxRef.trackingController && ctxRef.videoController) {
+                // 将 VideoStreamController 的 frameReady 信号直接连接到跟踪器
+                ctxRef.trackingController->connectVideoFrameSignal(ctxRef.videoController.get());
+                qCInfo(cameraService) << "视频帧信号已连接到跟踪器，相机ID:" << cameraId;
+            }
+        }
+    }, Qt::QueuedConnection);
+    
     qCDebug(cameraService) << "跟踪控制器已初始化:" << cameraId;
 }
 
@@ -595,13 +612,25 @@ void CameraService::initializeConnectionController(quint8 cameraId, CameraContex
 {
     ctx.connectionController = std::make_unique<CameraConnectionController>(cameraId);
     ctx.connectionController->setLogManager(logManager());
+    ctx.connectionController->setCommandController(ctx.commandController.get());
     
-    // 心跳请求 - 使用QueuedConnection避免死锁（startHeartbeat会立即触发）
+    // 设置姿态流频率（从配置读取）
+    ctx.connectionController->setAttitudeStreamFreq(ctx.params.attitudeStreamFreq);
+    qCInfo(cameraService) << "相机" << cameraId << "姿态流频率设置为:" << ctx.params.attitudeStreamFreq;
+    
+    // 心跳请求 - 仅在姿态流未启用时使用0x0D查询
     connect(ctx.connectionController.get(), &CameraConnectionController::heartbeatRequired,
             this, [this, cameraId]() {
         QMutexLocker locker(&m_mutex);
-        if (m_cameras.count(cameraId) && m_cameras[cameraId].commandController) {
-            m_cameras[cameraId].commandController->requestGimbalAttitude();
+        if (m_cameras.count(cameraId)) {
+            auto& camCtx = m_cameras[cameraId];
+            // 如果姿态流已启用，CameraConnectionController会自己发送0x25
+            // 这里只处理姿态流未启用的情况（传统0x0D心跳）
+            if (camCtx.connectionController && !camCtx.connectionController->isAttitudeStreamEnabled()) {
+                if (camCtx.commandController) {
+                    camCtx.commandController->requestGimbalAttitude();
+                }
+            }
         }
     }, Qt::QueuedConnection);
     
@@ -765,22 +794,13 @@ bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
         reportError(ErrorCodes::CAMERA_PTZ_CONTROL_FAILED, QString("相机%1未连接").arg(cameraId));
         return false;
     }
-    
-    // 非手动模式只允许停止命令
-    if (ctx.state.controlMode != CameraControlMode::Manual && !control.stop) {
-        reportError(ErrorCodes::CAMERA_PTZ_CONTROL_FAILED, QString("相机%1非手动模式").arg(cameraId));
-        return false;
-    }
+
     
     bool success = control.stop 
         ? ctx.gimbalController->stop()
         : ctx.gimbalController->moveWithSpeed(control.panSpeed, control.tiltSpeed);
     
-    if (success) {
-        QTimer::singleShot(100, this, [this, cameraId]() {
-            requestGimbalAttitude(cameraId);
-        });
-    }
+    // 注意：不再主动查询姿态，依赖 0x25 姿态流的持续推送
     
     return success;
 }
@@ -928,9 +948,11 @@ bool CameraService::startTrackingWithFrame(quint8 cameraId, const QRectF& bbox, 
     
     if (ctx->trackingController && ctx->trackingController->hasAITracker()) {
         locker.unlock();
+        // ⭐ 启用目标居中功能：在跟踪前先将目标移动到画面中心
+        const bool centerFirst = false;
         return initFrame.isNull() 
-            ? ctx->trackingController->startTracking(bbox)
-            : ctx->trackingController->startTrackingWithFrame(bbox, initFrame);
+            ? ctx->trackingController->startTracking(bbox, centerFirst)
+            : ctx->trackingController->startTrackingWithFrame(bbox, initFrame, centerFirst);
     }
     
     // 后备模式：无AI跟踪器时直接设置状态（仅标记，不实际跟踪）

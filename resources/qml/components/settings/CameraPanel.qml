@@ -108,6 +108,7 @@ Item {
             "tiltSpeed": Math.round(tiltSpeedSlider.value),
             "flip_vertical": false,
             "motion_mode": motionModeInput.currentIndex,
+            "attitude_stream_freq": attitudeFreqInput.currentIndex,
             "ai_tracking": {
                 "enabled": aiEnabledSwitch.checked,
                 "type": trackingTypeInput.currentIndex === 1 ? "software" : "hardware",
@@ -609,10 +610,12 @@ Item {
                     anchors.top: parent.top
                     spacing: SettingsStyle.rowSpacing
                     
-                    // 运动模式
-                    RowLayout {
+                    // 运动模式 + 姿态反馈频率（同一行）
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: SettingsStyle.columnSpacing
+                        columns: 4
+                        columnSpacing: SettingsStyle.columnSpacing
+                        rowSpacing: SettingsStyle.rowSpacing
                         
                         Text {
                             text: "运动模式:"
@@ -628,6 +631,29 @@ Item {
                             Layout.preferredHeight: root.inputRowHeight
                             model: ["锁定模式", "跟随模式", "FPV模式"]
                             currentIndex: cameraConfig.motion_mode || 0
+                            onActivated: function(index) {
+                                root.configChanged()
+                            }
+                        }
+                        
+                        Text {
+                            text: "姿态反馈:"
+                            font.pixelSize: SettingsStyle.labelSize
+                            color: SettingsStyle.textSecondary
+                            Layout.preferredWidth: 75
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        
+                        StyledComboBox {
+                            id: attitudeFreqInput
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: root.inputRowHeight
+                            model: ["关闭", "2Hz", "4Hz", "5Hz", "10Hz", "20Hz", "50Hz", "100Hz"]
+                            currentIndex: {
+                                var freq = cameraConfig.attitude_stream_freq
+                                // 默认10Hz (index 4)
+                                return (freq !== undefined && freq >= 0 && freq <= 7) ? freq : 4
+                            }
                             onActivated: function(index) {
                                 root.configChanged()
                             }

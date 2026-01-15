@@ -71,19 +71,19 @@ public:
     /**
      * @brief 启动跟踪
      * @param bbox 初始边界框
-     * @param centerFirst 是否先将目标居中（默认true）
+     * @param centerFirst 是否先将目标居中（默认false，居中功能待修复）
      * @return 成功返回true
      */
-    bool startTracking(const QRectF& bbox, bool centerFirst = true);
-    
+    bool startTracking(const QRectF& bbox, bool centerFirst = false);
+
     /**
      * @brief 启动跟踪（带初始帧）
      * @param bbox 初始边界框
      * @param initFrame 初始帧
-     * @param centerFirst 是否先将目标居中（默认true）
+     * @param centerFirst 是否先将目标居中（默认false，居中功能待修复）
      * @return 成功返回true
      */
-    bool startTrackingWithFrame(const QRectF& bbox, const QImage& initFrame, bool centerFirst = true);
+    bool startTrackingWithFrame(const QRectF& bbox, const QImage& initFrame, bool centerFirst = false);
     
     /**
      * @brief 停止跟踪
@@ -104,6 +104,20 @@ public:
      * @brief 注销AI跟踪器
      */
     void unregisterAITracker();
+    
+    /**
+     * @brief 连接视频帧信号到跟踪器
+     * @param videoFrameSignalSource 视频帧信号源对象（通常是 VideoStreamController）
+     * 
+     * 【性能优化】直接将视频帧信号连接到跟踪器，
+     * 避免通过 AITrackingService 中转导致的主线程锁竞争和 QImage 深拷贝。
+     */
+    void connectVideoFrameSignal(QObject* videoFrameSignalSource);
+    
+    /**
+     * @brief 断开视频帧信号连接
+     */
+    void disconnectVideoFrameSignal();
 
 signals:
     /**
@@ -145,6 +159,15 @@ private slots:
     void onAIStateChanged(quint8 cameraId, AITrackingState state);
     void onAITrackingLost(quint8 cameraId);
     void onAITrackerError(quint8 cameraId, const QString& error);
+    
+    /**
+     * @brief 视频帧过滤槽（防止帧队列积压）
+     * @param frame 视频帧
+     * 
+     * 使用 DirectConnection 连接到视频源，在帧进入队列前检查跟踪器是否可接收。
+     * 如果队列已满，丢弃此帧以防止内存积压导致系统卡死。
+     */
+    void onVideoFrameReceived(const QImage& frame);
 
 private:
     // ==================== 私有方法 ====================
@@ -180,6 +203,12 @@ private:
     QMetaObject::Connection m_stateConn;
     QMetaObject::Connection m_lostConn;
     QMetaObject::Connection m_errorConn;
+    QMetaObject::Connection m_videoFrameConn;  ///< 视频帧过滤器连接
+    
+    // 帧过滤相关（防止队列积压）
+    class SoftwareAITracker* m_cachedSoftwareTracker = nullptr;  ///< 缓存的软件跟踪器指针
+    int m_droppedFrameCount = 0;  ///< 丢弃的帧计数（用于监控）
+    int m_totalFrameCount = 0;    ///< 总帧计数
 };
 
 } // namespace RCS

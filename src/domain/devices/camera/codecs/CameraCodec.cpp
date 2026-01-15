@@ -256,8 +256,6 @@ QByteArray CameraCodec::buildSetGimbalAttitudePayload(float pitchDeg, float yawD
     // A8Mini 物理角度 → 原始协议角度转换
     // 物理定义：pitch ∈ [-25, 90]，-25=向下，0=水平，90=向上
     // 协议格式：需发送取反值，即 raw_pitch = -physical_pitch
-    // 例如：physical -25° → 发送 +25 → 相机反馈 -155°
-    //      physical +80° → 发送 -80 → 相机反馈 +100°
     float rawPitch = -pitchDeg;
     float rawYaw = yawDeg;  // yaw 不需要转换
     
@@ -335,6 +333,24 @@ bool CameraCodec::parseGimbalAttitudeAck(const QByteArray& payload,
     rollOut = rawRoll;  // roll 不需要转换
     
     return true;
+}
+
+QByteArray CameraCodec::buildDataStreamPayload(DataStreamType dataType, DataStreamFreq freq)
+{
+    QByteArray payload;
+    
+    // 0x25 命令载荷格式:
+    // byte[0]: data_type (1=姿态, 2=激光测距, 3=磁编码, 4=电机电压)
+    // byte[1]: data_freq (0=关闭, 1=2Hz, 2=4Hz, 3=5Hz, 4=10Hz, 5=20Hz, 6=50Hz, 7=100Hz)
+    payload.append(static_cast<char>(static_cast<quint8>(dataType)));
+    payload.append(static_cast<char>(static_cast<quint8>(freq)));
+    
+    return payload;
+}
+
+QByteArray CameraCodec::buildAttitudeStreamPayload(DataStreamFreq freq)
+{
+    return buildDataStreamPayload(DataStreamType::Attitude, freq);
 }
 
 } // namespace RCS
