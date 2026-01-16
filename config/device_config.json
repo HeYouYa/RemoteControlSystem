@@ -31,7 +31,7 @@
                 "ip": "192.168.144.25",
                 "port": 37260,
                 "type": "software",
-                "tracker_type": "kcf"
+                "tracker_type": "csrt"
             },
             "attitude_stream_freq": 5,
             "camera_id": 2,

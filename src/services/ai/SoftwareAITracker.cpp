@@ -315,6 +315,8 @@ bool SoftwareAITracker::stopTracking()
     // ⭐ 重置预测和平滑状态
     m_lastTargetX = 0.0f;
     m_lastTargetY = 0.0f;
+    m_targetVelX = 0.0f;
+    m_targetVelY = 0.0f;
     m_smoothedPanSpeed = 0.0f;
     m_smoothedTiltSpeed = 0.0f;
 
@@ -647,10 +649,10 @@ void SoftwareAITracker::processFrame(const QImage& frame)
     perfTimer.restart();
     
     if (m_useRoiTracking && !m_lastRoi.isEmpty()) {
-        // 基于上一帧目标位置计算新的ROI
-        // ROI中心跟随目标移动
-        int targetCenterX = static_cast<int>(m_currentBbox.x() + m_currentBbox.width() / 2);
-        int targetCenterY = static_cast<int>(m_currentBbox.y() + m_currentBbox.height() / 2);
+        // ========== ROI计算：基于当前目标位置（不使用预测）==========
+        // ROI中心 = 当前目标中心
+        int roiCenterX = static_cast<int>(m_currentBbox.x() + m_currentBbox.width() / 2);
+        int roiCenterY = static_cast<int>(m_currentBbox.y() + m_currentBbox.height() / 2);
         
         // ROI尺寸：目标尺寸 × 动态扩展系数，但限制在合理范围内
         // 使用 m_dynamicRoiExpandRatio 实现动态扩展（丢帧时增大搜索区域）
@@ -662,8 +664,8 @@ void SoftwareAITracker::processFrame(const QImage& frame)
                           ROI_MAX_SIZE);
         
         // 计算ROI左上角，确保不超出图像边界
-        int newRoiX = qBound(0, targetCenterX - roiW / 2, cvFrame.cols - roiW);
-        int newRoiY = qBound(0, targetCenterY - roiH / 2, cvFrame.rows - roiH);
+        int newRoiX = qBound(0, roiCenterX - roiW / 2, cvFrame.cols - roiW);
+        int newRoiY = qBound(0, roiCenterY - roiH / 2, cvFrame.rows - roiH);
         
         // 调整ROI尺寸以适应边界
         roiW = qMin(roiW, cvFrame.cols - newRoiX);
@@ -765,7 +767,7 @@ void SoftwareAITracker::processFrame(const QImage& frame)
                                static_cast<double>(updatedRect.height));
         m_lostFrameCount = 0;
         
-        // ⭐ 跟踪成功时逐渐恢复正常ROI扩展系数（平滑过渡）
+        // 跟踪成功时逐渐恢复正常ROI扩展系数（平滑过渡）
         if (m_dynamicRoiExpandRatio > ROI_EXPAND_RATIO_BASE) {
             m_dynamicRoiExpandRatio = qMax(ROI_EXPAND_RATIO_BASE, 
                                            m_dynamicRoiExpandRatio - 0.1f);
@@ -819,23 +821,20 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         // Tracking failed for this frame
         m_lostFrameCount++;
         
-        // ⭐ 动态扩展ROI：连续丢帧时逐步扩大搜索区域
-        // 每丢失5帧，扩展系数增加0.5，最大到ROI_EXPAND_RATIO_MAX
-        float expandIncrease = (m_lostFrameCount / 5) * 0.5f;
+        // 快速动态扩展ROI：首次丢帧就大幅扩展，加速搜索
+        float expandIncrease = 1.0f + m_lostFrameCount * 0.5f;
         m_dynamicRoiExpandRatio = qMin(ROI_EXPAND_RATIO_BASE + expandIncrease, ROI_EXPAND_RATIO_MAX);
         
-        if (m_lostFrameCount % 5 == 0) {
-            qCDebug(softwareAITracker) << "跟踪丢帧:" << m_lostFrameCount 
-                                       << "动态扩展ROI系数:" << m_dynamicRoiExpandRatio;
+        if (m_lostFrameCount <= 5 || m_lostFrameCount % 10 == 0) {
+            qCInfo(softwareAITracker) << "跟踪丢帧:" << m_lostFrameCount 
+                                      << "动态扩展ROI系数:" << m_dynamicRoiExpandRatio;
         }
         
-        // ⭐ 失败时逐渐减速云台（避免继续用旧速度转动）
-        // 每帧减速20%，避免突然停止造成画面抖动
-        m_smoothedPanSpeed *= 0.8f;
-        m_smoothedTiltSpeed *= 0.8f;
+        // 丢帧时逐渐减速云台
+        m_smoothedPanSpeed *= 0.85f;
+        m_smoothedTiltSpeed *= 0.85f;
         
-        // 发送减速后的速度命令
-        if (qAbs(m_smoothedPanSpeed) > 0.1f || qAbs(m_smoothedTiltSpeed) > 0.1f) {
+        if (qAbs(m_smoothedPanSpeed) > 0.5f || qAbs(m_smoothedTiltSpeed) > 0.5f) {
             locker.unlock();
             emit requestSetGimbalSpeed(m_cameraId, m_smoothedPanSpeed, m_smoothedTiltSpeed);
             locker.relock();
@@ -845,14 +844,14 @@ void SoftwareAITracker::processFrame(const QImage& frame)
             qCWarning(softwareAITracker) << "Tracking lost after" << MAX_LOST_FRAMES << "frames";
             setState(AITrackingState::TrackingLost);
             
-            // ⭐ 跟踪丢失后立即停止云台
+            // 跟踪丢失后立即停止云台
             m_smoothedPanSpeed = 0.0f;
             m_smoothedTiltSpeed = 0.0f;
             m_lastPanSpeed = 0.0f;
             m_lastTiltSpeed = 0.0f;
             
             locker.unlock();
-            emit requestSetGimbalSpeed(m_cameraId, 0.0f, 0.0f);  // 发送停止命令
+            emit requestSetGimbalSpeed(m_cameraId, 0.0f, 0.0f);
             emit trackingLost();
         }
     }
@@ -1037,13 +1036,13 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     if (m_enablePrediction && m_lastControlTime > 0) {
         float dt = (currentTime - m_lastControlTime) / 1000.0f;
         if (dt > 0.001f && dt < 0.2f) {
-            // 计算目标速度（像素/秒）
-            float targetVx = (targetCenter.x() - m_lastTargetX) / dt;
-            float targetVy = (targetCenter.y() - m_lastTargetY) / dt;
+            // 计算目标速度（像素/秒）并保存到成员变量（用于预测性ROI）
+            m_targetVelX = (targetCenter.x() - m_lastTargetX) / dt;
+            m_targetVelY = (targetCenter.y() - m_lastTargetY) / dt;
             
-            // 预测未来位置
-            predictedX = targetCenter.x() + targetVx * PREDICT_TIME;
-            predictedY = targetCenter.y() + targetVy * PREDICT_TIME;
+            // 预测未来位置（用于云台控制）
+            predictedX = targetCenter.x() + m_targetVelX * PREDICT_TIME;
+            predictedY = targetCenter.y() + m_targetVelY * PREDICT_TIME;
         }
     }
     

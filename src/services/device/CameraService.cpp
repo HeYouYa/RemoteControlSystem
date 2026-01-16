@@ -334,7 +334,6 @@ void CameraService::reloadCameraConfigs()
         params.retry_interval_ms = static_cast<quint16>(obj.value("retry_interval_ms").toInt(300));
         params.recording_path = obj.value("recording_path").toString("/tmp/recordings");
         params.motionMode = obj.value("motion_mode").toInt(0);
-        params.attitudeStreamFreq = obj.value("attitude_stream_freq").toInt(4);  // 默认10Hz
         
         // AI跟踪配置
         AITrackingConfig aiConfig;
@@ -612,25 +611,13 @@ void CameraService::initializeConnectionController(quint8 cameraId, CameraContex
 {
     ctx.connectionController = std::make_unique<CameraConnectionController>(cameraId);
     ctx.connectionController->setLogManager(logManager());
-    ctx.connectionController->setCommandController(ctx.commandController.get());
     
-    // 设置姿态流频率（从配置读取）
-    ctx.connectionController->setAttitudeStreamFreq(ctx.params.attitudeStreamFreq);
-    qCInfo(cameraService) << "相机" << cameraId << "姿态流频率设置为:" << ctx.params.attitudeStreamFreq;
-    
-    // 心跳请求 - 仅在姿态流未启用时使用0x0D查询
+    // 心跳请求 - 使用QueuedConnection避免死锁（startHeartbeat会立即触发）
     connect(ctx.connectionController.get(), &CameraConnectionController::heartbeatRequired,
             this, [this, cameraId]() {
         QMutexLocker locker(&m_mutex);
-        if (m_cameras.count(cameraId)) {
-            auto& camCtx = m_cameras[cameraId];
-            // 如果姿态流已启用，CameraConnectionController会自己发送0x25
-            // 这里只处理姿态流未启用的情况（传统0x0D心跳）
-            if (camCtx.connectionController && !camCtx.connectionController->isAttitudeStreamEnabled()) {
-                if (camCtx.commandController) {
-                    camCtx.commandController->requestGimbalAttitude();
-                }
-            }
+        if (m_cameras.count(cameraId) && m_cameras[cameraId].commandController) {
+            m_cameras[cameraId].commandController->requestGimbalAttitude();
         }
     }, Qt::QueuedConnection);
     
@@ -669,17 +656,43 @@ void CameraService::initializeConnectionController(quint8 cameraId, CameraContex
         QMutexLocker locker(&m_mutex);
         if (m_cameras.count(cameraId)) {
             m_cameras[cameraId].state.videoState = VideoState::Stopped;
-            emit cameraStateChanged(cameraId, m_cameras[cameraId].state);
         }
     }, Qt::QueuedConnection);
-    
-    // 视频流重连请求 - 自动停止并重启视频流
+
+    // ⭐ 视频流重连请求 - 使用QueuedConnection避免死锁
     connect(ctx.connectionController.get(), &CameraConnectionController::videoStreamReconnectRequired,
             this, [this, cameraId]() {
-        qCInfo(cameraService) << "收到视频流重连请求，相机:" << cameraId;
-        reconnectVideoStream(cameraId);
+        qCWarning(cameraService) << "视频流超时，自动重连:" << cameraId;
+
+        QMutexLocker locker(&m_mutex);
+        if (!m_cameras.count(cameraId) || !m_cameras[cameraId].videoController) {
+            return;
+        }
+
+        auto& videoCtrl = m_cameras[cameraId].videoController;
+
+        // 先停止当前流（不停止录制）
+        locker.unlock();
+        videoCtrl->stopStream(false);
+        locker.relock();
+
+        // 重置视频帧时间戳，避免立即再次超时
+        if (m_cameras.count(cameraId) && m_cameras[cameraId].connectionController) {
+            m_cameras[cameraId].connectionController->resetVideoFrameTime();
+        }
+        locker.unlock();
+
+        // 延迟1秒后重新启动（给解码器清理时间）
+        QTimer::singleShot(1000, this, [this, cameraId]() {
+            QMutexLocker locker2(&m_mutex);
+            if (m_cameras.count(cameraId) && m_cameras[cameraId].videoController) {
+                qCInfo(cameraService) << "重新启动视频流:" << cameraId;
+                locker2.unlock();
+                m_cameras[cameraId].videoController->startStream();
+            }
+        });
     }, Qt::QueuedConnection);
-    
+
     qCDebug(cameraService) << "连接控制器已初始化:" << cameraId;
 }
 
@@ -734,85 +747,6 @@ bool CameraService::stopVideoStreamInternal(quint8 cameraId)
         it->second.videoController->stopStream();
     }
     return true;
-}
-
-void CameraService::reconnectVideoStream(quint8 cameraId)
-{
-    QMutexLocker locker(&m_mutex);
-    
-    auto it = m_cameras.find(cameraId);
-    if (it == m_cameras.end()) {
-        qCWarning(cameraService) << "重连视频流失败：相机不存在:" << cameraId;
-        return;
-    }
-    
-    auto& ctx = it->second;
-    
-    // 检查相机是否在线
-    if (ctx.state.connectionState != CameraConnectionState::Online) {
-        qCWarning(cameraService) << "重连视频流失败：相机离线:" << cameraId;
-        return;
-    }
-    
-    qCInfo(cameraService) << "开始重连视频流:" << cameraId;
-    
-    // 1. 停止当前视频流
-    if (ctx.videoController) {
-        ctx.videoController->stopStream(false);  // 不停止录制（如果有）
-    }
-    
-    // 2. 重置连接控制器的视频帧时间戳
-    if (ctx.connectionController) {
-        ctx.connectionController->resetVideoFrameTime();
-    }
-    
-    // 3. 更新状态
-    ctx.state.streamState = VideoStreamState::Idle;
-    ctx.state.videoState = VideoState::Stopped;
-    emit cameraStateChanged(cameraId, ctx.state);
-    
-    // 4. 延迟重启视频流（给解码器清理时间）
-    QTimer::singleShot(1000, this, [this, cameraId]() {
-        QMutexLocker locker(&m_mutex);
-        
-        auto it = m_cameras.find(cameraId);
-        if (it == m_cameras.end()) {
-            return;
-        }
-        
-        auto& ctx = it->second;
-        
-        // 再次检查相机状态
-        if (ctx.state.connectionState != CameraConnectionState::Online) {
-            qCWarning(cameraService) << "重连视频流取消：相机已离线:" << cameraId;
-            return;
-        }
-        
-        // 重启视频流
-        if (ctx.videoController) {
-            qCInfo(cameraService) << "尝试重启视频流:" << cameraId;
-            if (ctx.videoController->startStream()) {
-                ctx.state.streamState = VideoStreamState::Starting;
-                emit cameraStateChanged(cameraId, ctx.state);
-                
-                if (logManager()) {
-                    logManager()->logDevice(QString::number(cameraId), "camera", "video_reconnect",
-                                           LogLevel::Info, "视频流重连已启动");
-                }
-            } else {
-                qCWarning(cameraService) << "视频流重启失败:" << cameraId;
-                
-                if (errorManager()) {
-                    errorManager()->reportError(
-                        ErrorCodes::CAMERA_STREAM_NOT_STARTED,
-                        QString("相机%1视频流重连失败").arg(cameraId),
-                        "CameraService::reconnectVideoStream",
-                        __FILE__, __LINE__, Q_FUNC_INFO
-                    );
-                }
-            }
-        }
-    });
 }
 
 bool CameraService::pauseVideoStream(quint8 cameraId)
@@ -881,13 +815,16 @@ bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
         reportError(ErrorCodes::CAMERA_PTZ_CONTROL_FAILED, QString("相机%1未连接").arg(cameraId));
         return false;
     }
-
     
     bool success = control.stop 
         ? ctx.gimbalController->stop()
         : ctx.gimbalController->moveWithSpeed(control.panSpeed, control.tiltSpeed);
     
-    // 注意：不再主动查询姿态，依赖 0x25 姿态流的持续推送
+    if (success) {
+        QTimer::singleShot(100, this, [this, cameraId]() {
+            requestGimbalAttitude(cameraId);
+        });
+    }
     
     return success;
 }
@@ -1035,11 +972,9 @@ bool CameraService::startTrackingWithFrame(quint8 cameraId, const QRectF& bbox, 
     
     if (ctx->trackingController && ctx->trackingController->hasAITracker()) {
         locker.unlock();
-        // ⭐ 启用目标居中功能：在跟踪前先将目标移动到画面中心
-        const bool centerFirst = false;
         return initFrame.isNull() 
-            ? ctx->trackingController->startTracking(bbox, centerFirst)
-            : ctx->trackingController->startTrackingWithFrame(bbox, initFrame, centerFirst);
+            ? ctx->trackingController->startTracking(bbox)
+            : ctx->trackingController->startTrackingWithFrame(bbox, initFrame);
     }
     
     // 后备模式：无AI跟踪器时直接设置状态（仅标记，不实际跟踪）
@@ -1318,22 +1253,10 @@ void CameraService::processUdpResponse(quint8 cameraId, quint8 cmdId, const QByt
                 ctx.state.currentTilt = data.pitch;
                 // 先解锁再调用可能发射信号的方法，避免死锁
                 GimbalController* gimbal = ctx.gimbalController.get();
-                bool hasVelocity = data.hasVelocity;
-                float pitchVel = data.pitchVelocity;
-                float yawVel = data.yawVelocity;
-                float rollVel = data.rollVelocity;
-                
                 locker.unlock();
                 gimbal->updateAttitude(data.pitch, data.yaw);
                 emit cameraStateChanged(cameraId, ctx.state);
                 emit gimbalAttitudeUpdated(cameraId, data.pitch, data.yaw, data.roll);
-                
-                // ⭐ 如果有角速度数据，发射带角速度的信号
-                if (hasVelocity) {
-                    emit gimbalAttitudeWithVelocityUpdated(cameraId, 
-                                                           data.pitch, data.yaw, data.roll,
-                                                           pitchVel, yawVel, rollVel);
-                }
                 return;
             }
             break;

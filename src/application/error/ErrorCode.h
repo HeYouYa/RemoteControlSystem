@@ -146,7 +146,7 @@ struct ErrorInfo {
 /**
  * @brief 预定义错误代码
  */
-namespace ErrorCodes {
+namespace   ErrorCodes {
     // 系统错误 (1000-1999)
     extern const ErrorCode SYSTEM_ERROR;
     extern const ErrorCode SYSTEM_INITIALIZATION_FAILED;

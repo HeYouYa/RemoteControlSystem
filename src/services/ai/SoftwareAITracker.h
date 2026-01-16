@@ -226,7 +226,7 @@ private:
     QSize m_videoSize;
     QRectF m_currentBbox;
     int m_lostFrameCount = 0;
-    static constexpr int MAX_LOST_FRAMES = 30;  // 约1秒（30fps × 1s），增加容错
+    static constexpr int MAX_LOST_FRAMES = 45;  // 约1.5秒（30fps × 1.5s），增加容错
     
     // 缓存的初始帧（用于跟踪器初始化）
     QImage m_initFrame;
@@ -238,15 +238,15 @@ private:
     
     // ROI扩展倍数（目标框每边扩展的倍数）
     // 例如：1.0 表示每边扩展1倍目标尺寸，总ROI = 目标 × 3
-    static constexpr float ROI_EXPAND_RATIO_BASE = 1.0f;    // 基础扩展系数
-    static constexpr float ROI_EXPAND_RATIO_MAX = 3.0f;     // 最大扩展系数（大误差时）
+    static constexpr float ROI_EXPAND_RATIO_BASE = 1.5f;    // 基础扩展系数（增大以应对快速运动）
+    static constexpr float ROI_EXPAND_RATIO_MAX = 5.0f;     // 最大扩展系数（丢帧时大幅扩展）
     float m_dynamicRoiExpandRatio = ROI_EXPAND_RATIO_BASE;  // 动态扩展系数
     
     // ROI最小尺寸（避免ROI太小导致跟踪不稳定）
-    static constexpr int ROI_MIN_SIZE = 150;
+    static constexpr int ROI_MIN_SIZE = 200;
     
-    // ROI最大尺寸（限制计算量）- 增大以支持动态扩展
-    static constexpr int ROI_MAX_SIZE = 800;
+    // ROI最大尺寸（限制计算量）- 增大以支持动态扩展和快速运动
+    static constexpr int ROI_MAX_SIZE = 1200;
     
     // ========== ROI降采样参数 ==========
     // 跟踪器内部处理分辨率（ROI会被缩放到这个尺寸）
@@ -341,8 +341,11 @@ private:
     // 上一帧目标位置（用于计算目标速度）
     float m_lastTargetX = 0.0f;
     float m_lastTargetY = 0.0f;
-    // ⭐ 预测时间（秒）- 减少预测避免过冲
-    static constexpr float PREDICT_TIME = 0.05f;  // 50ms预测（从100ms减少）
+    // 目标速度（像素/秒）
+    float m_targetVelX = 0.0f;
+    float m_targetVelY = 0.0f;
+    // 预测时间（秒，用于云台控制）
+    static constexpr float PREDICT_TIME = 0.08f;  // 80ms预测
     // 是否启用预测
     bool m_enablePrediction = true;
     

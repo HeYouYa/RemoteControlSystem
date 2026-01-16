@@ -203,14 +203,13 @@ bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareT
     auto tracker = std::make_unique<SoftwareAITracker>(nullptr);
     
     // 配置跟踪器类型
-    // 默认使用KCF以提高性能，避免系统卡死
-    // CSRT虽然精度更高，但对1920x1080图像处理太慢（100ms/帧）
+    // KCF速度快但精度低，CSRT精度高但速度慢
     if (config.trackerType.toLower() == "csrt") {
         tracker->setTrackerType(SoftwareAITracker::TrackerType::CSRT);
-        qCWarning(aiTrackingService) << "使用CSRT跟踪器，可能导致高CPU占用";
+        qCInfo(aiTrackingService) << "使用CSRT跟踪器（精度优先，可能导致高CPU占用）";
     } else {
         tracker->setTrackerType(SoftwareAITracker::TrackerType::KCF);
-        qCInfo(aiTrackingService) << "使用KCF跟踪器（推荐）";
+        qCInfo(aiTrackingService) << "使用KCF跟踪器（速度优先，推荐）";
     }
     
     // 配置控制参数
