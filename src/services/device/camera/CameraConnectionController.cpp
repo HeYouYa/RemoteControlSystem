@@ -121,6 +121,19 @@ void CameraConnectionController::onUdpResponseReceived()
 void CameraConnectionController::onVideoFrameReceived()
 {
     m_lastVideoFrameTime = QDateTime::currentDateTime();
+    
+    // 收到帧后重置超时状态
+    if (m_videoFrameTimeoutTriggered) {
+        m_videoFrameTimeoutTriggered = false;
+        qDebug() << TAG << "视频帧恢复，重置超时状态:" << m_cameraId;
+    }
+}
+
+void CameraConnectionController::resetVideoFrameTime()
+{
+    m_lastVideoFrameTime = QDateTime();  // 清空，视频流启动后会自动设置
+    m_videoFrameTimeoutTriggered = false;
+    qDebug() << TAG << "视频帧时间戳已重置:" << m_cameraId;
 }
 
 // ==================== 定时器回调 ====================
@@ -246,19 +259,30 @@ void CameraConnectionController::checkVideoFrameTimeout()
         return;
     }
     
+    // 如果已经触发过超时，不再重复触发（等待重置）
+    if (m_videoFrameTimeoutTriggered) {
+        return;
+    }
+    
     qint64 msSinceLastFrame = m_lastVideoFrameTime.msecsTo(QDateTime::currentDateTime());
     
     if (msSinceLastFrame > m_config.videoFrameTimeoutMs) {
+        m_videoFrameTimeoutTriggered = true;  // 标记已触发，避免重复
+        
         qWarning() << TAG << "视频帧超时，相机:" << m_cameraId
-                   << "最后帧:" << msSinceLastFrame << "ms前";
+                   << "最后帧:" << msSinceLastFrame << "ms前"
+                   << "将请求重连";
         
         if (m_logManager) {
             m_logManager->logDevice(QString::number(m_cameraId), "camera", "video_frame_timeout",
                                    LogLevel::Warning,
-                                   QString("视频帧超时（%1ms无帧）").arg(msSinceLastFrame));
+                                   QString("视频帧超时（%1ms无帧），请求重连").arg(msSinceLastFrame));
         }
         
         emit videoFrameTimeout();
+        
+        // 发出重连请求信号
+        emit videoStreamReconnectRequired();
     }
 }
 

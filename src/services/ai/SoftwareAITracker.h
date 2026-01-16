@@ -164,6 +164,18 @@ public slots:
      */
     void onAttitudeFeedback(float pitch, float yaw, float roll);
     
+    /**
+     * @brief 姿态反馈（含角速度，从0x0D完整响应）
+     * @param pitch 俯仰角度（度）
+     * @param yaw 偏航角度（度）
+     * @param roll 横滚角度（度）
+     * @param pitchVel 俯仰角速度（°/s）
+     * @param yawVel 偏航角速度（°/s）
+     * @param rollVel 横滚角速度（°/s）
+     */
+    void onAttitudeFeedbackWithVelocity(float pitch, float yaw, float roll,
+                                         float pitchVel, float yawVel, float rollVel);
+    
 signals:
     void trackingTargetUpdated(const RCS::AITrackingTargetInfo& target);
     void trackingStateChanged(RCS::AITrackingState state);
@@ -214,7 +226,7 @@ private:
     QSize m_videoSize;
     QRectF m_currentBbox;
     int m_lostFrameCount = 0;
-    static constexpr int MAX_LOST_FRAMES = 10;
+    static constexpr int MAX_LOST_FRAMES = 30;  // 约1秒（30fps × 1s），增加容错
     
     // 缓存的初始帧（用于跟踪器初始化）
     QImage m_initFrame;
@@ -226,13 +238,15 @@ private:
     
     // ROI扩展倍数（目标框每边扩展的倍数）
     // 例如：1.0 表示每边扩展1倍目标尺寸，总ROI = 目标 × 3
-    static constexpr float ROI_EXPAND_RATIO = 1.0f;
+    static constexpr float ROI_EXPAND_RATIO_BASE = 1.0f;    // 基础扩展系数
+    static constexpr float ROI_EXPAND_RATIO_MAX = 3.0f;     // 最大扩展系数（大误差时）
+    float m_dynamicRoiExpandRatio = ROI_EXPAND_RATIO_BASE;  // 动态扩展系数
     
     // ROI最小尺寸（避免ROI太小导致跟踪不稳定）
     static constexpr int ROI_MIN_SIZE = 150;
     
-    // ROI最大尺寸（限制计算量）
-    static constexpr int ROI_MAX_SIZE = 500;
+    // ROI最大尺寸（限制计算量）- 增大以支持动态扩展
+    static constexpr int ROI_MAX_SIZE = 800;
     
     // ========== ROI降采样参数 ==========
     // 跟踪器内部处理分辨率（ROI会被缩放到这个尺寸）
@@ -255,6 +269,12 @@ private:
     float m_yawCur = 0.0f;
     float m_pitchCur = 0.0f;
     float m_rollCur = 0.0f;
+    
+    // 当前角速度反馈（从0x0D完整响应获取，单位：°/s）
+    float m_yawVelCur = 0.0f;
+    float m_pitchVelCur = 0.0f;
+    float m_rollVelCur = 0.0f;
+    bool m_hasVelocityFeedback = false;  // 是否有角速度反馈
 
     // ========== 速度控制参数 ==========
     
@@ -264,8 +284,17 @@ private:
     // 饱和区：误差超过此值时全速追踪
     static constexpr float SPEED_SATURATION_DEG = 20.0f;
     
-    // 最大速度（留余量避免过冲）
-    static constexpr float SPEED_MAX = 10.0f;
+    // 注意：云台硬件支持±100，但过大可能导致过冲和振荡
+    // 降低最大速度以减少超调震荡
+    static constexpr float SPEED_MAX = 40.0f;
+    
+    // ========== 速度标定参数 ==========
+    // 速度指令与实际角速度的换算系数
+    // 根据 A8Mini 规格：速度值 100 ≈ 实际角速度 60°/s
+    // 即：实际角速度(°/s) ≈ 速度值 × 0.6
+    // 反过来：速度值 ≈ 目标角速度(°/s) × 1.67
+    static constexpr float SPEED_TO_DEG_PER_SEC = 0.6f;   // 速度值 → °/s
+    static constexpr float DEG_PER_SEC_TO_SPEED = 1.67f;  // °/s → 速度值
     
     // 软边界（度）- 用于限位保护
     float m_softMargin = 5.0f;
@@ -287,9 +316,9 @@ private:
     // 上一帧的时间戳（用于计算dt）
     qint64 m_lastControlTime = 0;
     
-    // 微分增益（Kd），Pitch增大以加快响应
-    static constexpr float KD_YAW = 0.12f;    // Yaw微分增益
-    static constexpr float KD_PITCH = 0.28f;  // Pitch微分增益（从0.20增大到0.28）
+    // 微分增益（Kd），增大以提前减速，减少超调
+    static constexpr float KD_YAW = 0.30f;    // Yaw微分增益
+    static constexpr float KD_PITCH = 0.35f;  // Pitch微分增益
     
     // 积分增益（Ki），用于消除稳态误差
     static constexpr float KI_YAW = 0.02f;    // Yaw积分增益（小值，避免积分饱和）
@@ -301,21 +330,25 @@ private:
     static constexpr float INTEGRAL_MAX = 5.0f;
     
     // ========== 死区参数（Yaw/Pitch分离）==========
-    static constexpr float DEAD_ZONE_YAW = 0.3f;    // Yaw死区（度）
-    static constexpr float DEAD_ZONE_PITCH = 0.4f;  // Pitch死区（度）- 稍大减少振荡
+    // 死区：目标在中心附近时不动，避免持续微调
+    static constexpr float DEAD_ZONE_YAW = 0.5f;    // Yaw死区（度）
+    static constexpr float DEAD_ZONE_PITCH = 0.6f;  // Pitch死区（度）
+    
+    // ⭐ 速度输出死区：计算出的速度小于此值时，直接设为0
+    static constexpr float SPEED_OUTPUT_DEAD_ZONE = 2.0f;
     
     // ========== 一阶速度预测参数 ==========
     // 上一帧目标位置（用于计算目标速度）
     float m_lastTargetX = 0.0f;
     float m_lastTargetY = 0.0f;
-    // 预测时间（秒）- 补偿系统延迟
-    static constexpr float PREDICT_TIME = 0.10f;  // 100ms预测（从80ms增加）
+    // ⭐ 预测时间（秒）- 减少预测避免过冲
+    static constexpr float PREDICT_TIME = 0.05f;  // 50ms预测（从100ms减少）
     // 是否启用预测
     bool m_enablePrediction = true;
     
     // ========== 速度平滑参数 ==========
-    // 平滑系数（0~1，越大越平滑，但响应越慢）
-    static constexpr float SPEED_SMOOTH_ALPHA = 0.3f;
+    // 平滑系数（0~1，越小越平滑，但响应越慢）
+    static constexpr float SPEED_SMOOTH_ALPHA = 0.15f;  // 降低以减少震荡
     // 平滑后的速度
     float m_smoothedPanSpeed = 0.0f;
     float m_smoothedTiltSpeed = 0.0f;
@@ -342,6 +375,9 @@ private:
         float target_center_y;    ///< 目标中心Y(像素)
         float gimbal_yaw;         ///< 云台Yaw角度(°)
         float gimbal_pitch;       ///< 云台Pitch角度(°)
+        // ⭐ 新增：角速度反馈（用于速度标定）
+        float actual_yaw_vel;     ///< 实际Yaw角速度(°/s)
+        float actual_pitch_vel;   ///< 实际Pitch角速度(°/s)
     };
     
     QVector<TrackingLogEntry> m_trackingLog;  ///< 跟踪数据日志

@@ -101,6 +101,12 @@ public:
      * 由 VideoStreamController 帧回调时调用
      */
     void onVideoFrameReceived();
+    
+    /**
+     * @brief 重置视频帧时间戳
+     * 在视频流重新启动时调用，避免旧时间戳导致立即超时
+     */
+    void resetVideoFrameTime();
 
 signals:
     /**
@@ -121,9 +127,16 @@ signals:
     void cameraOffline();
     
     /**
-     * @brief 视频帧超时
+     * @brief 视频帧超时（首次）
+     * 外部响应此信号停止并重连视频流
      */
     void videoFrameTimeout();
+    
+    /**
+     * @brief 请求重连视频流
+     * 在视频流超时后自动触发，外部应停止当前流并重新启动
+     */
+    void videoStreamReconnectRequired();
     
     /**
      * @brief 需要发送心跳
@@ -151,6 +164,9 @@ private:
     QDateTime m_lastUdpResponseTime;
     QDateTime m_lastVideoFrameTime;
     int m_probeFailureCount = 0;
+    
+    // 视频帧超时状态
+    bool m_videoFrameTimeoutTriggered = false;  ///< 是否已触发超时（避免重复触发）
     
     // 心跳定时器（用于离线时重连）
     QTimer* m_heartbeatTimer = nullptr;

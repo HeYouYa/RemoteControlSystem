@@ -63,6 +63,27 @@ public:
         Hz100 = 7           ///< 100Hz
     };
     
+    // ==================== 云台姿态数据结构（含角速度）====================
+    /**
+     * @brief 完整的云台姿态数据（0x0D响应）
+     * 
+     * 包含角度和角速度信息，用于更精确的跟踪控制
+     */
+    struct GimbalAttitudeData {
+        // 姿态角度（物理角度，单位：度）
+        float yaw = 0.0f;           ///< 偏航角度
+        float pitch = 0.0f;         ///< 俯仰角度
+        float roll = 0.0f;          ///< 横滚角度
+        
+        // 陀螺仪角速度（单位：°/s，除以10后的实际值）
+        float yawVelocity = 0.0f;   ///< 偏航角速度
+        float pitchVelocity = 0.0f; ///< 俯仰角速度
+        float rollVelocity = 0.0f;  ///< 横滚角速度
+        
+        // 是否包含速度数据（0x0E响应只有6字节角度，无速度）
+        bool hasVelocity = false;
+    };
+    
     /**
      * @brief 构造命令帧
      * @param cmdId 命令ID
@@ -152,7 +173,7 @@ public:
     static QByteArray buildSetGimbalAttitudePayload(float pitchDeg, float yawDeg, float rollDeg = 0.0f);
     
     /**
-     * @brief 解析云台姿态ACK (0x0E/0x0D响应)
+     * @brief 解析云台姿态ACK (0x0E/0x0D响应) - 简化版本（只返回角度）
      * @param payload ACK载荷
      * @param pitchOut 输出Pitch角度 (度)
      * @param yawOut 输出Yaw角度 (度)
@@ -162,6 +183,22 @@ public:
      */
     static bool parseGimbalAttitudeAck(const QByteArray& payload, 
                                         float& pitchOut, float& yawOut, float& rollOut);
+    
+    /**
+     * @brief 解析云台姿态ACK (0x0D响应) - 完整版本（含角速度）
+     * @param payload ACK载荷（12字节完整数据）
+     * @param dataOut 输出完整姿态数据（含角度和角速度）
+     * @return 解析是否成功
+     * 
+     * 数据格式（0x0D响应，12字节）:
+     *   int16_t yaw           - 偏航角度 (÷10=实际度数)
+     *   int16_t pitch         - 俯仰角度 (÷10=实际度数)
+     *   int16_t roll          - 横滚角度 (÷10=实际度数)
+     *   int16_t yaw_velocity  - 陀螺仪偏航角速度 (÷10=实际°/s)
+     *   int16_t pitch_velocity- 陀螺仪俯仰角速度 (÷10=实际°/s)
+     *   int16_t roll_velocity - 陀螺仪横滚角速度 (÷10=实际°/s)
+     */
+    static bool parseGimbalAttitudeFull(const QByteArray& payload, GimbalAttitudeData& dataOut);
     
     /**
      * @brief 构造数据流设置命令载荷 (0x25)

@@ -171,6 +171,20 @@ signals:
     void recordingStateChanged(quint8 cameraId, RecordingState state, const QString& filePath);
     void cameraError(quint8 cameraId, const QString& errorMessage);
     void gimbalAttitudeUpdated(quint8 cameraId, float pitch, float yaw, float roll);
+    
+    /**
+     * @brief 云台姿态更新（含角速度）
+     * @param cameraId 相机ID
+     * @param pitch 俯仰角度（度）
+     * @param yaw 偏航角度（度）
+     * @param roll 横滚角度（度）
+     * @param pitchVel 俯仰角速度（°/s）
+     * @param yawVel 偏航角速度（°/s）
+     * @param rollVel 横滚角速度（°/s）
+     */
+    void gimbalAttitudeWithVelocityUpdated(quint8 cameraId, 
+                                            float pitch, float yaw, float roll,
+                                            float pitchVel, float yawVel, float rollVel);
 
 protected:
     // ========================================================================
@@ -235,6 +249,12 @@ private:
     void processUdpResponse(quint8 cameraId, quint8 cmdId, const QByteArray& payload);
     QString generateRecordingFilename(quint8 cameraId);
     void registerAITrackerForCamera(quint8 cameraId, const AITrackingConfig& config);
+    
+    /**
+     * @brief 重连视频流
+     * 在视频帧超时后自动调用，停止当前流并尝试重新连接
+     */
+    void reconnectVideoStream(quint8 cameraId);
     
     // ========================================================================
     // 设备参数设置（私有）

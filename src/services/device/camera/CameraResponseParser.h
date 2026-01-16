@@ -50,6 +50,12 @@ struct CameraResponseData {
     float roll = 0.0f;
     bool hasAttitude = false;
     
+    // ⭐ 新增：角速度数据（仅0x0D完整响应包含）
+    float pitchVelocity = 0.0f;  ///< 俯仰角速度 (°/s)
+    float yawVelocity = 0.0f;    ///< 偏航角速度 (°/s)
+    float rollVelocity = 0.0f;   ///< 横滚角速度 (°/s)
+    bool hasVelocity = false;    ///< 是否包含角速度数据
+    
     // === 数据流设置响应 (CMD 0x25) ===
     int dataStreamType = -1;  // 1=姿态, 2=激光, 3=磁编码, 4=电机电压
 };

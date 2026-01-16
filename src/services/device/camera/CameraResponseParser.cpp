@@ -96,11 +96,31 @@ CameraResponseData CameraResponseParser::parse(quint8 cmdId, const QByteArray& p
             break;
             
         case CameraCodec::CMD_GET_GIMBAL_ATTITUDE:
-        case CameraCodec::CMD_SET_GIMBAL_ATTITUDE:
-            result.valid = parseGimbalAttitude(payload, 
-                result.pitch, result.yaw, result.roll);
-            result.hasAttitude = result.valid;
+        case CameraCodec::CMD_SET_GIMBAL_ATTITUDE: {
+            // ⭐ 使用完整解析（含角速度）
+            CameraCodec::GimbalAttitudeData attitudeData;
+            if (CameraCodec::parseGimbalAttitudeFull(payload, attitudeData)) {
+                result.pitch = attitudeData.pitch;
+                result.yaw = attitudeData.yaw;
+                result.roll = attitudeData.roll;
+                result.hasAttitude = true;
+                
+                // 如果有角速度数据
+                if (attitudeData.hasVelocity) {
+                    result.pitchVelocity = attitudeData.pitchVelocity;
+                    result.yawVelocity = attitudeData.yawVelocity;
+                    result.rollVelocity = attitudeData.rollVelocity;
+                    result.hasVelocity = true;
+                }
+                result.valid = true;
+            } else {
+                // 回退到旧方法
+                result.valid = parseGimbalAttitude(payload, 
+                    result.pitch, result.yaw, result.roll);
+                result.hasAttitude = result.valid;
+            }
             break;
+        }
             
         case CameraCodec::CMD_SET_DATA_STREAM:
             // 0x25 ACK: 1字节 data_type

@@ -281,34 +281,50 @@ QByteArray CameraCodec::buildSetGimbalAttitudePayload(float pitchDeg, float yawD
 bool CameraCodec::parseGimbalAttitudeAck(const QByteArray& payload, 
                                           float& pitchOut, float& yawOut, float& rollOut)
 {
+    // 使用完整版本解析，然后只返回角度
+    GimbalAttitudeData data;
+    if (!parseGimbalAttitudeFull(payload, data)) {
+        return false;
+    }
+    
+    pitchOut = data.pitch;
+    yawOut = data.yaw;
+    rollOut = data.roll;
+    
+    return true;
+}
+
+bool CameraCodec::parseGimbalAttitudeFull(const QByteArray& payload, GimbalAttitudeData& dataOut)
+{
     // 0x0D (GET_GIMBAL_ATTITUDE) ACK 返回格式（12字节）:
     //   int16_t yaw           - 偏航角度
     //   int16_t pitch         - 俯仰角度
     //   int16_t roll          - 横滚角度
-    //   int16_t yaw_velocity  - 陀螺仪偏航角速度 (忽略)
-    //   int16_t pitch_velocity- 陀螺仪俯仰角速度 (忽略)
-    //   int16_t roll_velocity - 陀螺仪横滚角速度 (忽略)
+    //   int16_t yaw_velocity  - 陀螺仪偏航角速度
+    //   int16_t pitch_velocity- 陀螺仪俯仰角速度
+    //   int16_t roll_velocity - 陀螺仪横滚角速度
     //
     // 0x0E (SET_GIMBAL_ATTITUDE) ACK 返回格式（6字节）:
     //   int16_t yaw           - 当前偏航角度
     //   int16_t pitch         - 当前俯仰角度
     //   int16_t roll          - 当前横滚角度
     //
-    // 注：返回的角度除以10后为实际角度，精度为1位小数
-    // Minimum payload size: 6 bytes (只解析姿态角度，不需要角速度)
+    // 注：返回的角度和角速度除以10后为实际值，精度为1位小数
+    
+    // 最小6字节（只有角度）
     if (payload.size() < 6) {
         return false;
     }
     
-    // Parse Yaw (little-endian, signed) - 在前
+    // Parse Yaw (little-endian, signed)
     qint16 yawRaw = static_cast<quint8>(payload[0]) | 
                     (static_cast<qint8>(payload[1]) << 8);
     
-    // Parse Pitch (little-endian, signed) - 在中
+    // Parse Pitch (little-endian, signed)
     qint16 pitchRaw = static_cast<quint8>(payload[2]) | 
                       (static_cast<qint8>(payload[3]) << 8);
     
-    // Parse Roll (little-endian, signed) - 在后
+    // Parse Roll (little-endian, signed)
     qint16 rollRaw = static_cast<quint8>(payload[4]) | 
                      (static_cast<qint8>(payload[5]) << 8);
     
@@ -320,17 +336,40 @@ bool CameraCodec::parseGimbalAttitudeAck(const QByteArray& payload,
     // A8Mini 原始协议角度 → 物理角度转换
     // 相机反馈范围：pitch ∈ [-155到-180] ∪ [180到90]
     // 物理角度范围：pitch ∈ [-25, 90]，-25=向下，0=水平，90=向上
-    // 转换公式：
-    //   若 raw >= 0:  physical = 180 - raw  (反馈180→物理0, 反馈90→物理90)
-    //   若 raw < 0:   physical = -180 - raw (反馈-155→物理-25, 反馈-160→物理-20)
     if (rawPitch >= 0.0f) {
-        pitchOut = 180.0f - rawPitch;
+        dataOut.pitch = 180.0f - rawPitch;
     } else {
-        pitchOut = -180.0f - rawPitch;
+        dataOut.pitch = -180.0f - rawPitch;
     }
     
-    yawOut = rawYaw;    // yaw 不需要转换
-    rollOut = rawRoll;  // roll 不需要转换
+    dataOut.yaw = rawYaw;    // yaw 不需要转换
+    dataOut.roll = rawRoll;  // roll 不需要转换
+    
+    // 解析角速度（如果有12字节完整数据）
+    if (payload.size() >= 12) {
+        // Parse Yaw Velocity (little-endian, signed)
+        qint16 yawVelRaw = static_cast<quint8>(payload[6]) | 
+                           (static_cast<qint8>(payload[7]) << 8);
+        
+        // Parse Pitch Velocity (little-endian, signed)
+        qint16 pitchVelRaw = static_cast<quint8>(payload[8]) | 
+                              (static_cast<qint8>(payload[9]) << 8);
+        
+        // Parse Roll Velocity (little-endian, signed)
+        qint16 rollVelRaw = static_cast<quint8>(payload[10]) | 
+                             (static_cast<qint8>(payload[11]) << 8);
+        
+        // Convert from 0.1°/s/LSB to °/s (除以10)
+        dataOut.yawVelocity = yawVelRaw / 10.0f;
+        dataOut.pitchVelocity = pitchVelRaw / 10.0f;
+        dataOut.rollVelocity = rollVelRaw / 10.0f;
+        dataOut.hasVelocity = true;
+    } else {
+        dataOut.yawVelocity = 0.0f;
+        dataOut.pitchVelocity = 0.0f;
+        dataOut.rollVelocity = 0.0f;
+        dataOut.hasVelocity = false;
+    }
     
     return true;
 }

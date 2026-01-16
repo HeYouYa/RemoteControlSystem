@@ -55,7 +55,17 @@ void SoftwareAITracker::setCameraService(CameraService* service)
             }
         }, Qt::QueuedConnection);
         
-        qCDebug(softwareAITracker) << "Connected to CameraService gimbalAttitudeUpdated signal";
+        // ⭐ 连接带角速度的姿态反馈信号（用于速度标定）
+        connect(m_cameraService, &CameraService::gimbalAttitudeWithVelocityUpdated,
+                this, [this](quint8 cameraId, float pitch, float yaw, float roll,
+                            float pitchVel, float yawVel, float rollVel) {
+            // Only process feedback for our camera
+            if (cameraId == m_cameraId) {
+                onAttitudeFeedbackWithVelocity(pitch, yaw, roll, pitchVel, yawVel, rollVel);
+            }
+        }, Qt::QueuedConnection);
+        
+        qCDebug(softwareAITracker) << "Connected to CameraService gimbalAttitudeUpdated signal (with velocity)";
     }
 }
 
@@ -293,6 +303,7 @@ bool SoftwareAITracker::stopTracking()
     m_roiOffsetY = 0;
     m_lastRoi = QRect();
     m_downscaleRatio = 1.0f;
+    m_dynamicRoiExpandRatio = ROI_EXPAND_RATIO_BASE;  // 重置动态扩展系数
     
     // ⭐ 重置PID控制状态
     m_lastErrYaw = 0.0f;
@@ -524,12 +535,13 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         cv::Rect2d initRect;
         
         if (m_useRoiTracking) {
-            // 计算ROI区域
+            // 计算ROI区域（初始化时使用基础扩展系数）
+            m_dynamicRoiExpandRatio = ROI_EXPAND_RATIO_BASE;  // 重置动态扩展系数
             int roiW = qBound(ROI_MIN_SIZE, 
-                              static_cast<int>(m_currentBbox.width() * (1 + ROI_EXPAND_RATIO * 2)), 
+                              static_cast<int>(m_currentBbox.width() * (1 + ROI_EXPAND_RATIO_BASE * 2)), 
                               ROI_MAX_SIZE);
             int roiH = qBound(ROI_MIN_SIZE, 
-                              static_cast<int>(m_currentBbox.height() * (1 + ROI_EXPAND_RATIO * 2)), 
+                              static_cast<int>(m_currentBbox.height() * (1 + ROI_EXPAND_RATIO_BASE * 2)), 
                               ROI_MAX_SIZE);
             
             // ROI中心 = 目标中心
@@ -640,12 +652,13 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         int targetCenterX = static_cast<int>(m_currentBbox.x() + m_currentBbox.width() / 2);
         int targetCenterY = static_cast<int>(m_currentBbox.y() + m_currentBbox.height() / 2);
         
-        // ROI尺寸：目标尺寸 × 扩展系数，但限制在合理范围内
+        // ROI尺寸：目标尺寸 × 动态扩展系数，但限制在合理范围内
+        // 使用 m_dynamicRoiExpandRatio 实现动态扩展（丢帧时增大搜索区域）
         int roiW = qBound(ROI_MIN_SIZE, 
-                          static_cast<int>(m_currentBbox.width() * (1 + ROI_EXPAND_RATIO * 2)), 
+                          static_cast<int>(m_currentBbox.width() * (1 + m_dynamicRoiExpandRatio * 2)), 
                           ROI_MAX_SIZE);
         int roiH = qBound(ROI_MIN_SIZE, 
-                          static_cast<int>(m_currentBbox.height() * (1 + ROI_EXPAND_RATIO * 2)), 
+                          static_cast<int>(m_currentBbox.height() * (1 + m_dynamicRoiExpandRatio * 2)), 
                           ROI_MAX_SIZE);
         
         // 计算ROI左上角，确保不超出图像边界
@@ -752,6 +765,12 @@ void SoftwareAITracker::processFrame(const QImage& frame)
                                static_cast<double>(updatedRect.height));
         m_lostFrameCount = 0;
         
+        // ⭐ 跟踪成功时逐渐恢复正常ROI扩展系数（平滑过渡）
+        if (m_dynamicRoiExpandRatio > ROI_EXPAND_RATIO_BASE) {
+            m_dynamicRoiExpandRatio = qMax(ROI_EXPAND_RATIO_BASE, 
+                                           m_dynamicRoiExpandRatio - 0.1f);
+        }
+        
         // 准备目标信息（在锁内）
         AITrackingTargetInfo target;
         target.pos_x = static_cast<quint16>(m_currentBbox.x());
@@ -800,10 +819,40 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         // Tracking failed for this frame
         m_lostFrameCount++;
         
+        // ⭐ 动态扩展ROI：连续丢帧时逐步扩大搜索区域
+        // 每丢失5帧，扩展系数增加0.5，最大到ROI_EXPAND_RATIO_MAX
+        float expandIncrease = (m_lostFrameCount / 5) * 0.5f;
+        m_dynamicRoiExpandRatio = qMin(ROI_EXPAND_RATIO_BASE + expandIncrease, ROI_EXPAND_RATIO_MAX);
+        
+        if (m_lostFrameCount % 5 == 0) {
+            qCDebug(softwareAITracker) << "跟踪丢帧:" << m_lostFrameCount 
+                                       << "动态扩展ROI系数:" << m_dynamicRoiExpandRatio;
+        }
+        
+        // ⭐ 失败时逐渐减速云台（避免继续用旧速度转动）
+        // 每帧减速20%，避免突然停止造成画面抖动
+        m_smoothedPanSpeed *= 0.8f;
+        m_smoothedTiltSpeed *= 0.8f;
+        
+        // 发送减速后的速度命令
+        if (qAbs(m_smoothedPanSpeed) > 0.1f || qAbs(m_smoothedTiltSpeed) > 0.1f) {
+            locker.unlock();
+            emit requestSetGimbalSpeed(m_cameraId, m_smoothedPanSpeed, m_smoothedTiltSpeed);
+            locker.relock();
+        }
+        
         if (m_lostFrameCount >= MAX_LOST_FRAMES) {
             qCWarning(softwareAITracker) << "Tracking lost after" << MAX_LOST_FRAMES << "frames";
             setState(AITrackingState::TrackingLost);
+            
+            // ⭐ 跟踪丢失后立即停止云台
+            m_smoothedPanSpeed = 0.0f;
+            m_smoothedTiltSpeed = 0.0f;
+            m_lastPanSpeed = 0.0f;
+            m_lastTiltSpeed = 0.0f;
+            
             locker.unlock();
+            emit requestSetGimbalSpeed(m_cameraId, 0.0f, 0.0f);  // 发送停止命令
             emit trackingLost();
         }
     }
@@ -819,6 +868,39 @@ void SoftwareAITracker::onAttitudeFeedback(float pitch, float yaw, float roll)
     m_pitchCur = pitch;
     m_yawCur = yaw;
     m_rollCur = roll;
+}
+
+void SoftwareAITracker::onAttitudeFeedbackWithVelocity(float pitch, float yaw, float roll,
+                                                        float pitchVel, float yawVel, float rollVel)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    // 更新当前姿态
+    m_pitchCur = pitch;
+    m_yawCur = yaw;
+    m_rollCur = roll;
+    
+    // 更新角速度反馈
+    m_pitchVelCur = pitchVel;
+    m_yawVelCur = yawVel;
+    m_rollVelCur = rollVel;
+    m_hasVelocityFeedback = true;
+    
+    // ⭐ 速度标定日志：比较发送的速度命令与实际角速度
+    static int logCounter = 0;
+    if (m_state == AITrackingState::Tracking && ++logCounter % 30 == 0) {
+        // 每30帧打印一次标定信息
+        float expectedYawVel = m_lastPanSpeed * SPEED_TO_DEG_PER_SEC;
+        float expectedPitchVel = m_lastTiltSpeed * SPEED_TO_DEG_PER_SEC;
+        
+        qCDebug(softwareAITracker) << "[CALIBRATION] 速度标定:"
+                                    << "发送Pan=" << m_lastPanSpeed
+                                    << "期望Yaw°/s=" << expectedYawVel
+                                    << "实际Yaw°/s=" << yawVel
+                                    << "| 发送Tilt=" << m_lastTiltSpeed
+                                    << "期望Pitch°/s=" << expectedPitchVel
+                                    << "实际Pitch°/s=" << pitchVel;
+    }
 }
 
 // ========== 私有方法 ==========
@@ -899,8 +981,9 @@ float SoftwareAITracker::errorToSpeed(float errorDeg, float deadZone) const
     float absErr = qAbs(errorDeg);
     float speed = 0.0f;
     
-    const float saturation = 12.0f;   // 饱和点
-    const float maxSpeed = 20.0f;     // 最大速度
+    // ⭐ 使用类常量，便于统一调整
+    const float saturation = SPEED_SATURATION_DEG;  // 饱和点（20°）
+    const float maxSpeed = SPEED_MAX;               // 最大速度（50）
     
     if (absErr <= deadZone) {
         // 死区：目标已在中心附近，不动（防抖动）
@@ -1032,8 +1115,18 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     m_lastControlTime = currentTime;
     
     // 合成PID输出
-    float rawPanSpeed = qBound(-20.0f, panSpeedP + panSpeedI + panSpeedD, 20.0f);
-    float rawTiltSpeed = qBound(-20.0f, tiltSpeedP + tiltSpeedI + tiltSpeedD, 20.0f);
+    float rawPanSpeed = qBound(-SPEED_MAX, panSpeedP + panSpeedI + panSpeedD, SPEED_MAX);
+    float rawTiltSpeed = qBound(-SPEED_MAX, tiltSpeedP + tiltSpeedI + tiltSpeedD, SPEED_MAX);
+    
+    // ⭐ 关键优化：误差在死区内时，直接停止云台（不要继续微调）
+    bool inDeadZone = (qAbs(errYaw) < DEAD_ZONE_YAW && qAbs(errPitch) < DEAD_ZONE_PITCH);
+    if (inDeadZone) {
+        rawPanSpeed = 0.0f;
+        rawTiltSpeed = 0.0f;
+        // 同时清零积分项，避免累积
+        m_integralYaw = 0.0f;
+        m_integralPitch = 0.0f;
+    }
     
     // ⭐ 速度平滑：低通滤波减少抖动
     // 公式：smoothed = alpha * raw + (1 - alpha) * smoothed_prev
@@ -1042,19 +1135,28 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     
     float panSpeed = m_smoothedPanSpeed;
     float tiltSpeed = m_smoothedTiltSpeed;
+    
+    // ⭐ 速度输出死区：小速度直接归零，避免云台持续微调
+    if (qAbs(panSpeed) < SPEED_OUTPUT_DEAD_ZONE) {
+        panSpeed = 0.0f;
+    }
+    if (qAbs(tiltSpeed) < SPEED_OUTPUT_DEAD_ZONE) {
+        tiltSpeed = 0.0f;
+    }
 
     // 4. 速度去重：避免发送相同的速度命令
     // 只有速度变化超过阈值才发送（减少通信负载）
-    const float SPEED_CHANGE_THRESHOLD = 2.0f;
+    const float SPEED_CHANGE_THRESHOLD = 1.5f;  // 减小阈值，确保停止命令能发送
     float deltaPan = qAbs(panSpeed - m_lastPanSpeed);
     float deltaTilt = qAbs(tiltSpeed - m_lastTiltSpeed);
     
-    if (deltaPan < SPEED_CHANGE_THRESHOLD && deltaTilt < SPEED_CHANGE_THRESHOLD) {
-        // 速度变化太小，跳过（但如果都是0也不跳过，确保停止命令能发送）
-        if (!(panSpeed == 0.0f && tiltSpeed == 0.0f && 
-              (m_lastPanSpeed != 0.0f || m_lastTiltSpeed != 0.0f))) {
-            return;
-        }
+    // ⭐ 特殊处理：如果当前是停止命令（速度为0），且上次不是停止，必须发送
+    bool needStop = (panSpeed == 0.0f && tiltSpeed == 0.0f) && 
+                    (m_lastPanSpeed != 0.0f || m_lastTiltSpeed != 0.0f);
+    
+    if (!needStop && deltaPan < SPEED_CHANGE_THRESHOLD && deltaTilt < SPEED_CHANGE_THRESHOLD) {
+        // 速度变化太小且不是停止命令，跳过
+        return;
     }
 
     // 5. 发送速度命令
@@ -1079,6 +1181,9 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         entry.target_center_y = targetCenter.y();
         entry.gimbal_yaw = m_yawCur;
         entry.gimbal_pitch = m_pitchCur;
+        // ⭐ 新增：记录实际角速度（用于速度标定分析）
+        entry.actual_yaw_vel = m_yawVelCur;
+        entry.actual_pitch_vel = m_pitchVelCur;
         
         m_trackingLog.append(entry);
     }
@@ -1196,10 +1301,10 @@ bool SoftwareAITracker::saveTrackingDataToCSV()
     
     QTextStream out(&file);
     
-    // 写入CSV头
+    // 写入CSV头（含速度标定数据）
     out << "timestamp_ms,error_yaw_deg,error_pitch_deg,error_total_deg,"
         << "speed_pan,speed_tilt,target_center_x,target_center_y,"
-        << "gimbal_yaw,gimbal_pitch\n";
+        << "gimbal_yaw,gimbal_pitch,actual_yaw_vel,actual_pitch_vel\n";
     
     // 写入数据
     for (const auto& entry : logCopy) {
@@ -1212,7 +1317,9 @@ bool SoftwareAITracker::saveTrackingDataToCSV()
             << QString::number(entry.target_center_x, 'f', 1) << ","
             << QString::number(entry.target_center_y, 'f', 1) << ","
             << QString::number(entry.gimbal_yaw, 'f', 2) << ","
-            << QString::number(entry.gimbal_pitch, 'f', 2) << "\n";
+            << QString::number(entry.gimbal_pitch, 'f', 2) << ","
+            << QString::number(entry.actual_yaw_vel, 'f', 2) << ","
+            << QString::number(entry.actual_pitch_vel, 'f', 2) << "\n";
     }
     
     file.close();

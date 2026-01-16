@@ -141,9 +141,33 @@ void AutoModeViewModel::enable()
     }
     
     setIsEnabled(true);
-    setStatusMessage(tr("自动模式已启用，请点击初始化"));
     
-    qCInfo(autoModeViewModel) << "自动模式已启用";
+    // 根据当前状态设置合适的提示信息
+    if (m_systemState == "Idle") {
+        setStatusMessage(tr("自动模式已启用，请点击初始化"));
+    } else if (m_systemState == "Initialized") {
+        setStatusMessage(tr("自动模式已恢复，请选择卡扣位置"));
+    } else if (m_systemState == "Completed") {
+        // 检查当前组是否还有未完成的轨迹
+        bool hasUnfinishedInGroup = false;
+        if (m_currentTrajectoryGroup == "Group12") {
+            hasUnfinishedInGroup = !isClipCompleted("LeftTop") || !isClipCompleted("LeftBottom");
+        } else if (m_currentTrajectoryGroup == "Group34") {
+            hasUnfinishedInGroup = !isClipCompleted("RightTop") || !isClipCompleted("RightBottom");
+        }
+        
+        if (hasUnfinishedInGroup) {
+            setStatusMessage(tr("自动模式已恢复，可继续执行当前组轨迹"));
+        } else {
+            setStatusMessage(tr("自动模式已恢复，当前组已完成，请点击复位"));
+        }
+    }
+    
+    // 确保按钮状态正确更新
+    updateButtonStates();
+    
+    qCInfo(autoModeViewModel) << "自动模式已启用，当前状态:" << m_systemState 
+                              << "轨迹组:" << m_currentTrajectoryGroup;
 }
 
 void AutoModeViewModel::disable()
@@ -157,17 +181,33 @@ void AutoModeViewModel::disable()
     m_initCheckTimer->stop();
     m_cylinderStopTimer->stop();
     
-    // 重置状态
-    setSystemState(QStringLiteral("Idle"));
+    // 注意：不重置 m_systemState、m_clipCompletedStates、m_currentTrajectoryGroup 等
+    // 这样用户切换到手动模式操作后，可以切换回自动模式继续执行后续轨迹
+    
+    // 如果当前正在执行任务（Executing），需要特殊处理
+    if (m_systemState == "Executing") {
+        // 执行中被中断，根据是否已有完成的轨迹决定回退状态
+        if (m_hasCompletedTrajectoryGroup || !m_currentTrajectoryGroup.isEmpty()) {
+            // 已经有完成的轨迹，回到 Completed 状态
+            setSystemState(QStringLiteral("Completed"));
+            qCInfo(autoModeViewModel) << "执行中断，回退到 Completed 状态";
+        } else if (m_systemState == "Executing" && m_selectedClip.isEmpty()) {
+            // 正在初始化过程中被中断，回到 Idle
+            setSystemState(QStringLiteral("Idle"));
+            qCInfo(autoModeViewModel) << "初始化中断，回退到 Idle 状态";
+        }
+    }
+    // 其他状态（Idle、Initialized、Completed）保持不变
+    
     setSelectedClip(QString());
-    setEmergencyStop(false);
     setProgress(0);
     m_targetMotorPositions.clear();
     
     setIsEnabled(false);
-    setStatusMessage(tr("自动模式已禁用"));
+    setStatusMessage(tr("自动模式已暂停，轨迹进度已保留"));
     
-    qCInfo(autoModeViewModel) << "自动模式已禁用";
+    qCInfo(autoModeViewModel) << "自动模式已禁用，保留状态:" << m_systemState 
+                              << "轨迹组:" << m_currentTrajectoryGroup;
 }
 
 // ==================== 任务控制方法 ====================
