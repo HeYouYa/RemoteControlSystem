@@ -213,6 +213,20 @@ private:
     float errorToSpeed(float errorDeg) const;
     float errorToSpeed(float errorDeg, float deadZone) const;  // 支持自定义死区
     
+    /**
+     * @brief 方案4：带预减速的误差转速度（接近死区时提前减速）
+     * @param errorDeg 角度误差（度）
+     * @param deadZone 死区大小（度）
+     * @param preDecelZone 预减速区宽度（度）
+     * @return 速度值 (-SPEED_MAX ~ SPEED_MAX)
+     * 
+     * 映射策略：
+     * - 死区 (|err| < deadZone): 速度=0
+     * - 预减速区 (deadZone < |err| < deadZone + preDecelZone): 速度逐渐增加，但有上限
+     * - 正常区 (|err| >= deadZone + preDecelZone): 正常平方根映射
+     */
+    float errorToSpeedWithPreDecel(float errorDeg, float deadZone, float preDecelZone) const;
+    
     // OpenCV跟踪器 (使用void* to avoid OpenCV header dependency)
     void* m_tracker = nullptr;
     TrackerType m_trackerType = TrackerType::CSRT;
@@ -317,8 +331,8 @@ private:
     qint64 m_lastControlTime = 0;
     
     // 微分增益（Kd），增大以提前减速，减少超调
-    static constexpr float KD_YAW = 0.30f;    // Yaw微分增益
-    static constexpr float KD_PITCH = 0.35f;  // Pitch微分增益
+    static constexpr float KD_YAW = 0.40f;    // Yaw微分增益
+    static constexpr float KD_PITCH = 0.45f;  // Pitch微分增益
     
     // 积分增益（Ki），用于消除稳态误差
     static constexpr float KI_YAW = 0.02f;    // Yaw积分增益（小值，避免积分饱和）
@@ -337,6 +351,17 @@ private:
     // ⭐ 速度输出死区：计算出的速度小于此值时，直接设为0
     static constexpr float SPEED_OUTPUT_DEAD_ZONE = 2.0f;
     
+    // ========== 接近死区时提前减速 ==========
+    // 预减速区：死区外围的减速过渡带（度）
+    // 当误差在 [DEAD_ZONE, DEAD_ZONE + PRE_DECEL_ZONE] 范围内时，开始减速
+    static constexpr float PRE_DECEL_ZONE_YAW = 3.0f;    // Yaw预减速区宽度（度）
+    static constexpr float PRE_DECEL_ZONE_PITCH = 3.0f;  // Pitch预减速区宽度（度）
+    
+    // 预减速区内的最大速度系数（0~1）
+    // 进入预减速区后，速度会从正常值逐渐降到此系数×正常速度
+    static constexpr float PRE_DECEL_MAX_FACTOR = 0.4f;  // 预减速区边缘的速度系数
+    static constexpr float PRE_DECEL_MIN_FACTOR = 0.1f;  // 接近死区边缘的速度系数
+    
     // ========== 一阶速度预测参数 ==========
     // 上一帧目标位置（用于计算目标速度）
     float m_lastTargetX = 0.0f;
@@ -344,10 +369,17 @@ private:
     // 目标速度（像素/秒）
     float m_targetVelX = 0.0f;
     float m_targetVelY = 0.0f;
-    // 预测时间（秒，用于云台控制）
-    static constexpr float PREDICT_TIME = 0.08f;  // 80ms预测
+    // 预测时间（秒，用于云台控制）- 减小以减少超调振荡
+    static constexpr float PREDICT_TIME = 0.03f;  // 30ms预测（从80ms减小）
     // 是否启用预测
     bool m_enablePrediction = true;
+    
+    // ========== 目标位置低通滤波参数 ==========
+    // 对跟踪器输出的目标位置进行平滑，减少噪声导致的云台抖动
+    static constexpr float TARGET_SMOOTH_ALPHA = 0.4f;  // 平滑系数（0~1，越小越平滑）
+    float m_smoothedTargetX = 0.0f;  // 平滑后的目标中心X
+    float m_smoothedTargetY = 0.0f;  // 平滑后的目标中心Y
+    bool m_targetSmootherInitialized = false;  // 是否已初始化
     
     // ========== 速度平滑参数 ==========
     // 平滑系数（0~1，越小越平滑，但响应越慢）

@@ -319,6 +319,11 @@ bool SoftwareAITracker::stopTracking()
     m_targetVelY = 0.0f;
     m_smoothedPanSpeed = 0.0f;
     m_smoothedTiltSpeed = 0.0f;
+    
+    // ⭐ 重置目标位置滤波器
+    m_smoothedTargetX = 0.0f;
+    m_smoothedTargetY = 0.0f;
+    m_targetSmootherInitialized = false;
 
     // ⭐ 自动保存论文数据
     bool shouldSaveLog = m_enableDataLogging && !m_trackingLog.isEmpty();
@@ -1010,6 +1015,68 @@ float SoftwareAITracker::errorToSpeed(float errorDeg) const
 }
 
 /**
+ * @brief 方案4：带预减速的误差转速度（接近死区时提前减速）
+ * 
+ * 核心思想：在死区外围设置一个"预减速区"，当目标进入此区域时，
+ * 提前开始减速，避免因惯性导致的超调和振荡。
+ * 
+ * 映射策略：
+ * - 死区 (|err| < deadZone): 速度=0，目标已在中心
+ * - 预减速区 (deadZone < |err| < deadZone + preDecelZone): 
+ *   速度从 PRE_DECEL_MIN_FACTOR 线性增加到 PRE_DECEL_MAX_FACTOR
+ *   这样在接近死区边缘时速度很小，减少超调
+ * - 正常区 (|err| >= deadZone + preDecelZone): 正常平方根映射
+ * 
+ * @param errorDeg 角度误差（度）
+ * @param deadZone 死区大小（度）
+ * @param preDecelZone 预减速区宽度（度）
+ * @return 速度值 (-SPEED_MAX ~ SPEED_MAX)
+ */
+float SoftwareAITracker::errorToSpeedWithPreDecel(float errorDeg, float deadZone, float preDecelZone) const
+{
+    float absErr = qAbs(errorDeg);
+    float speed = 0.0f;
+    
+    const float saturation = SPEED_SATURATION_DEG;
+    const float maxSpeed = SPEED_MAX;
+    
+    // 预减速区边界
+    float preDecelStart = deadZone;                    // 预减速区起点（死区边缘）
+    float preDecelEnd = deadZone + preDecelZone;       // 预减速区终点（正常区起点）
+    
+    if (absErr <= deadZone) {
+        // 死区：目标已在中心附近，不动
+        speed = 0.0f;
+    }
+    else if (absErr < preDecelEnd) {
+        // ⭐ 预减速区：提前减速，避免超调
+        // 在此区域内，速度从 MIN_FACTOR 线性增加到 MAX_FACTOR
+        float t = (absErr - preDecelStart) / preDecelZone;  // 0~1，0=死区边缘，1=正常区边缘
+        float factor = PRE_DECEL_MIN_FACTOR + t * (PRE_DECEL_MAX_FACTOR - PRE_DECEL_MIN_FACTOR);
+        
+        // 计算正常区边缘的速度（作为参考）
+        float normalizedErr = preDecelZone / (saturation - deadZone);
+        float normalSpeed = qSqrt(normalizedErr) * maxSpeed;
+        
+        // 预减速区速度 = 参考速度 × 衰减系数
+        speed = normalSpeed * factor;
+    }
+    else if (absErr >= saturation) {
+        // 饱和区：全速追踪
+        speed = maxSpeed;
+    }
+    else {
+        // 正常区：平方根映射
+        float range = saturation - deadZone;
+        float normalizedErr = (absErr - deadZone) / range;
+        speed = qSqrt(normalizedErr) * maxSpeed;
+    }
+    
+    // 保持方向（符号）
+    return (errorDeg > 0) ? speed : -speed;
+}
+
+/**
  * @brief 速度控制：计算并发送云台速度命令
  * 
  * 核心思想：
@@ -1024,31 +1091,47 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         return;
     }
 
-    // 1. 计算目标偏离画面中心的像素距离
+    // 1. 计算目标中心位置
     QPointF targetCenter = targetBox.center();
     QPointF frameCenter(m_videoSize.width() / 2.0, m_videoSize.height() / 2.0);
     
+    // ⭐ 目标位置低通滤波：减少跟踪器噪声导致的云台抖动
+    if (!m_targetSmootherInitialized) {
+        // 首次初始化
+        m_smoothedTargetX = targetCenter.x();
+        m_smoothedTargetY = targetCenter.y();
+        m_targetSmootherInitialized = true;
+    } else {
+        // 低通滤波：smoothed = alpha * raw + (1 - alpha) * smoothed_prev
+        m_smoothedTargetX = TARGET_SMOOTH_ALPHA * targetCenter.x() + (1.0f - TARGET_SMOOTH_ALPHA) * m_smoothedTargetX;
+        m_smoothedTargetY = TARGET_SMOOTH_ALPHA * targetCenter.y() + (1.0f - TARGET_SMOOTH_ALPHA) * m_smoothedTargetY;
+    }
+    
+    // 使用平滑后的目标位置
+    float smoothedX = m_smoothedTargetX;
+    float smoothedY = m_smoothedTargetY;
+    
     // ⭐ 一阶速度预测：预测目标未来位置
-    float predictedX = targetCenter.x();
-    float predictedY = targetCenter.y();
+    float predictedX = smoothedX;
+    float predictedY = smoothedY;
     
     qint64 currentTime = QDateTime::currentMSecsSinceEpoch();
     if (m_enablePrediction && m_lastControlTime > 0) {
         float dt = (currentTime - m_lastControlTime) / 1000.0f;
         if (dt > 0.001f && dt < 0.2f) {
-            // 计算目标速度（像素/秒）并保存到成员变量（用于预测性ROI）
-            m_targetVelX = (targetCenter.x() - m_lastTargetX) / dt;
-            m_targetVelY = (targetCenter.y() - m_lastTargetY) / dt;
+            // 计算目标速度（像素/秒）- 使用平滑后的位置
+            m_targetVelX = (smoothedX - m_lastTargetX) / dt;
+            m_targetVelY = (smoothedY - m_lastTargetY) / dt;
             
             // 预测未来位置（用于云台控制）
-            predictedX = targetCenter.x() + m_targetVelX * PREDICT_TIME;
-            predictedY = targetCenter.y() + m_targetVelY * PREDICT_TIME;
+            predictedX = smoothedX + m_targetVelX * PREDICT_TIME;
+            predictedY = smoothedY + m_targetVelY * PREDICT_TIME;
         }
     }
     
-    // 更新历史目标位置
-    m_lastTargetX = targetCenter.x();
-    m_lastTargetY = targetCenter.y();
+    // 更新历史目标位置（使用平滑后的位置）
+    m_lastTargetX = smoothedX;
+    m_lastTargetY = smoothedY;
     
     // 使用预测位置计算误差
     float offsetX = predictedX - frameCenter.x();  // 正=目标在右
@@ -1067,9 +1150,10 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
 
     // 3. PID控制：P项（比例） + I项（积分） + D项（微分）
     
-    // P项：基于当前误差（使用分离的死区）
-    float panSpeedP = errorToSpeed(errYaw, DEAD_ZONE_YAW);
-    float tiltSpeedP = errorToSpeed(errPitch, DEAD_ZONE_PITCH);
+    // ⭐ 方案4：P项使用带预减速的误差转速度函数
+    // 接近死区时提前减速，避免超调振荡
+    float panSpeedP = errorToSpeedWithPreDecel(errYaw, DEAD_ZONE_YAW, PRE_DECEL_ZONE_YAW);
+    float tiltSpeedP = errorToSpeedWithPreDecel(errPitch, DEAD_ZONE_PITCH, PRE_DECEL_ZONE_PITCH);
     
     // I项和D项：基于误差变化
     float panSpeedI = 0.0f;
@@ -1093,14 +1177,22 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
                 m_integralYaw += errYaw * dt;
                 m_integralYaw = qBound(-INTEGRAL_MAX, m_integralYaw, INTEGRAL_MAX);
             } else {
-                m_integralYaw *= 0.9f;  // 在死区内缓慢衰减
+                // ⭐ 改进：在死区内快速清零积分项，避免累积导致的晃动
+                m_integralYaw *= 0.5f;  // 快速衰减（从0.9改为0.5）
+                if (qAbs(m_integralYaw) < 0.1f) {
+                    m_integralYaw = 0.0f;  // 小于阈值直接清零
+                }
             }
             
             if (qAbs(errPitch) > DEAD_ZONE_PITCH) {
                 m_integralPitch += errPitch * dt;
                 m_integralPitch = qBound(-INTEGRAL_MAX, m_integralPitch, INTEGRAL_MAX);
             } else {
-                m_integralPitch *= 0.9f;  // 在死区内缓慢衰减
+                // ⭐ 改进：在死区内快速清零积分项
+                m_integralPitch *= 0.5f;  // 快速衰减
+                if (qAbs(m_integralPitch) < 0.1f) {
+                    m_integralPitch = 0.0f;  // 小于阈值直接清零
+                }
             }
             
             panSpeedI = KI_YAW * m_integralYaw;
@@ -1125,12 +1217,17 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         // 同时清零积分项，避免累积
         m_integralYaw = 0.0f;
         m_integralPitch = 0.0f;
+        // ⭐ 关键改进：立即清零平滑状态，避免滞后导致的超调
+        m_smoothedPanSpeed = 0.0f;
+        m_smoothedTiltSpeed = 0.0f;
     }
     
-    // ⭐ 速度平滑：低通滤波减少抖动
+    // 速度平滑：低通滤波减少抖动（仅在非死区时应用）
     // 公式：smoothed = alpha * raw + (1 - alpha) * smoothed_prev
-    m_smoothedPanSpeed = SPEED_SMOOTH_ALPHA * rawPanSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedPanSpeed;
-    m_smoothedTiltSpeed = SPEED_SMOOTH_ALPHA * rawTiltSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedTiltSpeed;
+    if (!inDeadZone) {
+        m_smoothedPanSpeed = SPEED_SMOOTH_ALPHA * rawPanSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedPanSpeed;
+        m_smoothedTiltSpeed = SPEED_SMOOTH_ALPHA * rawTiltSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedTiltSpeed;
+    }
     
     float panSpeed = m_smoothedPanSpeed;
     float tiltSpeed = m_smoothedTiltSpeed;
