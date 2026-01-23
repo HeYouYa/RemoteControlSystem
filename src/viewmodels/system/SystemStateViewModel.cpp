@@ -1,8 +1,8 @@
 #include "SystemStateViewModel.h"
-#include "../services/communication/CommunicationService.h"
+#include "../../services/communication/CommunicationService.h"
 #include <QJsonDocument>
 #include <QJsonObject>
-#include "../services/user/UserService.h"
+#include "../../services/user/UserService.h"
 
 namespace RCS {
 

@@ -5,8 +5,8 @@
 #include <QString>
 #include <QVariantList>
 #include <QDateTime>
-#include "../application/log/LogLevel.h"
-#include "../infrastructure/database/LogRepository.h"
+#include "../../application/log/LogLevel.h"
+#include "../../infrastructure/database/LogRepository.h"
 
 namespace RCS {
 

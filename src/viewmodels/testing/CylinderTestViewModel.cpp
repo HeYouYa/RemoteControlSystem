@@ -73,6 +73,10 @@ void CylinderTestViewModel::subscribeToEvents()
                 handleCylinderError(data);
             });
     
+    // 连接传感器数据变化信号
+    connect(m_cylinderService, &CylinderService::sensorDataChanged,
+            this, &CylinderTestViewModel::handleSensorDataChanged);
+    
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 已连接CylinderService信号";
     setStatusMessage("已连接");
 }
@@ -222,6 +226,64 @@ bool CylinderTestViewModel::hasSensor(int cylinderId) const
     return qAbs(position) > 0.01;
 }
 
+bool CylinderTestViewModel::getProximitySensorState(int cylinderId) const
+{
+    switch (cylinderId) {
+        case 2:
+            return m_sensorData.cylinder2ProximityTriggered;
+        case 3:
+            return m_sensorData.cylinder3ProximityTriggered;
+        default:
+            return false;
+    }
+}
+
+int CylinderTestViewModel::getDistanceSensorValue(int cylinderId) const
+{
+    switch (cylinderId) {
+        case 5:
+            return m_sensorData.cylinder5Distance;
+        case 6:
+            return m_sensorData.cylinder6Distance;
+        default:
+            return 0;
+    }
+}
+
+int CylinderTestViewModel::getPositionSensorAdc(int cylinderId) const
+{
+    switch (cylinderId) {
+        case 4:
+            return m_sensorData.cylinder4Position;
+        case 5:
+            return m_sensorData.cylinder5Position;
+        case 6:
+            return m_sensorData.cylinder6Position;
+        default:
+            return 0;
+    }
+}
+
+QVariantMap CylinderTestViewModel::getSensorDataMap() const
+{
+    QVariantMap map;
+    
+    // 接近开关
+    map["cylinder2Proximity"] = m_sensorData.cylinder2ProximityTriggered;
+    map["cylinder3Proximity"] = m_sensorData.cylinder3ProximityTriggered;
+    
+    // 距离传感器
+    map["cylinder5Distance"] = m_sensorData.cylinder5Distance;
+    map["cylinder6Distance"] = m_sensorData.cylinder6Distance;
+    
+    // 位移传感器ADC
+    map["cylinder4PositionAdc"] = m_sensorData.cylinder4Position;
+    map["cylinder5PositionAdc"] = m_sensorData.cylinder5Position;
+    map["cylinder6PositionAdc"] = m_sensorData.cylinder6Position;
+    
+    return map;
+}
+
 void CylinderTestViewModel::refreshAllStates()
 {
     qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 刷新所有油缸状态";
@@ -276,6 +338,27 @@ void CylinderTestViewModel::handleCylinderError(const QVariantMap& data)
     
     setStatusMessage(QString("油缸%1错误: %2").arg(cylinderId).arg(error));
     emit operationResult(false, QString("油缸%1: %2").arg(cylinderId).arg(error));
+}
+
+void CylinderTestViewModel::handleSensorDataChanged(const CylinderSensorData& sensorData)
+{
+    m_sensorData = sensorData;
+    
+    qCDebug(cylinderTestViewModel) << "[CylinderTestViewModel] 传感器数据更新:"
+                                  << "接近[2]=" << sensorData.cylinder2ProximityTriggered
+                                  << "接近[3]=" << sensorData.cylinder3ProximityTriggered
+                                  << "距离[5]=" << sensorData.cylinder5Distance
+                                  << "距离[6]=" << sensorData.cylinder6Distance
+                                  << "位移[4]=" << sensorData.cylinder4Position
+                                  << "位移[5]=" << sensorData.cylinder5Position
+                                  << "位移[6]=" << sensorData.cylinder6Position;
+    
+    // 更新油缸4、5、6的位置缓存
+    m_cylinderPositionCache[4] = static_cast<float>(sensorData.cylinder4Position);
+    m_cylinderPositionCache[5] = static_cast<float>(sensorData.cylinder5Position);
+    m_cylinderPositionCache[6] = static_cast<float>(sensorData.cylinder6Position);
+    
+    emit sensorDataChanged();
 }
 
 // ========== 私有方法 ==========

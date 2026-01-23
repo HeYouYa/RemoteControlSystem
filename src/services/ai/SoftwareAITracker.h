@@ -331,8 +331,8 @@ private:
     qint64 m_lastControlTime = 0;
     
     // 微分增益（Kd），增大以提前减速，减少超调
-    static constexpr float KD_YAW = 0.40f;    // Yaw微分增益
-    static constexpr float KD_PITCH = 0.45f;  // Pitch微分增益
+    static constexpr float KD_YAW = 0.25f;    // Yaw微分增益
+    static constexpr float KD_PITCH = 0.30f;  // Pitch微分增益
     
     // 积分增益（Ki），用于消除稳态误差
     static constexpr float KI_YAW = 0.02f;    // Yaw积分增益（小值，避免积分饱和）

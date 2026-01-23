@@ -79,6 +79,159 @@ Rectangle {
             color: "#e0e0e0"
         }
         
+        // ========== 传感器数据汇总面板 ==========
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 80
+            color: "#ffffff"
+            radius: 8
+            border.color: "#e0e0e0"
+            border.width: 1
+            
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 15
+                spacing: 20
+                
+                Text {
+                    text: "传感器汇总"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: "#333"
+                }
+                
+                Rectangle {
+                    width: 1
+                    Layout.fillHeight: true
+                    color: "#e0e0e0"
+                }
+                
+                // 接近开关
+                ColumnLayout {
+                    spacing: 4
+                    
+                    Text {
+                        text: "接近开关"
+                        font.pixelSize: 11
+                        color: "#666"
+                    }
+                    
+                    RowLayout {
+                        spacing: 8
+                        
+                        Row {
+                            spacing: 4
+                            Rectangle {
+                                width: 12
+                                height: 12
+                                radius: 6
+                                color: cylinderTestViewModel.cylinder2ProximityTriggered ? "#4caf50" : "#e0e0e0"
+                            }
+                            Text {
+                                text: "油缸2"
+                                font.pixelSize: 11
+                                color: "#666"
+                            }
+                        }
+                        
+                        Row {
+                            spacing: 4
+                            Rectangle {
+                                width: 12
+                                height: 12
+                                radius: 6
+                                color: cylinderTestViewModel.cylinder3ProximityTriggered ? "#4caf50" : "#e0e0e0"
+                            }
+                            Text {
+                                text: "油缸3"
+                                font.pixelSize: 11
+                                color: "#666"
+                            }
+                        }
+                    }
+                }
+                
+                Rectangle {
+                    width: 1
+                    Layout.fillHeight: true
+                    color: "#e0e0e0"
+                }
+                
+                // 距离传感器
+                ColumnLayout {
+                    spacing: 4
+                    
+                    Text {
+                        text: "距离传感器"
+                        font.pixelSize: 11
+                        color: "#666"
+                    }
+                    
+                    RowLayout {
+                        spacing: 12
+                        
+                        Text {
+                            text: "油缸5: " + cylinderTestViewModel.cylinder5Distance
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: "#2196f3"
+                        }
+                        
+                        Text {
+                            text: "油缸6: " + cylinderTestViewModel.cylinder6Distance
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: "#2196f3"
+                        }
+                    }
+                }
+                
+                Rectangle {
+                    width: 1
+                    Layout.fillHeight: true
+                    color: "#e0e0e0"
+                }
+                
+                // 位移传感器ADC
+                ColumnLayout {
+                    spacing: 4
+                    
+                    Text {
+                        text: "位移传感器ADC"
+                        font.pixelSize: 11
+                        color: "#666"
+                    }
+                    
+                    RowLayout {
+                        spacing: 12
+                        
+                        Text {
+                            text: "油缸4: " + cylinderTestViewModel.cylinder4PositionAdc
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: "#ff9800"
+                        }
+                        
+                        Text {
+                            text: "油缸5: " + cylinderTestViewModel.cylinder5PositionAdc
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: "#ff9800"
+                        }
+                        
+                        Text {
+                            text: "油缸6: " + cylinderTestViewModel.cylinder6PositionAdc
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: "#ff9800"
+                        }
+                    }
+                }
+                
+                Item { Layout.fillWidth: true }
+            }
+        }
+        
         // ========== 油缸控制面板 ==========
         GridLayout {
             Layout.fillWidth: true
@@ -94,7 +247,7 @@ Rectangle {
                 delegate: CylinderControlCard {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: 200
+                    Layout.minimumHeight: 250
                     
                     cylinderId: modelData.cylinderId
                     state: modelData.state
@@ -103,6 +256,24 @@ Rectangle {
                     hasSensor: modelData.hasSensor
                     isOperating: modelData.isOperating
                     errorMessage: modelData.error
+                    
+                    // 传感器数据绑定
+                    proximityTriggered: {
+                        if (modelData.cylinderId === 2) return cylinderTestViewModel.cylinder2ProximityTriggered
+                        if (modelData.cylinderId === 3) return cylinderTestViewModel.cylinder3ProximityTriggered
+                        return false
+                    }
+                    distanceValue: {
+                        if (modelData.cylinderId === 5) return cylinderTestViewModel.cylinder5Distance
+                        if (modelData.cylinderId === 6) return cylinderTestViewModel.cylinder6Distance
+                        return 0
+                    }
+                    positionAdc: {
+                        if (modelData.cylinderId === 4) return cylinderTestViewModel.cylinder4PositionAdc
+                        if (modelData.cylinderId === 5) return cylinderTestViewModel.cylinder5PositionAdc
+                        if (modelData.cylinderId === 6) return cylinderTestViewModel.cylinder6PositionAdc
+                        return 0
+                    }
                     
                     onExtendRequested: cylinderTestViewModel.extendCylinder(cylinderId)
                     onRetractRequested: cylinderTestViewModel.retractCylinder(cylinderId)

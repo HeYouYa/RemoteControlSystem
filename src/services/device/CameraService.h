@@ -235,7 +235,7 @@ private:
     void initializeVideoController(quint8 cameraId, CameraContext& ctx, const CameraParams& params);
     void initializeCommandController(quint8 cameraId, CameraContext& ctx);
     void initializeTrackingController(quint8 cameraId, CameraContext& ctx);
-    void initializeConnectionController(quint8 cameraId, CameraContext& ctx);
+    void initializeConnectionController(quint8 cameraId, CameraContext& ctx, const CameraParams& params);
     
     // ========================================================================
     // 内部辅助方法

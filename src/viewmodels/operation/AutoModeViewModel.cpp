@@ -8,6 +8,7 @@
 #include <QDebug>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QThread>
 
 Q_LOGGING_CATEGORY(autoModeViewModel, "RCS.AutoModeViewModel")
 
@@ -266,8 +267,16 @@ void AutoModeViewModel::doClipTask(const QString& clipName)
     setProgress(0);
     setStatusMessage(tr("正在执行 %1 任务...").arg(getClipDisplayName(clipName)));
     
-    // 发送卡扣任务指令，等待下位机反馈
-    sendCommand("clip_" + clipName.toLower());
+    // 发送卡扣任务指令，多次发送确保下位机接收
+    // 重复发送5次，每次间隔50ms，提高通信可靠性
+    QString cmd = "clip_" + clipName.toLower();
+    for (int i = 0; i < 5; ++i) {
+        sendCommand(cmd);
+        if (i < 4) {
+            QThread::msleep(50);  // 间隔50ms，避免下位机缓冲区溢出
+        }
+    }
+    qCInfo(autoModeViewModel) << "轨迹指令已发送5次:" << cmd;
 }
 
 void AutoModeViewModel::doReset()

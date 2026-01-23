@@ -5,8 +5,8 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include "../common/types/CoreTypes.h"
-#include "../common/types/UserTypes.h"
+#include "../../common/types/CoreTypes.h"
+#include "../../common/types/UserTypes.h"
 
 namespace RCS {
 

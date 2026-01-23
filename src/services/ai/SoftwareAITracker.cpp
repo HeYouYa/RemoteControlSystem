@@ -1172,27 +1172,40 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
             tiltSpeedD = qBound(-10.0f, KD_PITCH * dErrPitch, 10.0f);
             
             // I项：误差积分（消除稳态误差）
-            // 只在死区外累积，避免积分饱和
-            if (qAbs(errYaw) > DEAD_ZONE_YAW) {
+            // ⭐⭐⭐ 激进的积分项清零策略：提前清零，避免超调振荡 ⭐⭐⭐
+
+            // Yaw轴积分项处理
+            const float PRE_DEAD_ZONE_YAW = DEAD_ZONE_YAW * 3.0f;  // 提前3倍死区开始清零
+            if (qAbs(errYaw) > PRE_DEAD_ZONE_YAW) {
+                // 远离死区：正常累积积分项
                 m_integralYaw += errYaw * dt;
                 m_integralYaw = qBound(-INTEGRAL_MAX, m_integralYaw, INTEGRAL_MAX);
-            } else {
-                // ⭐ 改进：在死区内快速清零积分项，避免累积导致的晃动
-                m_integralYaw *= 0.5f;  // 快速衰减（从0.9改为0.5）
-                if (qAbs(m_integralYaw) < 0.1f) {
-                    m_integralYaw = 0.0f;  // 小于阈值直接清零
+            } else if (qAbs(errYaw) > DEAD_ZONE_YAW) {
+                // 接近死区（预减速区）：快速清零积分项，避免超调
+                m_integralYaw *= 0.2f;  // 激进衰减（每帧减少80%）
+                if (qAbs(m_integralYaw) < 0.05f) {
+                    m_integralYaw = 0.0f;  // 小于阈值立即清零
                 }
+            } else {
+                // 死区内：立即清零
+                m_integralYaw = 0.0f;
             }
-            
-            if (qAbs(errPitch) > DEAD_ZONE_PITCH) {
+
+            // Pitch轴积分项处理
+            const float PRE_DEAD_ZONE_PITCH = DEAD_ZONE_PITCH * 3.0f;  // 提前3倍死区开始清零
+            if (qAbs(errPitch) > PRE_DEAD_ZONE_PITCH) {
+                // 远离死区：正常累积积分项
                 m_integralPitch += errPitch * dt;
                 m_integralPitch = qBound(-INTEGRAL_MAX, m_integralPitch, INTEGRAL_MAX);
-            } else {
-                // ⭐ 改进：在死区内快速清零积分项
-                m_integralPitch *= 0.5f;  // 快速衰减
-                if (qAbs(m_integralPitch) < 0.1f) {
-                    m_integralPitch = 0.0f;  // 小于阈值直接清零
+            } else if (qAbs(errPitch) > DEAD_ZONE_PITCH) {
+                // 接近死区（预减速区）：快速清零积分项，避免超调
+                m_integralPitch *= 0.2f;  // 激进衰减（每帧减少80%）
+                if (qAbs(m_integralPitch) < 0.05f) {
+                    m_integralPitch = 0.0f;  // 小于阈值立即清零
                 }
+            } else {
+                // 死区内：立即清零
+                m_integralPitch = 0.0f;
             }
             
             panSpeedI = KI_YAW * m_integralYaw;

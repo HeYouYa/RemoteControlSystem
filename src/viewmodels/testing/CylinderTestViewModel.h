@@ -9,6 +9,7 @@
 #include <QMap>
 #include <QDateTime>
 #include <memory>
+#include "../../common/types/CoreTypes.h"
 
 namespace RCS {
 
@@ -35,6 +36,22 @@ class CylinderTestViewModel : public QObject
     Q_PROPERTY(int connectedCylinderCount READ connectedCylinderCount
                NOTIFY connectedCylinderCountChanged)
     
+    // ========== 传感器数据属性 ==========
+    Q_PROPERTY(bool cylinder2ProximityTriggered READ cylinder2ProximityTriggered
+               NOTIFY sensorDataChanged)
+    Q_PROPERTY(bool cylinder3ProximityTriggered READ cylinder3ProximityTriggered
+               NOTIFY sensorDataChanged)
+    Q_PROPERTY(int cylinder5Distance READ cylinder5Distance
+               NOTIFY sensorDataChanged)
+    Q_PROPERTY(int cylinder6Distance READ cylinder6Distance
+               NOTIFY sensorDataChanged)
+    Q_PROPERTY(int cylinder4PositionAdc READ cylinder4PositionAdc
+               NOTIFY sensorDataChanged)
+    Q_PROPERTY(int cylinder5PositionAdc READ cylinder5PositionAdc
+               NOTIFY sensorDataChanged)
+    Q_PROPERTY(int cylinder6PositionAdc READ cylinder6PositionAdc
+               NOTIFY sensorDataChanged)
+    
 public:
     explicit CylinderTestViewModel(QObject* parent = nullptr);
     ~CylinderTestViewModel() override;
@@ -44,6 +61,15 @@ public:
     QString statusMessage() const { return m_statusMessage; }
     bool isConnected() const { return m_isConnected; }
     int connectedCylinderCount() const { return m_connectedCylinderCount; }
+    
+    // ========== 传感器数据访问器 ==========
+    bool cylinder2ProximityTriggered() const { return m_sensorData.cylinder2ProximityTriggered; }
+    bool cylinder3ProximityTriggered() const { return m_sensorData.cylinder3ProximityTriggered; }
+    int cylinder5Distance() const { return m_sensorData.cylinder5Distance; }
+    int cylinder6Distance() const { return m_sensorData.cylinder6Distance; }
+    int cylinder4PositionAdc() const { return m_sensorData.cylinder4Position; }
+    int cylinder5PositionAdc() const { return m_sensorData.cylinder5Position; }
+    int cylinder6PositionAdc() const { return m_sensorData.cylinder6Position; }
     
     // ========== 依赖注入 ==========
     void setCylinderService(CylinderService* cylinderService);
@@ -96,6 +122,33 @@ public slots:
     Q_INVOKABLE bool hasSensor(int cylinderId) const;
     
     /**
+     * @brief 获取指定油缸的接近开关状态
+     * @param cylinderId 油缸ID (2或3)
+     * @return 接近开关是否触发
+     */
+    Q_INVOKABLE bool getProximitySensorState(int cylinderId) const;
+    
+    /**
+     * @brief 获取指定油缸的距离传感器值
+     * @param cylinderId 油缸ID (5或6)
+     * @return 距离传感器值
+     */
+    Q_INVOKABLE int getDistanceSensorValue(int cylinderId) const;
+    
+    /**
+     * @brief 获取指定油缸的位移传感器ADC值
+     * @param cylinderId 油缸ID (4、5或6)
+     * @return 位移传感器ADC值
+     */
+    Q_INVOKABLE int getPositionSensorAdc(int cylinderId) const;
+    
+    /**
+     * @brief 获取传感器数据对象（供QML使用）
+     * @return 包含所有传感器数据的QVariantMap
+     */
+    Q_INVOKABLE QVariantMap getSensorDataMap() const;
+    
+    /**
      * @brief 刷新所有油缸状态
      */
     Q_INVOKABLE void refreshAllStates();
@@ -112,11 +165,13 @@ signals:
     void isConnectedChanged();
     void connectedCylinderCountChanged();
     void operationResult(bool success, const QString& message);
+    void sensorDataChanged();
     
 private:
     // 事件处理
     void handleCylinderStateChanged(const QVariantMap& data);
     void handleCylinderError(const QVariantMap& data);
+    void handleSensorDataChanged(const CylinderSensorData& sensorData);
     
     // 辅助方法
     void updateCylinderState(int cylinderId, quint8 state);
@@ -142,6 +197,9 @@ private:
     // 状态缓存（从事件中获取）
     QMap<quint8, quint8> m_cylinderStateCache;  // cylinderId -> state
     QMap<quint8, float> m_cylinderPositionCache;  // cylinderId -> position
+    
+    // 传感器数据
+    CylinderSensorData m_sensorData;
     
     // 超时检测
     QTimer* m_connectionCheckTimer;  // 连接检测定时器

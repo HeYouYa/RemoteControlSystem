@@ -113,13 +113,14 @@ SOURCES += \
     $$PWD/src/viewmodels/auth/LoginViewModel.cpp \
     $$PWD/src/viewmodels/root/RootViewModel.cpp \
     $$PWD/src/viewmodels/factory/ViewModelFactory.cpp \
-    $$PWD/src/viewmodels/UserManagementViewModel.cpp \
-    $$PWD/src/viewmodels/LogViewModel.cpp \
-    $$PWD/src/viewmodels/SystemStateViewModel.cpp \
-    $$PWD/src/viewmodels/ThreeDSceneAdapter.cpp \
-    $$PWD/src/viewmodels/ThreeDViewModel.cpp \
-    $$PWD/src/viewmodels/VideoImageProvider.cpp \
-    $$PWD/src/viewmodels/OperationViewModel.cpp \
+    $$PWD/src/viewmodels/system/UserManagementViewModel.cpp \
+    $$PWD/src/viewmodels/system/LogViewModel.cpp \
+    $$PWD/src/viewmodels/system/SystemStateViewModel.cpp \
+    $$PWD/src/viewmodels/system/OperationViewModel.cpp \
+    $$PWD/src/viewmodels/visualization/ThreeDSceneAdapter.cpp \
+    $$PWD/src/viewmodels/visualization/AssimpModelLoader.cpp \
+    $$PWD/src/viewmodels/visualization/ThreeDViewModel.cpp \
+    $$PWD/src/viewmodels/testing/VideoImageProvider.cpp \
     $$PWD/src/infrastructure/input/JoystickHardware.cpp \
     # 通信 ViewModel
     $$PWD/src/viewmodels/communication/SerialPortsViewModel.cpp \
@@ -219,13 +220,14 @@ HEADERS += \
     $$PWD/src/viewmodels/auth/LoginViewModel.h \
     $$PWD/src/viewmodels/root/RootViewModel.h \
     $$PWD/src/viewmodels/factory/ViewModelFactory.h \
-    $$PWD/src/viewmodels/UserManagementViewModel.h \
-    $$PWD/src/viewmodels/LogViewModel.h \
-    $$PWD/src/viewmodels/SystemStateViewModel.h \
-    $$PWD/src/viewmodels/ThreeDSceneAdapter.h \
-    $$PWD/src/viewmodels/ThreeDViewModel.h \
-    $$PWD/src/viewmodels/VideoImageProvider.h \
-    $$PWD/src/viewmodels/OperationViewModel.h \
+    $$PWD/src/viewmodels/system/UserManagementViewModel.h \
+    $$PWD/src/viewmodels/system/LogViewModel.h \
+    $$PWD/src/viewmodels/system/SystemStateViewModel.h \
+    $$PWD/src/viewmodels/system/OperationViewModel.h \
+    $$PWD/src/viewmodels/visualization/ThreeDSceneAdapter.h \
+    $$PWD/src/viewmodels/visualization/AssimpModelLoader.h \
+    $$PWD/src/viewmodels/visualization/ThreeDViewModel.h \
+    $$PWD/src/viewmodels/testing/VideoImageProvider.h \
     $$PWD/src/infrastructure/input/JoystickHardware.h \
     # 通信 ViewModel
     $$PWD/src/viewmodels/communication/SerialPortsViewModel.h \
@@ -267,9 +269,12 @@ unix:!macx {
     # FFmpeg库链接（用于视频解码/编码）
     LIBS += -lavformat -lavcodec -lavutil -lswscale
     
+    # Assimp库链接（用于3D模型加载，替代SceneLoader以获得完全的Transform控制）
+    LIBS += -lassimp
+    message("Assimp library linked for 3D model loading")
+    
     # ============================================================================
     # OpenCV配置 (用于软件区域跟踪)
-    # Requirements: 0.1, 0.2, 0.3
     # ============================================================================
     # 使用pkg-config查找OpenCV
     CONFIG += link_pkgconfig

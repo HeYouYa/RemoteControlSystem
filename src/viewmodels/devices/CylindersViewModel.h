@@ -18,6 +18,7 @@ class CylinderService;
  * - 伸出控制
  * - 缩回控制
  * - 停止控制
+ * - 传感器数据查询
  * 
  * 与 DeviceStatusViewModel 的职责划分：
  * - DeviceStatusViewModel: 聚合连接状态和计数
@@ -29,6 +30,9 @@ class CylindersViewModel : public BaseMultiDeviceViewModel
     
     // ========== 兼容旧属性 ==========
     Q_PROPERTY(QVariantList cylinderStates READ cylinderStates NOTIFY cylinderStatesChanged)
+    
+    // ========== 传感器数据属性 ==========
+    Q_PROPERTY(QVariantMap sensorData READ sensorData NOTIFY sensorDataChanged)
     
 public:
     explicit CylindersViewModel(QObject* parent = nullptr);
@@ -92,10 +96,42 @@ public:
      */
     Q_INVOKABLE int stopAllCylinders();
     
+    // ========== 传感器数据查询 ==========
+    
+    /**
+     * @brief 获取所有传感器数据（QML友好格式）
+     * @return 传感器数据Map
+     */
+    QVariantMap sensorData() const;
+    
+    /**
+     * @brief 获取指定油缸的接近开关状态（油缸2、3）
+     * @param cylinderId 油缸ID
+     * @return 是否触发
+     */
+    Q_INVOKABLE bool getProximitySensorState(int cylinderId) const;
+    
+    /**
+     * @brief 获取指定油缸的距离传感器值（油缸5、6）
+     * @param cylinderId 油缸ID
+     * @return 距离值
+     */
+    Q_INVOKABLE int getDistanceSensorValue(int cylinderId) const;
+    
+    /**
+     * @brief 获取指定油缸的位移传感器ADC值（油缸4、5、6）
+     * @param cylinderId 油缸ID
+     * @return ADC值
+     */
+    Q_INVOKABLE int getPositionSensorAdc(int cylinderId) const;
+    
 signals:
     // 兼容旧信号
     void cylinderStatesChanged();
     void cylinderStateChanged(int cylinderId);
+    
+    // 传感器数据变化信号
+    void sensorDataChanged();
     
 protected:
     /**
@@ -112,6 +148,12 @@ private slots:
      * @param state 油缸状态
      */
     void onCylinderStateChanged(quint8 cylinderId, quint8 state);
+    
+    /**
+     * @brief 处理传感器数据变化
+     * @param sensorData 传感器数据
+     */
+    void onSensorDataChanged(const CylinderSensorData& sensorData);
     
 private:
     /**
@@ -151,6 +193,9 @@ private:
     
     // ========== 服务依赖 ==========
     CylinderService* m_cylinderService;
+    
+    // ========== 传感器数据缓存 ==========
+    CylinderSensorData m_sensorData;
 };
 
 } // namespace RCS

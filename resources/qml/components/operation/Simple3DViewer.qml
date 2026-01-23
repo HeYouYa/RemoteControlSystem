@@ -87,7 +87,7 @@ Scene3D {
             components: [
                 SceneLoader {
                     id: sceneLoader
-                    source: "qrc:/models/MainAssembly_fixed.fbx"
+                    source: "qrc:/models/Assembly_Machine.fbx"
                 },
                 Transform {
                     id: modelTransform

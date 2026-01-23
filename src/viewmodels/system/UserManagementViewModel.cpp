@@ -1,6 +1,6 @@
 #include "UserManagementViewModel.h"
-#include "../services/user/UserService.h"
-#include "../application/security/PermissionManager.h"
+#include "../../services/user/UserService.h"
+#include "../../application/security/PermissionManager.h"
 #include <QDebug>
 
 namespace RCS {

@@ -589,10 +589,12 @@ Rectangle {
                             anchors.rightMargin: 10
                             spacing: 10
                             
-                            Text { text: "名称"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.25 }
-                            Text { text: "设备ID"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.15 }
-                            Text { text: "位移传感器"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.20 }
-                            Text { text: "最大位置"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.20 }
+                            Text { text: "名称"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.18 }
+                            Text { text: "设备ID"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.10 }
+                            Text { text: "接近开关"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.12 }
+                            Text { text: "距离传感器"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.12 }
+                            Text { text: "位移传感器"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.12 }
+                            Text { text: "最大位置"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: parent.width * 0.18 }
                             Text { text: "最小位置"; font.pixelSize: SettingsStyle.labelSize; font.bold: SettingsStyle.tableHeaderBold; color: SettingsStyle.textSecondary; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true }
                         }
                     }
@@ -647,7 +649,7 @@ Rectangle {
                                 
                                 // 名称 (Requirements: 5.6 - 显示 name 字段)
                                 TextField {
-                                    Layout.preferredWidth: parent.width * 0.25
+                                    Layout.preferredWidth: parent.width * 0.18
                                     Layout.preferredHeight: parent.inputHeight
                                     text: cylinderRow.rowData.name || cylinderRow.rowData.id || ""
                                     font.pixelSize: 12
@@ -673,7 +675,7 @@ Rectangle {
                                 
                                 // 设备ID (Requirements: 5.6)
                                 StyledSpinBox {
-                                    Layout.preferredWidth: parent.width * 0.15
+                                    Layout.preferredWidth: parent.width * 0.10
                                     Layout.preferredHeight: parent.inputHeight
                                     from: 1; to: 255
                                     value: cylinderRow.rowData.device_id || 1
@@ -688,9 +690,47 @@ Rectangle {
                                     }
                                 }
                                 
-                                // 位移传感器 (Requirements: 5.6 - has_position_sensor)
+                                // 接近开关 (has_proximity_sensor)
                                 Item {
-                                    Layout.preferredWidth: parent.width * 0.20
+                                    Layout.preferredWidth: parent.width * 0.12
+                                    Layout.preferredHeight: parent.inputHeight
+                                    
+                                    Switch {
+                                        anchors.centerIn: parent
+                                        checked: cylinderRow.rowData.has_proximity_sensor || false
+                                        onCheckedChanged: {
+                                            if (root.isInitialized && checked !== cylinderRow.rowData.has_proximity_sensor && deviceConfigViewModel) {
+                                                var config = deviceConfigViewModel.getCylinderConfig(cylinderRow.rowIndex + 1)
+                                                config.has_proximity_sensor = checked
+                                                deviceConfigViewModel.setCylinderConfig(cylinderRow.rowIndex + 1, config)
+                                                root.markAsChanged()
+                                            }
+                                        }
+                                    }
+                                }
+                                
+                                // 距离传感器 (has_distance_sensor)
+                                Item {
+                                    Layout.preferredWidth: parent.width * 0.12
+                                    Layout.preferredHeight: parent.inputHeight
+                                    
+                                    Switch {
+                                        anchors.centerIn: parent
+                                        checked: cylinderRow.rowData.has_distance_sensor || false
+                                        onCheckedChanged: {
+                                            if (root.isInitialized && checked !== cylinderRow.rowData.has_distance_sensor && deviceConfigViewModel) {
+                                                var config = deviceConfigViewModel.getCylinderConfig(cylinderRow.rowIndex + 1)
+                                                config.has_distance_sensor = checked
+                                                deviceConfigViewModel.setCylinderConfig(cylinderRow.rowIndex + 1, config)
+                                                root.markAsChanged()
+                                            }
+                                        }
+                                    }
+                                }
+                                
+                                // 位移传感器 (has_position_sensor)
+                                Item {
+                                    Layout.preferredWidth: parent.width * 0.12
                                     Layout.preferredHeight: parent.inputHeight
                                     
                                     Switch {
@@ -709,7 +749,7 @@ Rectangle {
                                 
                                 // 最大位置 (Requirements: 5.6)
                                 StyledSpinBox {
-                                    Layout.preferredWidth: parent.width * 0.20
+                                    Layout.preferredWidth: parent.width * 0.18
                                     Layout.preferredHeight: parent.inputHeight
                                     from: 0; to: 10000
                                     value: Math.round(cylinderRow.rowData.max_position || 150)

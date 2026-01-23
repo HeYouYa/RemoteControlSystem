@@ -757,6 +757,8 @@ struct CylinderParams {
     QString id;                    // 油缸ID
     quint8 device_id;              // 设备ID
     bool hasPositionSensor;        // 是否有位移传感器
+    bool hasProximitySensor;       // 是否有接近开关
+    bool hasDistanceSensor;        // 是否有距离传感器
     float maxPosition;             // 最大位置 (mm)
     float minPosition;             // 最小位置 (mm)
     float safetyMargin;            // 安全边界 (mm)
@@ -767,11 +769,85 @@ struct CylinderParams {
         id = "";
         device_id = 0;
         hasPositionSensor = false;
+        hasProximitySensor = false;
+        hasDistanceSensor = false;
         maxPosition = 150.0f;
         minPosition = 0.0f;
         safetyMargin = 5.0f;
         extendTimeout = 5000;
         retractTimeout = 5000;
+    }
+};
+
+/**
+ * @brief 油缸传感器数据（10字节，不含DataHeader）
+ * 
+ * 下位机发送的传感器反馈数据结构：
+ * - JjFlag1/2: 接近开关，对应油缸2和3
+ * - MfsFlag1/2: 距离传感器，对应油缸5和6
+ * - CxFlag1/2: 暂未使用
+ * - DsFlag: 暂未使用
+ * - adc_position[3]: 位移传感器ADC值，对应油缸4、5、6
+ */
+struct __attribute__((packed)) SensorValue {
+    quint8 jjFlag1;           ///< 接近开关 - 油缸2 (0=未触发, 1=触发)
+    quint8 jjFlag2;           ///< 接近开关 - 油缸3 (0=未触发, 1=触发)
+    quint8 mfsFlag1;          ///< 距离传感器 - 油缸5
+    quint8 mfsFlag2;          ///< 距离传感器 - 油缸6
+    quint8 cxFlag1;           ///< 暂未使用
+    quint8 cxFlag2;           ///< 暂未使用
+    quint8 dsFlag;            ///< 暂未使用
+    quint8 adcPosition[3];    ///< 位移传感器ADC值 [0]=油缸4, [1]=油缸5, [2]=油缸6
+    
+    SensorValue() {
+        jjFlag1 = 0;
+        jjFlag2 = 0;
+        mfsFlag1 = 0;
+        mfsFlag2 = 0;
+        cxFlag1 = 0;
+        cxFlag2 = 0;
+        dsFlag = 0;
+        adcPosition[0] = 0;
+        adcPosition[1] = 0;
+        adcPosition[2] = 0;
+    }
+};
+
+/**
+ * @brief 油缸传感器解析结果（业务层使用）
+ * 
+ * 将原始传感器数据转换为业务层可用的结构
+ */
+struct CylinderSensorData {
+    // 接近开关状态（油缸2、3）
+    bool cylinder2ProximityTriggered;   ///< 油缸2接近开关是否触发
+    bool cylinder3ProximityTriggered;   ///< 油缸3接近开关是否触发
+    
+    // 距离传感器值（油缸5、6）
+    quint8 cylinder5Distance;           ///< 油缸5距离传感器值
+    quint8 cylinder6Distance;           ///< 油缸6距离传感器值
+    
+    // 位移传感器ADC值（油缸4、5、6）
+    quint8 cylinder4Position;           ///< 油缸4位移传感器ADC值
+    quint8 cylinder5Position;           ///< 油缸5位移传感器ADC值
+    quint8 cylinder6Position;           ///< 油缸6位移传感器ADC值
+    
+    // 预留字段
+    quint8 cxFlag1;                     ///< 暂未使用
+    quint8 cxFlag2;                     ///< 暂未使用
+    quint8 dsFlag;                      ///< 暂未使用
+    
+    CylinderSensorData() {
+        cylinder2ProximityTriggered = false;
+        cylinder3ProximityTriggered = false;
+        cylinder5Distance = 0;
+        cylinder6Distance = 0;
+        cylinder4Position = 0;
+        cylinder5Position = 0;
+        cylinder6Position = 0;
+        cxFlag1 = 0;
+        cxFlag2 = 0;
+        dsFlag = 0;
     }
 };
 
@@ -823,6 +899,8 @@ Q_DECLARE_METATYPE(RCS::CylinderStateEnum)
 Q_DECLARE_METATYPE(RCS::CylinderControlType)
 Q_DECLARE_METATYPE(RCS::CylinderInfo)
 Q_DECLARE_METATYPE(RCS::CylinderParams)
+Q_DECLARE_METATYPE(RCS::SensorValue)
+Q_DECLARE_METATYPE(RCS::CylinderSensorData)
 Q_DECLARE_METATYPE(RCS::CameraCmdId)
 Q_DECLARE_METATYPE(RCS::CameraControlMode)
 Q_DECLARE_METATYPE(RCS::CameraConnectionState)

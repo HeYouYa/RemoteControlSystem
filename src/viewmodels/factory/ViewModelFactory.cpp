@@ -1,9 +1,9 @@
 #include "ViewModelFactory.h"
 #include "../../core/container/ServiceContainer.h"
-#include "../OperationViewModel.h"
-#include "../UserManagementViewModel.h"
-#include "../LogViewModel.h"
-#include "../SystemStateViewModel.h"
+#include "../system/OperationViewModel.h"
+#include "../system/UserManagementViewModel.h"
+#include "../system/LogViewModel.h"
+#include "../system/SystemStateViewModel.h"
 // 通信 ViewModel
 #include "../communication/CommunicationStatusViewModel.h"
 #include "../communication/ConnectionManagerViewModel.h"
@@ -21,7 +21,7 @@
 #include "../operation/ManualModeViewModel.h"
 #include "../operation/AutoModeViewModel.h"
 // 3D ViewModel
-#include "../ThreeDViewModel.h"
+#include "../visualization/ThreeDViewModel.h"
 // 服务（ServiceContainer模板实例化需要完整类型定义）
 #include "../../services/communication/CommunicationService.h"
 #include "../../services/device/MotorService.h"
@@ -874,14 +874,6 @@ ThreeDViewModel* ViewModelFactory::createThreeDViewModel(QQmlApplicationEngine* 
             qCInfo(viewModelFactoryLog) << "  ✓ 注入 MotorService";
         } else {
             qCWarning(viewModelFactoryLog) << "  ✗ MotorService 未找到";
-        }
-        
-        auto cylinderService = m_container->getService<CylinderService>();
-        if (cylinderService) {
-            viewModel->setCylinderService(cylinderService.get());
-            qCInfo(viewModelFactoryLog) << "  ✓ 注入 CylinderService";
-        } else {
-            qCWarning(viewModelFactoryLog) << "  ✗ CylinderService 未找到";
         }
     }
     

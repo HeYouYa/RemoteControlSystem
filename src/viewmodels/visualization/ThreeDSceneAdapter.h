@@ -67,10 +67,14 @@ private:
         double offset;              // 偏移量
         double minValue;            // 最小值
         double maxValue;            // 最大值
+        QVector3D initialRotation;  // 初始旋转（欧拉角）
+        QVector3D initialTranslation; // 初始位置
+        QVector3D initialScale;     // 初始缩放
     };
 
     void parseNodeTree(Qt3DCore::QEntity *entity, const QString &prefix = "");
     Qt3DCore::QEntity* findNodeByName(Qt3DCore::QEntity *root, const QString &name);
+    Qt3DCore::QEntity* findNodeByNameRecursive(Qt3DCore::QEntity *root, const QString &name);
     Qt3DCore::QTransform* getOrCreateTransform(Qt3DCore::QEntity *entity);
     void applyTransform(NodeMapping &mapping, double value);
     void setStatus(const QString &status);

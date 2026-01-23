@@ -103,9 +103,19 @@ public:
     float getCylinderPosition(quint8 cylinderId) const;
     
     /**
-     * @brief 检查油缸是否有传感器
+     * @brief 检查油缸是否有位移传感器
      */
     bool hasSensor(quint8 cylinderId) const;
+    
+    /**
+     * @brief 检查油缸是否有接近开关
+     */
+    bool hasProximitySensor(quint8 cylinderId) const;
+    
+    /**
+     * @brief 检查油缸是否有距离传感器
+     */
+    bool hasDistanceSensor(quint8 cylinderId) const;
     
     /**
      * @brief 检查油缸是否连接（基于数据接收超时判断）
@@ -113,6 +123,34 @@ public:
      * @return 如果在超时时间内收到过数据则返回true
      */
     bool isCylinderConnected(quint8 cylinderId) const;
+    
+    // ========== 传感器数据查询 ==========
+    /**
+     * @brief 获取最新的传感器数据
+     * @return 传感器数据结构
+     */
+    CylinderSensorData getSensorData() const;
+    
+    /**
+     * @brief 获取指定油缸的接近开关状态
+     * @param cylinderId 油缸ID (2或3)
+     * @return 接近开关是否触发
+     */
+    bool getProximitySensorState(quint8 cylinderId) const;
+    
+    /**
+     * @brief 获取指定油缸的距离传感器值
+     * @param cylinderId 油缸ID (5或6)
+     * @return 距离传感器值
+     */
+    quint8 getDistanceSensorValue(quint8 cylinderId) const;
+    
+    /**
+     * @brief 获取指定油缸的位移传感器ADC值
+     * @param cylinderId 油缸ID (4、5或6)
+     * @return 位移传感器ADC值
+     */
+    quint8 getPositionSensorAdc(quint8 cylinderId) const;
     
     // ========== 配置管理 ==========
     /**
@@ -142,6 +180,12 @@ signals:
      * @brief 油缸超时信号
      */
     void cylinderTimeout(quint8 cylinderId);
+    
+    /**
+     * @brief 传感器数据更新信号
+     * @param sensorData 最新的传感器数据
+     */
+    void sensorDataChanged(const CylinderSensorData& sensorData);
     
 protected:
     // ========== BaseService 生命周期实现 ==========
@@ -191,6 +235,16 @@ private:
      * @brief 处理油缸数据接收（直接回调）
      */
     void onCylinderDataReceived(const QString& connectionId, const QList<ProtocolDataUnit>& units);
+    
+    /**
+     * @brief 处理传感器数据接收
+     */
+    void onSensorDataReceived(const QString& connectionId, const QList<ProtocolDataUnit>& units);
+    
+    /**
+     * @brief 解析传感器反馈数据
+     */
+    void parseSensorFeedback(const QByteArray& data);
     
     /**
      * @brief 油缸运行时状态
@@ -262,6 +316,10 @@ private:
     // ========== 油缸状态管理 ==========
     QMap<quint8, CylinderRuntimeState> m_cylinders;  // cylinderId -> State
     mutable QMutex m_mutex;                          // 线程安全
+    
+    // ========== 传感器数据 ==========
+    CylinderSensorData m_sensorData;                 // 最新传感器数据
+    QString m_sensorDataCallbackId;                  // 传感器数据回调ID
     
     // ========== 通信和配置 ==========
     QString m_serialConnectionId;                    // 串口连接ID

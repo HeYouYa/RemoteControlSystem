@@ -1,7 +1,7 @@
 #include "LogViewModel.h"
-#include "../application/security/PermissionManager.h"
-#include "../services/user/UserService.h"
-#include "../infrastructure/database/LogRepository.h"
+#include "../../application/security/PermissionManager.h"
+#include "../../services/user/UserService.h"
+#include "../../infrastructure/database/LogRepository.h"
 #include <QDebug>
 
 namespace RCS {

@@ -43,46 +43,7 @@ Rectangle {
     property int progress: autoModeViewModel ? autoModeViewModel.progress : 0
     property string statusMessage: autoModeViewModel ? autoModeViewModel.statusMessage : ""
     
-    // 状态更新计数器（用于触发状态刷新）
-    property int motorStateUpdateCounter: 0
-    property int cylinderStateUpdateCounter: 0
-    
-    function getMotorStateAt(index) {
-        if (motorsViewModel && motorsViewModel.motorStates && index < motorsViewModel.motorStates.length) {
-            return motorsViewModel.motorStates[index]
-        }
-        return null
-    }
-    
-    function getCylinderStateAt(index) {
-        if (cylindersViewModel && cylindersViewModel.cylinderStates && index < cylindersViewModel.cylinderStates.length) {
-            return cylindersViewModel.cylinderStates[index]
-        }
-        return null
-    }
-    
-    Connections {
-        target: motorsViewModel
-        enabled: motorsViewModel !== null
-        function onMotorStatesChanged() { motorStateUpdateCounter++ }
-        function onMotorStateChanged(motorId) { motorStateUpdateCounter++ }
-    }
-    
-    Connections {
-        target: cylindersViewModel
-        enabled: cylindersViewModel !== null
-        function onCylinderStatesChanged() { cylinderStateUpdateCounter++ }
-        function onCylinderStateChanged(cylinderId) { cylinderStateUpdateCounter++ }
-    }
-    
-    Component.onCompleted: {
-        motorStateUpdateCounter++
-        cylinderStateUpdateCounter++
-    }
-    
-    Component.onDestruction: {
-        // 不在这里禁用，由 OperationView 统一管理
-    }
+    // 状态直接通过响应式绑定获取，无需辅助函数
     
     // 监听全局 autoModeViewModel 的信号
     Connections {
@@ -423,7 +384,7 @@ Rectangle {
                                 deviceType: "motor"
                                 deviceId: "motor" + (index + 1)
                                 deviceName: "电机" + (index + 1)
-                                property var motorState: { var _ = motorStateUpdateCounter; return getMotorStateAt(index) }
+                                property var motorState: motorsViewModel && motorsViewModel.motorStates ? motorsViewModel.motorStates[index] : null
                                 isConnected: motorState ? motorState.isConnected : false
                                 isRunning: motorState ? motorState.isRunning : false
                                 hasError: motorState ? (motorState.errorCode !== 0) : false
@@ -456,12 +417,20 @@ Rectangle {
                                 deviceType: "cylinder"
                                 deviceId: "cylinder" + (index + 1)
                                 deviceName: "油缸" + (index + 1)
-                                property var cylinderState: { var _ = cylinderStateUpdateCounter; return getCylinderStateAt(index) }
+                                property var cylinderState: cylindersViewModel && cylindersViewModel.cylinderStates ? cylindersViewModel.cylinderStates[index] : null
+                                property int cylinderId: index + 1
                                 isConnected: cylinderState ? cylinderState.isConnected : false
                                 isRunning: cylinderState ? ((cylinderState.stateText || "") === "伸出中" || (cylinderState.stateText || "") === "缩回中") : false
                                 hasError: cylinderState ? (cylinderState.errorCode !== 0) : false
                                 isIdle: !isRunning && !hasError
-                                position: (cylinderState && cylinderState.hasSensor) ? (cylinderState.position || 0.0) : 0.0
+                                position: (cylinderState && cylinderState.hasPositionSensor) ? (cylinderState.position || 0.0) : 0.0
+                                // 传感器数据绑定（基于配置）
+                                hasProximitySensor: cylinderState ? (cylinderState.hasProximitySensor || false) : false
+                                hasDistanceSensor: cylinderState ? (cylinderState.hasDistanceSensor || false) : false
+                                hasPositionSensor: cylinderState ? (cylinderState.hasPositionSensor || false) : false
+                                proximityTriggered: cylinderState ? (cylinderState.proximityTriggered || false) : false
+                                distanceValue: cylinderState ? (cylinderState.distanceValue || 0) : 0
+                                positionAdc: cylinderState ? (cylinderState.positionAdc || 0) : 0
                             }
                         }
                     }

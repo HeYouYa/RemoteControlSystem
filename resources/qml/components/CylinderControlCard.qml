@@ -19,6 +19,14 @@ Rectangle {
     property bool isOperating: false
     property string errorMessage: ""
     
+    // ========== 传感器属性 ==========
+    property bool hasProximitySensor: (cylinderId === 2 || cylinderId === 3)
+    property bool hasDistanceSensor: (cylinderId === 5 || cylinderId === 6)
+    property bool hasPositionSensor: (cylinderId === 4 || cylinderId === 5 || cylinderId === 6)
+    property bool proximityTriggered: false      // 接近开关状态（油缸2、3）
+    property int distanceValue: 0                // 距离传感器值（油缸5、6）
+    property int positionAdc: 0                  // 位移传感器ADC值（油缸4、5、6）
+    
     // ========== 信号 ==========
     signal extendRequested()
     signal retractRequested()
@@ -41,18 +49,56 @@ Rectangle {
             
             Item { Layout.fillWidth: true }
             
-            // 传感器标识
-            Rectangle {
-                width: 70
-                height: 22
-                radius: 11
-                color: hasSensor ? "#4caf50" : "#9e9e9e"
+            // 传感器类型标识
+            Row {
+                spacing: 4
                 
-                Text {
-                    anchors.centerIn: parent
-                    text: hasSensor ? "有传感器" : "无传感器"
-                    font.pixelSize: 10
-                    color: "#ffffff"
+                // 接近开关标识（油缸2、3）
+                Rectangle {
+                    visible: hasProximitySensor
+                    width: 50
+                    height: 22
+                    radius: 11
+                    color: proximityTriggered ? "#4caf50" : "#9e9e9e"
+                    
+                    Text {
+                        anchors.centerIn: parent
+                        text: "接近"
+                        font.pixelSize: 10
+                        color: "#ffffff"
+                    }
+                }
+                
+                // 距离传感器标识（油缸5、6）
+                Rectangle {
+                    visible: hasDistanceSensor
+                    width: 50
+                    height: 22
+                    radius: 11
+                    color: "#2196f3"
+                    
+                    Text {
+                        anchors.centerIn: parent
+                        text: "距离"
+                        font.pixelSize: 10
+                        color: "#ffffff"
+                    }
+                }
+                
+                // 位移传感器标识（油缸4、5、6）
+                Rectangle {
+                    visible: hasPositionSensor
+                    width: 50
+                    height: 22
+                    radius: 11
+                    color: "#ff9800"
+                    
+                    Text {
+                        anchors.centerIn: parent
+                        text: "位移"
+                        font.pixelSize: 10
+                        color: "#ffffff"
+                    }
                 }
             }
         }
@@ -103,6 +149,108 @@ Rectangle {
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.2; duration: 500 }
                     NumberAnimation { to: 0.8; duration: 500 }
+                }
+            }
+        }
+        
+        // ========== 传感器数据显示 ==========
+        Rectangle {
+            visible: hasProximitySensor || hasDistanceSensor || hasPositionSensor
+            Layout.fillWidth: true
+            Layout.preferredHeight: sensorDataColumn.implicitHeight + 16
+            color: "#f5f5f5"
+            radius: 4
+            
+            ColumnLayout {
+                id: sensorDataColumn
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 4
+                
+                Text {
+                    text: "传感器数据"
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: "#666666"
+                }
+                
+                // 接近开关状态（油缸2、3）
+                RowLayout {
+                    visible: hasProximitySensor
+                    Layout.fillWidth: true
+                    
+                    Text {
+                        text: "接近开关:"
+                        font.pixelSize: 12
+                        color: "#666666"
+                    }
+                    
+                    Rectangle {
+                        width: 60
+                        height: 20
+                        radius: 10
+                        color: proximityTriggered ? "#4caf50" : "#e0e0e0"
+                        
+                        Text {
+                            anchors.centerIn: parent
+                            text: proximityTriggered ? "触发" : "未触发"
+                            font.pixelSize: 10
+                            color: proximityTriggered ? "#ffffff" : "#666666"
+                        }
+                    }
+                }
+                
+                // 距离传感器值（油缸5、6）
+                RowLayout {
+                    visible: hasDistanceSensor
+                    Layout.fillWidth: true
+                    
+                    Text {
+                        text: "距离传感器:"
+                        font.pixelSize: 12
+                        color: "#666666"
+                    }
+                    
+                    Text {
+                        text: distanceValue.toString()
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: "#2196f3"
+                    }
+                }
+                
+                // 位移传感器ADC值（油缸4、5、6）
+                RowLayout {
+                    visible: hasPositionSensor
+                    Layout.fillWidth: true
+                    
+                    Text {
+                        text: "位移ADC:"
+                        font.pixelSize: 12
+                        color: "#666666"
+                    }
+                    
+                    Text {
+                        text: positionAdc.toString()
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: "#ff9800"
+                    }
+                    
+                    // 进度条显示
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 8
+                        radius: 4
+                        color: "#e0e0e0"
+                        
+                        Rectangle {
+                            width: parent.width * (positionAdc / 255.0)
+                            height: parent.height
+                            radius: 4
+                            color: "#ff9800"
+                        }
+                    }
                 }
             }
         }

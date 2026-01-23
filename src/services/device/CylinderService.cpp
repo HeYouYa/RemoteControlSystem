@@ -242,7 +242,7 @@ bool CylinderService::extendCylinder(quint8 cylinderId)
         
         qCDebug(cylinderService) << "[CylinderService] 伸出油缸" << cylinderId;
         
-        // 更新状态
+        // 更新运动状态（连接状态由传感器数据反馈决定）
         state.currentState = CylinderStateEnum::EXTENDING;
         state.operationStartTime = QDateTime::currentDateTime();
         state.isOperating = true;
@@ -293,7 +293,7 @@ bool CylinderService::retractCylinder(quint8 cylinderId)
         
         qCDebug(cylinderService) << "[CylinderService] 缩回油缸" << cylinderId;
         
-        // 更新状态
+        // 更新运动状态（连接状态由传感器数据反馈决定）
         state.currentState = CylinderStateEnum::RETRACTING;
         state.operationStartTime = QDateTime::currentDateTime();
         state.isOperating = true;
@@ -344,7 +344,7 @@ bool CylinderService::stopCylinder(quint8 cylinderId)
         
         qCDebug(cylinderService) << "[CylinderService] 停止油缸" << cylinderId;
         
-        // 更新状态
+        // 更新运动状态（连接状态由传感器数据反馈决定）
         state.currentState = CylinderStateEnum::IDLE;
         state.isOperating = false;
         state.operationStartTime = QDateTime();
@@ -408,6 +408,83 @@ bool CylinderService::hasSensor(quint8 cylinderId) const
     return m_cylinders[cylinderId].params.hasPositionSensor;
 }
 
+bool CylinderService::hasProximitySensor(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cylinders.contains(cylinderId)) {
+        return false;
+    }
+    
+    return m_cylinders[cylinderId].params.hasProximitySensor;
+}
+
+bool CylinderService::hasDistanceSensor(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (!m_cylinders.contains(cylinderId)) {
+        return false;
+    }
+    
+    return m_cylinders[cylinderId].params.hasDistanceSensor;
+}
+
+// ========== 传感器数据查询 ==========
+
+CylinderSensorData CylinderService::getSensorData() const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_sensorData;
+}
+
+bool CylinderService::getProximitySensorState(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    switch (cylinderId) {
+        case 2:
+            return m_sensorData.cylinder2ProximityTriggered;
+        case 3:
+            return m_sensorData.cylinder3ProximityTriggered;
+        default:
+            qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "没有接近开关";
+            return false;
+    }
+}
+
+quint8 CylinderService::getDistanceSensorValue(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    switch (cylinderId) {
+        case 5:
+            return m_sensorData.cylinder5Distance;
+        case 6:
+            return m_sensorData.cylinder6Distance;
+        default:
+            qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "没有距离传感器";
+            return 0;
+    }
+}
+
+quint8 CylinderService::getPositionSensorAdc(quint8 cylinderId) const
+{
+    QMutexLocker locker(&m_mutex);
+    
+    switch (cylinderId) {
+        case 4:
+            return m_sensorData.cylinder4Position;
+        case 5:
+            return m_sensorData.cylinder5Position;
+        case 6:
+            return m_sensorData.cylinder6Position;
+        default:
+            qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId << "没有位移传感器";
+            return 0;
+    }
+}
+
 // ========== 配置管理 ==========
 
 bool CylinderService::reloadCylinderConfigs()
@@ -453,6 +530,8 @@ bool CylinderService::reloadCylinderConfigs()
         newParams.id = QString("Cylinder_%1").arg(i);
         newParams.device_id = static_cast<quint8>(cylinderObj["device_id"].toInt(i));
         newParams.hasPositionSensor = cylinderObj["has_position_sensor"].toBool(false);
+        newParams.hasProximitySensor = cylinderObj["has_proximity_sensor"].toBool(false);
+        newParams.hasDistanceSensor = cylinderObj["has_distance_sensor"].toBool(false);
         newParams.extendTimeout = static_cast<quint16>(cylinderObj["extend_timeout"].toInt(5000));
         newParams.retractTimeout = static_cast<quint16>(cylinderObj["retract_timeout"].toInt(5000));
         newParams.maxPosition = static_cast<float>(cylinderObj["max_position"].toDouble(100.0));
@@ -689,8 +768,87 @@ void CylinderService::onCylinderDataReceived(const QString& connectionId,
     
     // 直接处理已分类的油缸数据单元
     for (const auto& dataUnit : units) {
-        parseCylinderFeedback(dataUnit.deviceId, dataUnit.data);
+        // 检查是否是传感器数据（根据数据类型或数据长度判断）
+        if (dataUnit.dataType == CylinderCodec::DATATYPE_SENSOR_FEEDBACK ||
+            dataUnit.data.size() == CylinderCodec::SENSOR_DATA_SIZE) {
+            // 传感器数据
+            parseSensorFeedback(dataUnit.data);
+        } else {
+            // 普通油缸反馈数据
+            parseCylinderFeedback(dataUnit.deviceId, dataUnit.data);
+        }
     }
+}
+
+void CylinderService::onSensorDataReceived(const QString& connectionId,
+                                           const QList<ProtocolDataUnit>& units)
+{
+    Q_UNUSED(connectionId)
+    
+    for (const auto& dataUnit : units) {
+        parseSensorFeedback(dataUnit.data);
+    }
+}
+
+void CylinderService::parseSensorFeedback(const QByteArray& data)
+{
+    // 使用CylinderCodec解析传感器数据
+    auto result = CylinderCodec::parseSensorData(data);
+    if (!result.has_value()) {
+        qCWarning(cylinderService) << "[CylinderService] 传感器数据解析失败，数据长度:" << data.size();
+        return;
+    }
+    
+    CylinderSensorData newData = result.value();
+    
+    // 更新传感器数据
+    {
+        QMutexLocker locker(&m_mutex);
+        
+        // 检查数据是否有变化
+        bool changed = (m_sensorData.cylinder2ProximityTriggered != newData.cylinder2ProximityTriggered ||
+                       m_sensorData.cylinder3ProximityTriggered != newData.cylinder3ProximityTriggered ||
+                       m_sensorData.cylinder5Distance != newData.cylinder5Distance ||
+                       m_sensorData.cylinder6Distance != newData.cylinder6Distance ||
+                       m_sensorData.cylinder4Position != newData.cylinder4Position ||
+                       m_sensorData.cylinder5Position != newData.cylinder5Position ||
+                       m_sensorData.cylinder6Position != newData.cylinder6Position);
+        
+        m_sensorData = newData;
+        
+        // ⭐ 收到传感器数据说明油缸板已连接，更新所有油缸的 lastUpdateTime
+        QDateTime now = QDateTime::currentDateTime();
+        for (auto it = m_cylinders.begin(); it != m_cylinders.end(); ++it) {
+            it.value().lastUpdateTime = now;
+        }
+        
+        // 更新油缸4、5、6的位置（如果配置了位移传感器）
+        if (m_cylinders.contains(4) && m_cylinders[4].params.hasPositionSensor) {
+            m_cylinders[4].currentPosition = static_cast<float>(newData.cylinder4Position);
+        }
+        if (m_cylinders.contains(5) && m_cylinders[5].params.hasPositionSensor) {
+            m_cylinders[5].currentPosition = static_cast<float>(newData.cylinder5Position);
+        }
+        if (m_cylinders.contains(6) && m_cylinders[6].params.hasPositionSensor) {
+            m_cylinders[6].currentPosition = static_cast<float>(newData.cylinder6Position);
+        }
+    }
+    
+    // ⭐ 收到传感器数据说明油缸板已连接，发送所有油缸的状态变化信号
+    // 这样 DeviceStatusViewModel 就能知道油缸已连接
+    for (int cylinderId = 1; cylinderId <= 6; ++cylinderId) {
+        quint8 state = static_cast<quint8>(CylinderStateEnum::IDLE);
+        {
+            QMutexLocker locker(&m_mutex);
+            if (m_cylinders.contains(cylinderId)) {
+                state = static_cast<quint8>(m_cylinders[cylinderId].currentState);
+            }
+        }
+        emit cylinderStateChanged(static_cast<quint8>(cylinderId), state);
+    }
+    
+    // 发射传感器数据变化信号
+    emit sensorDataChanged(newData);
 }
 
 void CylinderService::startFlushTimer()

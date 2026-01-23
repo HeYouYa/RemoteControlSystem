@@ -49,6 +49,65 @@ std::optional<CylinderInfo> CylinderCodec::parseFeedback(const QByteArray& data)
     return info;
 }
 
+std::optional<SensorValue> CylinderCodec::parseSensorRaw(const QByteArray& data)
+{
+    // 验证数据长度
+    if (data.size() != SENSOR_DATA_SIZE) {
+        qWarning() << "[CylinderCodec] 传感器数据长度错误，期望:" << SENSOR_DATA_SIZE 
+                   << "实际:" << data.size();
+        return std::nullopt;
+    }
+    
+    // 解析SensorValue结构
+    SensorValue sensor;
+    std::memcpy(&sensor, data.constData(), sizeof(SensorValue));
+    
+    return sensor;
+}
+
+std::optional<CylinderSensorData> CylinderCodec::parseSensorData(const QByteArray& data)
+{
+    // 先解析原始数据
+    auto rawResult = parseSensorRaw(data);
+    if (!rawResult.has_value()) {
+        return std::nullopt;
+    }
+    
+    const SensorValue& raw = rawResult.value();
+    
+    // 转换为业务层结构
+    CylinderSensorData sensorData;
+    
+    // 接近开关（油缸2、3）- 非0表示触发
+    sensorData.cylinder2ProximityTriggered = (raw.jjFlag1 != 0);
+    sensorData.cylinder3ProximityTriggered = (raw.jjFlag2 != 0);
+    
+    // 距离传感器（油缸5、6）
+    sensorData.cylinder5Distance = raw.mfsFlag1;
+    sensorData.cylinder6Distance = raw.mfsFlag2;
+    
+    // 位移传感器ADC值（油缸4、5、6）
+    sensorData.cylinder4Position = raw.adcPosition[0];
+    sensorData.cylinder5Position = raw.adcPosition[1];
+    sensorData.cylinder6Position = raw.adcPosition[2];
+    
+    // 预留字段
+    sensorData.cxFlag1 = raw.cxFlag1;
+    sensorData.cxFlag2 = raw.cxFlag2;
+    sensorData.dsFlag = raw.dsFlag;
+    
+//    qDebug() << "[CylinderCodec] 传感器数据解析成功:"
+//             << "接近开关[油缸2]=" << sensorData.cylinder2ProximityTriggered
+//             << "接近开关[油缸3]=" << sensorData.cylinder3ProximityTriggered
+//             << "距离[油缸5]=" << sensorData.cylinder5Distance
+//             << "距离[油缸6]=" << sensorData.cylinder6Distance
+//             << "位移ADC[油缸4]=" << sensorData.cylinder4Position
+//             << "位移ADC[油缸5]=" << sensorData.cylinder5Position
+//             << "位移ADC[油缸6]=" << sensorData.cylinder6Position;
+    
+    return sensorData;
+}
+
 ProtocolDataUnit CylinderCodec::buildDataUnit(quint8 deviceId, quint8 dataType, const QByteArray& payload)
 {
     ProtocolDataUnit unit;

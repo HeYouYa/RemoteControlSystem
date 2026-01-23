@@ -238,7 +238,7 @@ bool CameraService::registerCamera(quint8 cameraId, const CameraParams& params)
     initializeVideoController(cameraId, ctx, params);
     initializeCommandController(cameraId, ctx);
     initializeTrackingController(cameraId, ctx);
-    initializeConnectionController(cameraId, ctx);
+    initializeConnectionController(cameraId, ctx, params);
     
     m_cameras.insert({cameraId, std::move(ctx)});
     
@@ -334,6 +334,7 @@ void CameraService::reloadCameraConfigs()
         params.retry_interval_ms = static_cast<quint16>(obj.value("retry_interval_ms").toInt(300));
         params.recording_path = obj.value("recording_path").toString("/tmp/recordings");
         params.motionMode = obj.value("motion_mode").toInt(0);
+        params.attitudeStreamFreq = obj.value("attitude_stream_freq").toInt(4);  // 默认10Hz
         
         // AI跟踪配置
         AITrackingConfig aiConfig;
@@ -363,6 +364,9 @@ void CameraService::reloadCameraConfigs()
                                      old.resolution != params.resolution ||
                                      old.frameRate != params.frameRate);
             
+            // ⭐ 检查姿态流频率是否变更
+            bool needAttitudeStreamUpdate = (old.attitudeStreamFreq != params.attitudeStreamFreq);
+            
             ctx.params = params;
             
             if (needVideoRestart && ctx.videoController) {
@@ -381,6 +385,18 @@ void CameraService::reloadCameraConfigs()
                 ctx.videoController->stopStream(true);
                 if (wasRunning) {
                     ctx.videoController->startStream();
+                }
+            }
+            
+            // ⭐ 更新姿态流频率配置（立即发送0x25指令）
+            if (needAttitudeStreamUpdate && ctx.connectionController) {
+                ctx.connectionController->setAttitudeStreamFreq(params.attitudeStreamFreq);
+                qCInfo(cameraService) << "相机" << camId << "姿态流频率已更新:" 
+                                      << old.attitudeStreamFreq << "->" << params.attitudeStreamFreq;
+                
+                // 如果相机在线，立即发送0x25更新频率
+                if (ctx.state.connectionState == CameraConnectionState::Online && ctx.commandController) {
+                    ctx.commandController->setAttitudeStreamFreq(params.attitudeStreamFreq);
                 }
             }
             
@@ -607,18 +623,26 @@ void CameraService::initializeTrackingController(quint8 cameraId, CameraContext&
     qCDebug(cameraService) << "跟踪控制器已初始化:" << cameraId;
 }
 
-void CameraService::initializeConnectionController(quint8 cameraId, CameraContext& ctx)
+void CameraService::initializeConnectionController(quint8 cameraId, CameraContext& ctx, const CameraParams& params)
 {
     ctx.connectionController = std::make_unique<CameraConnectionController>(cameraId);
     ctx.connectionController->setLogManager(logManager());
     
-    // 心跳请求 - 使用QueuedConnection避免死锁（startHeartbeat会立即触发）
+    // ⭐ 设置CommandController引用（用于发送0x25姿态流指令）
+    ctx.connectionController->setCommandController(ctx.commandController.get());
+    
+    // ⭐ 设置姿态流频率配置（从配置文件读取）
+    ctx.connectionController->setAttitudeStreamFreq(params.attitudeStreamFreq);
+    qCInfo(cameraService) << "相机" << cameraId << "姿态流配置: freq=" << params.attitudeStreamFreq
+                          << "(0=关闭,1=2Hz,2=4Hz,3=5Hz,4=10Hz,5=20Hz,6=50Hz,7=100Hz)";
+    
+    // 心跳请求 - 当姿态流已启用时，此信号仅用于重连时重新发送0x25
+    // 使用QueuedConnection避免死锁（startHeartbeat会立即触发）
     connect(ctx.connectionController.get(), &CameraConnectionController::heartbeatRequired,
             this, [this, cameraId]() {
-        QMutexLocker locker(&m_mutex);
-        if (m_cameras.count(cameraId) && m_cameras[cameraId].commandController) {
-            m_cameras[cameraId].commandController->requestGimbalAttitude();
-        }
+        // 心跳请求由 CameraConnectionController::onReconnectTimer 处理
+        // 它会根据 attitudeStreamEnabled 决定发送 0x25 还是 0x0D
+        // 这里不需要额外操作
     }, Qt::QueuedConnection);
     
     // 连接状态变化 - 使用QueuedConnection避免死锁
@@ -820,11 +844,8 @@ bool CameraService::controlGimbal(quint8 cameraId, const GimbalControl& control)
         ? ctx.gimbalController->stop()
         : ctx.gimbalController->moveWithSpeed(control.panSpeed, control.tiltSpeed);
     
-    if (success) {
-        QTimer::singleShot(100, this, [this, cameraId]() {
-            requestGimbalAttitude(cameraId);
-        });
-    }
+    // ⭐ 移除控制后的0x0D主动查询
+    // 姿态反馈已通过0x25定时推送获取，无需每次控制后主动查询
     
     return success;
 }

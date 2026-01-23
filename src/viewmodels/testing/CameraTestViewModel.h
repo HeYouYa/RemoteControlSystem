@@ -8,7 +8,7 @@
 #include <QDateTime>
 #include "../../common/types/CoreTypes.h"
 #include "../../services/device/CameraService.h"
-#include "../VideoImageProvider.h"
+#include "VideoImageProvider.h"
 
 namespace RCS {
 

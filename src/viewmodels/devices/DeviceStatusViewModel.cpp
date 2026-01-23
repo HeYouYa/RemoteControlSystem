@@ -152,6 +152,8 @@ void DeviceStatusViewModel::connectServiceSignals()
     if (m_cylinderService) {
         connect(m_cylinderService, &CylinderService::cylinderStateChanged,
                 this, &DeviceStatusViewModel::onCylinderStateChanged);
+        // 注意：CylinderService 在收到传感器数据时会发送 cylinderStateChanged 信号
+        // 所以不需要额外订阅 sensorDataChanged 信号
         qDebug() << "[DeviceStatusViewModel] 已连接 CylinderService 信号";
     } else {
         qWarning() << "[DeviceStatusViewModel] CylinderService 未注入，油缸状态监听不可用";

@@ -26,6 +26,10 @@ public:
     static constexpr quint8 DATATYPE_CONTROL_CYLINDER = 0x04;  // 控制油缸（V1协议）
     static constexpr quint8 DATATYPE_STOP_CYLINDER = 0x05;     // 停止油缸
     static constexpr quint8 DATATYPE_CYLINDER_FEEDBACK = 0x03; // 油缸反馈（V1协议）
+    static constexpr quint8 DATATYPE_SENSOR_FEEDBACK = 0x06;   // 传感器反馈数据类型（根据实际协议调整）
+    
+    // 传感器数据大小
+    static constexpr int SENSOR_DATA_SIZE = 10;  // SensorValue结构体大小（不含DataHeader）
     
     /**
      * @brief 编码油缸控制命令
@@ -49,6 +53,20 @@ public:
      * @return 成功返回CylinderInfo，失败返回std::nullopt
      */
     static std::optional<CylinderInfo> parseFeedback(const QByteArray& data);
+    
+    /**
+     * @brief 解析传感器原始数据为SensorValue
+     * @param data 传感器数据（10字节，不含DataHeader）
+     * @return 成功返回SensorValue，失败返回std::nullopt
+     */
+    static std::optional<SensorValue> parseSensorRaw(const QByteArray& data);
+    
+    /**
+     * @brief 解析传感器数据为业务层结构
+     * @param data 传感器数据（10字节，不含DataHeader）
+     * @return 成功返回CylinderSensorData，失败返回std::nullopt
+     */
+    static std::optional<CylinderSensorData> parseSensorData(const QByteArray& data);
     
     /**
      * @brief 构建完整的数据单元（含DataHeader）

@@ -22,9 +22,15 @@ Rectangle {
     property var motorsVM: null      // MotorsViewModel
     property var cylindersVM: null   // CylindersViewModel
     
-    // 从 ViewModel 获取的状态
-    property var motorState: motorsVM && controlId ? motorsVM.getMotorState(parseInt(controlId)) : ({})
-    property var cylinderState: cylindersVM && controlId ? cylindersVM.getCylinderState(parseInt(controlId)) : ({})
+    // 从 ViewModel 获取的状态（响应式绑定 - 使用三元表达式以正确追踪依赖）
+    // 注意：JavaScript 块 {...} 可能导致 QML 无法追踪依赖，需使用三元表达式
+    property int motorIndex: controlId ? parseInt(controlId) - 1 : -1  // motorId 1-6 → index 0-5
+    property int cylinderIndex: controlId ? parseInt(controlId) - 1 : -1  // cylinderId 1-6 → index 0-5
+    
+    property var motorState: (motorsVM && motorsVM.motorStates && motorIndex >= 0) 
+                             ? motorsVM.motorStates[motorIndex] : ({})
+    property var cylinderState: (cylindersVM && cylindersVM.cylinderStates && cylinderIndex >= 0) 
+                                ? cylindersVM.cylinderStates[cylinderIndex] : ({})
     
     // 显示模式切换
     property bool showCurve: false
@@ -299,7 +305,7 @@ Rectangle {
                         }
                     }
                     
-                    // 参数网格
+                    // 参数网格（电机和油缸统一设计）
                     GridLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -307,75 +313,81 @@ Rectangle {
                         rowSpacing: 10
                         columnSpacing: 10
                         
-                        // 速度
+                        property bool isConnected: motorState.isConnected || false
+                        
+                        // 速度（蓝色）
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: "#e8f4fd"; radius: 8
-                            border.color: "#3498db"; border.width: 2
+                            color: parent.isConnected ? "#e8f4fd" : "#f8f9fa"; radius: 8
+                            border.color: parent.isConnected ? "#3498db" : "#dee2e6"; border.width: 2
+                            opacity: parent.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: "#3498db" }
-                                Text { text: "速度"; font.pixelSize: 14; color: "#3498db"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.isConnected ? "#3498db" : "#95a5a6" }
+                                Text { text: "速度"; font.pixelSize: 14; color: parent.parent.parent.isConnected ? "#3498db" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: formatValue(motorState.speed, 0)
-                                    font.pixelSize: 24; color: "#2c3e50"; font.bold: true
+                                    text: parent.parent.parent.isConnected ? formatValue(motorState.speed, 0) : "(无)"
+                                    font.pixelSize: parent.parent.parent.isConnected ? 24 : 14; color: parent.parent.parent.isConnected ? "#2c3e50" : "#bdc3c7"; font.bold: true
                                 }
-                                Text { text: "RPM"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
+                                Text { visible: parent.parent.parent.isConnected; text: "RPM"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
                             }
                         }
                         
-                        // 位置
+                        // 位置（黄色）
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: "#fff3cd"; radius: 8
-                            border.color: "#ffc107"; border.width: 2
+                            color: parent.isConnected ? "#fff3cd" : "#f8f9fa"; radius: 8
+                            border.color: parent.isConnected ? "#ffc107" : "#dee2e6"; border.width: 2
+                            opacity: parent.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: "#ffc107" }
-                                Text { text: "位置"; font.pixelSize: 14; color: "#f39c12"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.isConnected ? "#ffc107" : "#95a5a6" }
+                                Text { text: "位置"; font.pixelSize: 14; color: parent.parent.parent.isConnected ? "#f39c12" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: formatValue(motorState.position, 1)
-                                    font.pixelSize: 24; color: "#2c3e50"; font.bold: true
+                                    text: parent.parent.parent.isConnected ? formatValue(motorState.position, 1) : "(无)"
+                                    font.pixelSize: parent.parent.parent.isConnected ? 24 : 14; color: parent.parent.parent.isConnected ? "#2c3e50" : "#bdc3c7"; font.bold: true
                                 }
-                                Text { text: "度"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
+                                Text { visible: parent.parent.parent.isConnected; text: "度"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
                             }
                         }
                         
-                        // 扭矩
+                        // 扭矩（绿色）
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: "#d4edda"; radius: 8
-                            border.color: "#28a745"; border.width: 2
+                            color: parent.isConnected ? "#d4edda" : "#f8f9fa"; radius: 8
+                            border.color: parent.isConnected ? "#28a745" : "#dee2e6"; border.width: 2
+                            opacity: parent.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: "#28a745" }
-                                Text { text: "扭矩"; font.pixelSize: 14; color: "#28a745"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.isConnected ? "#28a745" : "#95a5a6" }
+                                Text { text: "扭矩"; font.pixelSize: 14; color: parent.parent.parent.isConnected ? "#28a745" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: formatValue(motorState.torque, 1)
-                                    font.pixelSize: 24; color: "#2c3e50"; font.bold: true
+                                    text: parent.parent.parent.isConnected ? formatValue(motorState.torque, 1) : "(无)"
+                                    font.pixelSize: parent.parent.parent.isConnected ? 24 : 14; color: parent.parent.parent.isConnected ? "#2c3e50" : "#bdc3c7"; font.bold: true
                                 }
-                                Text { text: "Nm"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
+                                Text { visible: parent.parent.parent.isConnected; text: "Nm"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
                             }
                         }
                         
-                        // 电压
+                        // 电压（红色）
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: "#f8d7da"; radius: 8
-                            border.color: "#dc3545"; border.width: 2
+                            color: parent.isConnected ? "#f8d7da" : "#f8f9fa"; radius: 8
+                            border.color: parent.isConnected ? "#dc3545" : "#dee2e6"; border.width: 2
+                            opacity: parent.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: "#dc3545" }
-                                Text { text: "电压"; font.pixelSize: 14; color: "#dc3545"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.isConnected ? "#dc3545" : "#95a5a6" }
+                                Text { text: "电压"; font.pixelSize: 14; color: parent.parent.parent.isConnected ? "#dc3545" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    text: formatValue(motorState.voltage, 1)
-                                    font.pixelSize: 24; color: "#2c3e50"; font.bold: true
+                                    text: parent.parent.parent.isConnected ? formatValue(motorState.voltage, 1) : "(无)"
+                                    font.pixelSize: parent.parent.parent.isConnected ? 24 : 14; color: parent.parent.parent.isConnected ? "#2c3e50" : "#bdc3c7"; font.bold: true
                                 }
-                                Text { text: "V"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
+                                Text { visible: parent.parent.parent.isConnected; text: "V"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
                             }
                         }
                     }
@@ -424,15 +436,29 @@ Rectangle {
 
             // 油缸参数显示
             Rectangle {
+                id: cylinderParamContainer
                 anchors.fill: parent
                 anchors.margins: 15
                 visible: controlType === "cylinder"
                 color: "transparent"
                 
+                // ⭐ 直接从 cylinderState 获取属性（与自动模式保持一致的模式）
+                // 使用条件表达式确保响应式更新
+                property bool hasProximitySensor: cylinderState ? (cylinderState.hasProximitySensor || false) : false
+                property bool hasDistanceSensor: cylinderState ? (cylinderState.hasDistanceSensor || false) : false
+                property bool hasPositionSensor: cylinderState ? (cylinderState.hasPositionSensor || false) : false
+                // 传感器数据
+                property bool proximityTriggered: cylinderState ? (cylinderState.proximityTriggered || false) : false
+                property int distanceValue: cylinderState ? (cylinderState.distanceValue || 0) : 0
+                property int positionAdc: cylinderState ? (cylinderState.positionAdc || 0) : 0
+                // 连接状态
+                property bool isConnected: cylinderState ? (cylinderState.isConnected || false) : false
+                
                 ColumnLayout {
                     anchors.fill: parent
-                    spacing: 15
+                    spacing: 10
                     
+                    // 状态栏
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 45
@@ -440,7 +466,7 @@ Rectangle {
                         border.color: "#dee2e6"; border.width: 2
                         
                         RowLayout {
-                            anchors.fill: parent; anchors.margins: 5; spacing: 12
+                            anchors.fill: parent; anchors.margins: 8; spacing: 12
                             Text { text: "状态:"; font.pixelSize: 16; font.bold: true; color: "#495057" }
                             Text {
                                 Layout.fillWidth: true
@@ -452,21 +478,132 @@ Rectangle {
                         }
                     }
                     
-                    Rectangle {
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        color: "#e8f4fd"; radius: 8
-                        border.color: "#3498db"; border.width: 2
+                    // 传感器数据网格（与电机参数网格完全统一设计）
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        columns: 2
+                        rowSpacing: 10
+                        columnSpacing: 10
                         
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: 10; spacing: 8
-                            Rectangle { width: 8; height: 8; radius: 4; color: "#3498db" }
-                            Text { text: "位置"; font.pixelSize: 14; color: "#3498db"; font.bold: true }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: formatValue(cylinderState.position, 1)
-                                font.pixelSize: 24; color: "#2c3e50"; font.bold: true
+                        // 通过 id 访问外层属性
+                        property bool gridIsConnected: cylinderParamContainer.isConnected
+                        property bool gridHasProximitySensor: cylinderParamContainer.hasProximitySensor
+                        property bool gridHasDistanceSensor: cylinderParamContainer.hasDistanceSensor
+                        property bool gridHasPositionSensor: cylinderParamContainer.hasPositionSensor
+                        property bool gridProximityTriggered: cylinderParamContainer.proximityTriggered
+                        property int gridDistanceValue: cylinderParamContainer.distanceValue
+                        property int gridPositionAdc: cylinderParamContainer.positionAdc
+                        
+                        // 接近开关（蓝色，与电机速度统一）
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            color: parent.gridIsConnected ? "#e8f4fd" : "#f8f9fa"; radius: 8
+                            border.color: parent.gridIsConnected ? "#3498db" : "#dee2e6"; border.width: 2
+                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            RowLayout {
+                                anchors.fill: parent; anchors.margins: 10; spacing: 8
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#3498db" : "#95a5a6" }
+                                Text { text: "接近"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#3498db" : "#95a5a6"; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasProximitySensor
+                                    property bool triggered: parent.parent.parent.parent.gridProximityTriggered
+                                    text: {
+                                        if (!hasSensor) return "无传感器"
+                                        if (!connected) return "(无)"
+                                        return triggered ? "触发" : "未触发"
+                                    }
+                                    font.pixelSize: (hasSensor && connected) ? 24 : 14
+                                    color: {
+                                        if (!hasSensor || !connected) return "#bdc3c7"
+                                        return triggered ? "#28a745" : "#2c3e50"
+                                    }
+                                    font.bold: true
+                                }
                             }
-                            Text { text: "%"; font.pixelSize: 12; color: "#6c757d"; font.bold: true }
+                        }
+                        
+                        // 距离传感器（黄色，与电机位置统一）
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            color: parent.gridIsConnected ? "#fff3cd" : "#f8f9fa"; radius: 8
+                            border.color: parent.gridIsConnected ? "#ffc107" : "#dee2e6"; border.width: 2
+                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            RowLayout {
+                                anchors.fill: parent; anchors.margins: 10; spacing: 8
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#ffc107" : "#95a5a6" }
+                                Text { text: "距离"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#f39c12" : "#95a5a6"; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor
+                                    property int sensorValue: parent.parent.parent.parent.gridDistanceValue
+                                    text: {
+                                        if (!hasSensor) return "无传感器"
+                                        if (!connected) return "(无)"
+                                        return sensorValue.toString()
+                                    }
+                                    font.pixelSize: (hasSensor && connected) ? 24 : 14
+                                    color: (hasSensor && connected) ? "#2c3e50" : "#bdc3c7"
+                                    font.bold: true
+                                }
+                                Text { 
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor
+                                    visible: hasSensor && connected
+                                    text: "mm"; font.pixelSize: 12; color: "#6c757d"; font.bold: true 
+                                }
+                            }
+                        }
+                        
+                        // 位移传感器（绿色，与电机扭矩统一）
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            color: parent.gridIsConnected ? "#d4edda" : "#f8f9fa"; radius: 8
+                            border.color: parent.gridIsConnected ? "#28a745" : "#dee2e6"; border.width: 2
+                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            RowLayout {
+                                anchors.fill: parent; anchors.margins: 10; spacing: 8
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#28a745" : "#95a5a6" }
+                                Text { text: "位移"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#28a745" : "#95a5a6"; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasPositionSensor
+                                    property int sensorValue: parent.parent.parent.parent.gridPositionAdc
+                                    text: {
+                                        if (!hasSensor) return "无传感器"
+                                        if (!connected) return "(无)"
+                                        return sensorValue.toString()
+                                    }
+                                    font.pixelSize: (hasSensor && connected) ? 24 : 14
+                                    color: (hasSensor && connected) ? "#2c3e50" : "#bdc3c7"
+                                    font.bold: true
+                                }
+                            }
+                        }
+                        
+                        // 预留（红色，与电机电压统一）
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            color: parent.gridIsConnected ? "#f8d7da" : "#f8f9fa"; radius: 8
+                            border.color: parent.gridIsConnected ? "#dc3545" : "#dee2e6"; border.width: 2
+                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            RowLayout {
+                                anchors.fill: parent; anchors.margins: 10; spacing: 8
+                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#dc3545" : "#95a5a6" }
+                                Text { text: "预留"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#dc3545" : "#95a5a6"; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected
+                                    text: connected ? "--" : "(无)"
+                                    font.pixelSize: 14
+                                    color: "#bdc3c7"
+                                    font.bold: true
+                                }
+                            }
                         }
                     }
                 }
@@ -522,20 +659,12 @@ Rectangle {
         }
     }
     
-    // 状态更新连接
+    // 电机状态已通过 motorState 的响应式绑定自动更新
+    // motorState 绑定到 motorsVM.motorStates[idx]，会自动响应 motorStatesChanged 信号
+    // 只保留控制模式变化的处理
     Connections {
         target: motorsVM
         enabled: motorsVM !== null && controlType === "motor"
-        function onMotorStateChanged(motorId) {
-            if (controlId && parseInt(controlId) === motorId) {
-                motorState = motorsVM.getMotorState(motorId)
-            }
-        }
-        function onMotorStatesChanged() {
-            if (controlId) {
-                motorState = motorsVM.getMotorState(parseInt(controlId))
-            }
-        }
         function onControlModeChanged(motorId, mode) {
             // 更新控制模式按钮显示
             if (controlId && parseInt(controlId) === motorId) {
@@ -544,18 +673,6 @@ Rectangle {
         }
     }
     
-    Connections {
-        target: cylindersVM
-        enabled: cylindersVM !== null && controlType === "cylinder"
-        function onCylinderStateChanged(cylinderId) {
-            if (controlId && parseInt(controlId) === cylinderId) {
-                cylinderState = cylindersVM.getCylinderState(cylinderId)
-            }
-        }
-        function onCylinderStatesChanged() {
-            if (controlId) {
-                cylinderState = cylindersVM.getCylinderState(parseInt(controlId))
-            }
-        }
-    }
+    // 油缸状态已通过 cylinderState 的响应式绑定自动更新
+    // cylinderState 绑定到 cylindersVM.cylinderStates[idx]，会自动响应 cylinderStatesChanged 信号
 }

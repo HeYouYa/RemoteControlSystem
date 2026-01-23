@@ -1121,7 +1121,7 @@ Rectangle {
                             asynchronous: true
                             
                             sourceComponent: OperationalThreeDView {
-                                modelSource: "qrc:/models/MainAssembly_fixed.fbx"
+                                modelSource: "qrc:/models/Assembly_Machine.fbx"
                                 mappingPath: "config/3d_mapping.json"
                             }
                             
