@@ -50,8 +50,6 @@
         <file>qml/styles/AppStyle.qml</file>
         <file>qml/styles/SettingsStyle.qml</file>
         <file>qml/styles/qmldir</file>
-        <file>models/MainAssembly_fixed.fbx</file>
-        <!-- 使用优化后的 FBX 文件（95MB） -->
         <file>models/Assembly_Machine.fbx</file>
     </qresource>
 </RCC>
