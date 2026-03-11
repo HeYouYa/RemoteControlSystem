@@ -1,0 +1,98 @@
+%%{init: {
+  "theme": "base",
+  "securityLevel": "loose",
+  "themeVariables": {
+    "fontFamily": "Noto Sans CJK SC, Noto Sans SC, Microsoft YaHei, sans-serif",
+    "fontSize": "18px",
+    "primaryColor": "#ffffff",
+    "primaryTextColor": "#111111",
+    "primaryBorderColor": "#222222",
+    "lineColor": "#222222",
+    "clusterBkg": "#f7f7f7",
+    "clusterBorder": "#666666",
+    "edgeLabelBackground": "#ffffff",
+    "edgeLabelBackgroundOpacity": "1"
+  },
+  "flowchart": {
+    "curve": "stepAfter",
+    "nodeSpacing": 75,
+    "rankSpacing": 70,
+    "htmlLabels": true,
+    "useMaxWidth": false
+  }
+}}%%
+
+flowchart TD
+  classDef node fill:#ffffff,stroke:#222222,stroke-width:1.6px,color:#111111,rx:2,ry:2;
+
+  %% =====================
+  %% Layer 1: View
+  %% =====================
+  subgraph L1["视图层 (前端用户交互界面)"]
+    direction LR
+    ManualView["<b>手动控制面板</b>"]:::node
+    AutoView["<b>自动控制面板</b>"]:::node
+  end
+
+  %% =====================
+  %% Layer 2: ViewModel
+  %% =====================
+  subgraph L2["视图模型层 (核心业务与设备逻辑)"]
+    direction TB
+
+    subgraph L2A["操作级视图模型"]
+      direction LR
+      ManualVM["<b>手动模式视图模型</b><br/><span style='font-size:14px;'>动作意图接收与连续控制调度</span>"]:::node
+      AutoVM["<b>自动模式视图模型</b><br/><span style='font-size:14px;'>状态机流转与轨迹排队下发</span>"]:::node
+    end
+
+    subgraph L2B["设备级视图模型"]
+      direction LR
+      JoysticksVM["<b>手柄视图模型</b><br/><span style='font-size:14px;'>查表解算</span>"]:::node
+      MotorsVM["<b>电机视图模型</b><br/><span style='font-size:14px;'>协议映射</span>"]:::node
+      CylindersVM["<b>油缸视图模型</b><br/><span style='font-size:14px;'>动作分发</span>"]:::node
+    end
+  end
+
+  %% =====================
+  %% Layer 3: Model
+  %% =====================
+  subgraph L3["模型层 (底层硬件服务)"]
+    direction LR
+    JoystickService["<b>手柄服务</b>"]:::node
+    MotorService["<b>电机服务</b>"]:::node
+    CylinderService["<b>油缸服务</b>"]:::node
+  end
+
+  %% ---------------------
+  %% View layer interaction (dashed)
+  %% ---------------------
+  ManualView -. "属性数据绑定与函数调用" .-> ManualVM
+  AutoView -. "动作指令下发" .-> AutoVM
+
+  %% ---------------------
+  %% Internal VM linkage
+  %% ---------------------
+  JoysticksVM -- "热重载查表路由后的主令动作" --> ManualVM
+
+  ManualVM -- "业务意图转换为标准执行指令" --> MotorsVM
+  ManualVM -- "业务意图转换为标准执行指令" --> CylindersVM
+
+  AutoVM -- "步骤时序信令按序触发" --> MotorsVM
+  AutoVM -- "步骤时序信令按序触发" --> CylindersVM
+
+  %% ---------------------
+  %% Model communication
+  %% ---------------------
+  JoystickService -- "向上异步投递归一化安全数据" --> JoysticksVM
+  MotorsVM <--> "双向信号槽数据流" MotorService
+  CylindersVM <--> "双向信号槽数据流" CylinderService
+
+  %% ---------------------
+  %% Layer styling (academic minimal)
+  %% ---------------------
+  style L1 fill:#f7f7f7,stroke:#666666,stroke-width:1.4px,stroke-dasharray: 6 4
+  style L2 fill:#f7f7f7,stroke:#666666,stroke-width:1.4px,stroke-dasharray: 6 4
+  style L3 fill:#f7f7f7,stroke:#666666,stroke-width:1.4px,stroke-dasharray: 6 4
+  style L2A fill:#fbfbfb,stroke:#888888,stroke-width:1.2px,stroke-dasharray: 5 5
+  style L2B fill:#fbfbfb,stroke:#888888,stroke-width:1.2px,stroke-dasharray: 5 5

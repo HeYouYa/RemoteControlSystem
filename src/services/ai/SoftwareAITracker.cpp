@@ -7,6 +7,8 @@
 #include <QDateTime>
 #include <QFile>
 #include <QTextStream>
+#include <QCoreApplication>
+#include <QDir>
 
 // OpenCV includes
 #include <opencv2/core.hpp>
@@ -20,6 +22,7 @@ namespace RCS {
 
 SoftwareAITracker::SoftwareAITracker(QObject* parent)
     : QObject(parent)
+    , m_dataLogger(new TrackingDataLogger(this))
 {
     qCDebug(softwareAITracker) << "SoftwareAITracker created";
 }
@@ -55,7 +58,7 @@ void SoftwareAITracker::setCameraService(CameraService* service)
             }
         }, Qt::QueuedConnection);
         
-        // ⭐ 连接带角速度的姿态反馈信号（用于速度标定）
+        // 连接带角速度的姿态反馈信号（用于速度标定）
         connect(m_cameraService, &CameraService::gimbalAttitudeWithVelocityUpdated,
                 this, [this](quint8 cameraId, float pitch, float yaw, float roll,
                             float pitchVel, float yawVel, float rollVel) {
@@ -241,16 +244,26 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
 //    m_yawPrev = m_yawCur;
 //    m_pitchPrev = m_pitchCur;
 
-    // ⭐ 自动启用论文数据记录
-    m_trackingLog.clear();
-    m_trackingLog.reserve(10000);
-    m_logStartTimer.start();
-    m_logFilePath = QString("/tmp/tracking_data_%1.csv")
-        .arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss"));
-    m_enableDataLogging = true;
-    qCInfo(softwareAITracker) << "论文数据记录已自动启用，文件:" << m_logFilePath;
+    // 自动启用论文数据记录
+    if (m_dataLogger) {
+        // 使用项目根目录下的experiment/camera_tracking/data文件夹
+        QString projectRoot = QCoreApplication::applicationDirPath();
+        // 从bin目录回到项目根目录（build/debug/bin -> 项目根目录）
+        QDir projectDir(projectRoot);
+        projectDir.cdUp(); // bin -> debug
+        projectDir.cdUp(); // debug -> build
+        projectDir.cdUp(); // build -> 项目根目录
+        
+        QString experimentDir = projectDir.absolutePath() + "/experiment/camera_tracking";
+        QDir().mkpath(experimentDir + "/data");  // 确保目录存在
+        
+        QString defaultPath = experimentDir + "/data/tracking_data_" + 
+                              QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".csv";
+        m_dataLogger->setDataLoggingEnabled(true, defaultPath);
+        qCInfo(softwareAITracker) << "论文数据记录已自动启用，文件:" << defaultPath;
+    }
     
-    // 【关键修复】延迟初始化跟踪器到processFrame中
+    // 延迟初始化跟踪器到processFrame中
     // 在processFrame的第一帧时进行tracker初始化，以避免主线程阻塞
     // 如果有缓存的初始帧(m_initFrame)，processFrame会使用它来初始化；
     // 否则，processFrame会使用第一个实时帧进行初始化
@@ -294,25 +307,25 @@ bool SoftwareAITracker::stopTracking()
     // Reset tracking-related counters
     m_lostFrameCount = 0;
 
-    // ⭐ 重置速度控制状态
+    // 重置速度控制状态
     m_lastPanSpeed = 0.0f;
     m_lastTiltSpeed = 0.0f;
 
-    // ⭐ 重置ROI状态
+    // 重置ROI状态
     m_roiOffsetX = 0;
     m_roiOffsetY = 0;
     m_lastRoi = QRect();
     m_downscaleRatio = 1.0f;
     m_dynamicRoiExpandRatio = ROI_EXPAND_RATIO_BASE;  // 重置动态扩展系数
     
-    // ⭐ 重置PID控制状态
+    // 重置PID控制状态
     m_lastErrYaw = 0.0f;
     m_lastErrPitch = 0.0f;
     m_lastControlTime = 0;
     m_integralYaw = 0.0f;
     m_integralPitch = 0.0f;
     
-    // ⭐ 重置预测和平滑状态
+    // 重置预测和平滑状态
     m_lastTargetX = 0.0f;
     m_lastTargetY = 0.0f;
     m_targetVelX = 0.0f;
@@ -320,13 +333,13 @@ bool SoftwareAITracker::stopTracking()
     m_smoothedPanSpeed = 0.0f;
     m_smoothedTiltSpeed = 0.0f;
     
-    // ⭐ 重置目标位置滤波器
+    // 重置目标位置滤波器
     m_smoothedTargetX = 0.0f;
     m_smoothedTargetY = 0.0f;
     m_targetSmootherInitialized = false;
 
-    // ⭐ 自动保存论文数据
-    bool shouldSaveLog = m_enableDataLogging && !m_trackingLog.isEmpty();
+    // 自动保存论文数据
+    bool shouldSaveLog = m_dataLogger && m_dataLogger->getLoggedDataCount() > 0;
     
     // 解锁后发送停止命令（速度控制模式下需要明确停止）
     locker.unlock();
@@ -447,7 +460,7 @@ QRectF SoftwareAITracker::currentTrackingBox() const
 
 void SoftwareAITracker::processFrame(const QImage& frame)
 {
-    // ⭐ 队列深度控制：帧已从队列取出，减少计数
+    // 队列深度控制：帧已从队列取出，减少计数
     // 无论后续是否处理，都要减少计数（因为帧已经离开队列）
     int prevCount = m_pendingFrameCount.fetch_sub(1, std::memory_order_relaxed);
     if (prevCount <= 0) {
@@ -654,7 +667,7 @@ void SoftwareAITracker::processFrame(const QImage& frame)
     perfTimer.restart();
     
     if (m_useRoiTracking && !m_lastRoi.isEmpty()) {
-        // ========== ROI计算：基于当前目标位置（不使用预测）==========
+        // ========== ROI计算：基于当前目标位置 ==========
         // ROI中心 = 当前目标中心
         int roiCenterX = static_cast<int>(m_currentBbox.x() + m_currentBbox.width() / 2);
         int roiCenterY = static_cast<int>(m_currentBbox.y() + m_currentBbox.height() / 2);
@@ -803,6 +816,9 @@ void SoftwareAITracker::processFrame(const QImage& frame)
         sumTracker += trackerTime;
         sumLock += lockTime1;
         sumRoi += roiTime;
+        
+        // 记录处理时间（用于数据记录）
+        m_lastFrameProcessingTime = static_cast<float>(totalTime);
 
         if (++frameCount % 30 == 0) {
             int actualW = static_cast<int>(m_lastRoi.width() * m_downscaleRatio);
@@ -890,7 +906,7 @@ void SoftwareAITracker::onAttitudeFeedbackWithVelocity(float pitch, float yaw, f
     m_rollVelCur = rollVel;
     m_hasVelocityFeedback = true;
     
-    // ⭐ 速度标定日志：比较发送的速度命令与实际角速度
+    // 速度标定日志：比较发送的速度命令与实际角速度
     static int logCounter = 0;
     if (m_state == AITrackingState::Tracking && ++logCounter % 30 == 0) {
         // 每30帧打印一次标定信息
@@ -929,9 +945,6 @@ void SoftwareAITracker::resetTracker()
 
 cv::Mat SoftwareAITracker::qImageToMat(const QImage& image)
 {
-    // 优化：减少不必要的图像拷贝和格式转换
-    // 对于 1920x1080 的图像，每次拷贝都很耗时
-
     // 1. 检查格式，如果不是RGB888则转换（应在视频源处预处理）
     const QImage* sourceImage = &image;
     QImage converted;
@@ -985,7 +998,7 @@ float SoftwareAITracker::errorToSpeed(float errorDeg, float deadZone) const
     float absErr = qAbs(errorDeg);
     float speed = 0.0f;
     
-    // ⭐ 使用类常量，便于统一调整
+    // 使用类常量，便于统一调整
     const float saturation = SPEED_SATURATION_DEG;  // 饱和点（20°）
     const float maxSpeed = SPEED_MAX;               // 最大速度（50）
     
@@ -1049,7 +1062,7 @@ float SoftwareAITracker::errorToSpeedWithPreDecel(float errorDeg, float deadZone
         speed = 0.0f;
     }
     else if (absErr < preDecelEnd) {
-        // ⭐ 预减速区：提前减速，避免超调
+        // 预减速区：提前减速，避免超调
         // 在此区域内，速度从 MIN_FACTOR 线性增加到 MAX_FACTOR
         float t = (absErr - preDecelStart) / preDecelZone;  // 0~1，0=死区边缘，1=正常区边缘
         float factor = PRE_DECEL_MIN_FACTOR + t * (PRE_DECEL_MAX_FACTOR - PRE_DECEL_MIN_FACTOR);
@@ -1095,7 +1108,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     QPointF targetCenter = targetBox.center();
     QPointF frameCenter(m_videoSize.width() / 2.0, m_videoSize.height() / 2.0);
     
-    // ⭐ 目标位置低通滤波：减少跟踪器噪声导致的云台抖动
+    // 目标位置低通滤波：减少跟踪器噪声导致的云台抖动
     if (!m_targetSmootherInitialized) {
         // 首次初始化
         m_smoothedTargetX = targetCenter.x();
@@ -1111,7 +1124,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     float smoothedX = m_smoothedTargetX;
     float smoothedY = m_smoothedTargetY;
     
-    // ⭐ 一阶速度预测：预测目标未来位置
+    // 一阶速度预测：预测目标未来位置
     float predictedX = smoothedX;
     float predictedY = smoothedY;
     
@@ -1150,7 +1163,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
 
     // 3. PID控制：P项（比例） + I项（积分） + D项（微分）
     
-    // ⭐ 方案4：P项使用带预减速的误差转速度函数
+    // 方案4：P项使用带预减速的误差转速度函数
     // 接近死区时提前减速，避免超调振荡
     float panSpeedP = errorToSpeedWithPreDecel(errYaw, DEAD_ZONE_YAW, PRE_DECEL_ZONE_YAW);
     float tiltSpeedP = errorToSpeedWithPreDecel(errPitch, DEAD_ZONE_PITCH, PRE_DECEL_ZONE_PITCH);
@@ -1172,7 +1185,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
             tiltSpeedD = qBound(-10.0f, KD_PITCH * dErrPitch, 10.0f);
             
             // I项：误差积分（消除稳态误差）
-            // ⭐⭐⭐ 激进的积分项清零策略：提前清零，避免超调振荡 ⭐⭐⭐
+            // 激进的积分项清零策略：提前清零，避免超调振荡
 
             // Yaw轴积分项处理
             const float PRE_DEAD_ZONE_YAW = DEAD_ZONE_YAW * 3.0f;  // 提前3倍死区开始清零
@@ -1222,7 +1235,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     float rawPanSpeed = qBound(-SPEED_MAX, panSpeedP + panSpeedI + panSpeedD, SPEED_MAX);
     float rawTiltSpeed = qBound(-SPEED_MAX, tiltSpeedP + tiltSpeedI + tiltSpeedD, SPEED_MAX);
     
-    // ⭐ 关键优化：误差在死区内时，直接停止云台（不要继续微调）
+    // 误差在死区内时，直接停止云台（不要继续微调）
     bool inDeadZone = (qAbs(errYaw) < DEAD_ZONE_YAW && qAbs(errPitch) < DEAD_ZONE_PITCH);
     if (inDeadZone) {
         rawPanSpeed = 0.0f;
@@ -1230,7 +1243,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         // 同时清零积分项，避免累积
         m_integralYaw = 0.0f;
         m_integralPitch = 0.0f;
-        // ⭐ 关键改进：立即清零平滑状态，避免滞后导致的超调
+        // 立即清零平滑状态，避免滞后导致的超调
         m_smoothedPanSpeed = 0.0f;
         m_smoothedTiltSpeed = 0.0f;
     }
@@ -1245,7 +1258,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     float panSpeed = m_smoothedPanSpeed;
     float tiltSpeed = m_smoothedTiltSpeed;
     
-    // ⭐ 速度输出死区：小速度直接归零，避免云台持续微调
+    // 速度输出死区：小速度直接归零，避免云台持续微调
     if (qAbs(panSpeed) < SPEED_OUTPUT_DEAD_ZONE) {
         panSpeed = 0.0f;
     }
@@ -1259,7 +1272,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     float deltaPan = qAbs(panSpeed - m_lastPanSpeed);
     float deltaTilt = qAbs(tiltSpeed - m_lastTiltSpeed);
     
-    // ⭐ 特殊处理：如果当前是停止命令（速度为0），且上次不是停止，必须发送
+    // 如果当前是停止命令（速度为0），且上次不是停止，必须发送
     bool needStop = (panSpeed == 0.0f && tiltSpeed == 0.0f) && 
                     (m_lastPanSpeed != 0.0f || m_lastTiltSpeed != 0.0f);
     
@@ -1275,40 +1288,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     m_lastPanSpeed = panSpeed;
     m_lastTiltSpeed = tiltSpeed;
 
-    // 7. 论文数据记录
-    if (m_enableDataLogging) {
-        float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
-        
-        TrackingLogEntry entry;
-        entry.timestamp_ms = m_logStartTimer.elapsed();
-        entry.error_yaw_deg = errYaw;
-        entry.error_pitch_deg = errPitch;
-        entry.error_total_deg = errorMagnitude;
-        entry.speed_pan = panSpeed;
-        entry.speed_tilt = tiltSpeed;
-        entry.target_center_x = targetCenter.x();
-        entry.target_center_y = targetCenter.y();
-        entry.gimbal_yaw = m_yawCur;
-        entry.gimbal_pitch = m_pitchCur;
-        // ⭐ 新增：记录实际角速度（用于速度标定分析）
-        entry.actual_yaw_vel = m_yawVelCur;
-        entry.actual_pitch_vel = m_pitchVelCur;
-        
-        m_trackingLog.append(entry);
-    }
-
-    // 8. 调试日志（每10帧输出一次，避免刷屏）
-    static int logCounter = 0;
-    if (++logCounter % 10 == 0) {
-        float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
-        qCDebug(softwareAITracker) << "[SPEED_CTRL] 误差=(" << QString::number(errYaw, 'f', 1) 
-                                   << "," << QString::number(errPitch, 'f', 1) << ")°"
-                                   << " 速度=(" << QString::number(panSpeed, 'f', 0)
-                                   << "," << QString::number(tiltSpeed, 'f', 0) << ")"
-                                   << " 总误差=" << QString::number(errorMagnitude, 'f', 1) << "°";
-    }
-
-    // 9. 限位保护检测（可选：在接近限位时减速）
+    // 7. 限位保护检测（在数据记录之前，因为需要yawAtLimit和pitchAtLimit变量）
     // 注意：速度控制下，云台自身也有限位保护，这里只是发出警告
     GimbalLimits limits = GimbalLimits::forA8Mini();
     float effectiveMinYaw = limits.yaw_min_raw + m_softMargin;
@@ -1323,6 +1303,71 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     
     if (yawAtLimit || pitchAtLimit) {
         emit gimbalLimitReached(yawAtLimit, pitchAtLimit);
+    }
+
+    // 8. 论文数据记录
+    if (m_dataLogger) {
+        float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
+        
+        TrackingDataLogger::TrackingLogEntry entry;
+        // 相对时间戳由TrackingDataLogger内部管理，这里设为0，记录器会自动计算
+        entry.timestamp_ms = 0;
+        
+        entry.error_yaw_deg = errYaw;
+        entry.error_pitch_deg = errPitch;
+        entry.error_total_deg = errorMagnitude;
+        entry.speed_pan = panSpeed;
+        entry.speed_tilt = tiltSpeed;
+        entry.target_center_x = targetCenter.x();
+        entry.target_center_y = targetCenter.y();
+        entry.gimbal_yaw = m_yawCur;
+        entry.gimbal_pitch = m_pitchCur;
+        entry.actual_yaw_vel = m_yawVelCur;
+        entry.actual_pitch_vel = m_pitchVelCur;
+        
+        // PID各项输出
+        entry.pid_p_yaw = panSpeedP;
+        entry.pid_i_yaw = panSpeedI;
+        entry.pid_d_yaw = panSpeedD;
+        entry.pid_p_pitch = tiltSpeedP;
+        entry.pid_i_pitch = tiltSpeedI;
+        entry.pid_d_pitch = tiltSpeedD;
+        entry.speed_pan_raw = rawPanSpeed;
+        entry.speed_tilt_raw = rawTiltSpeed;
+        
+        // 目标尺寸和位置
+        entry.target_width = targetBox.width();
+        entry.target_height = targetBox.height();
+        entry.target_smoothed_x = smoothedX;
+        entry.target_smoothed_y = smoothedY;
+        entry.target_predicted_x = predictedX;
+        entry.target_predicted_y = predictedY;
+        entry.target_velocity_x = m_targetVelX;
+        entry.target_velocity_y = m_targetVelY;
+        
+        // 跟踪状态
+        entry.tracking_state = static_cast<quint8>(m_state);
+        entry.lost_frame_count = m_lostFrameCount;
+        entry.is_in_deadzone = inDeadZone;
+        entry.is_at_limit = (yawAtLimit || pitchAtLimit);
+        
+        // ROI和性能
+        entry.roi_x = m_lastRoi.x();
+        entry.roi_y = m_lastRoi.y();
+        entry.roi_width = m_lastRoi.width();
+        entry.roi_height = m_lastRoi.height();
+        entry.roi_expand_ratio = m_dynamicRoiExpandRatio;
+        entry.downscale_ratio = m_downscaleRatio;
+        entry.tracker_type = (m_trackerType == TrackerType::KCF) ? 1 : 0;
+        entry.frame_processing_time_ms = m_lastFrameProcessingTime;
+        
+        // 视频流信息
+        entry.video_width = m_videoSize.width();
+        entry.video_height = m_videoSize.height();
+        entry.frame_center_x = frameCenter.x();
+        entry.frame_center_y = frameCenter.y();
+        
+        m_dataLogger->logTrackingData(entry);
     }
 }
 
@@ -1367,75 +1412,25 @@ void SoftwareAITracker::applyAngleLimits(float& yaw, float& pitch, LimitStatus& 
 
 void SoftwareAITracker::setDataLoggingEnabled(bool enable, const QString& filePath)
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (enable && !m_enableDataLogging) {
-        // 启用数据记录
-        m_trackingLog.clear();
-        m_trackingLog.reserve(10000);  // 预分配空间（约5分钟@30fps）
-        m_logStartTimer.start();
-        m_logFilePath = filePath.isEmpty() ? 
-            QString("/tmp/tracking_data_%1.csv").arg(QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss")) :
-            filePath;
-        qCInfo(softwareAITracker) << "论文数据记录已启用，文件:" << m_logFilePath;
-    } else if (!enable && m_enableDataLogging) {
-        // 禁用数据记录，自动保存
-        locker.unlock();
-        saveTrackingDataToCSV();
-        locker.relock();
-        qCInfo(softwareAITracker) << "论文数据记录已禁用，共记录" << m_trackingLog.size() << "个数据点";
+    if (m_dataLogger) {
+        m_dataLogger->setDataLoggingEnabled(enable, filePath);
     }
-    
-    m_enableDataLogging = enable;
 }
 
 bool SoftwareAITracker::saveTrackingDataToCSV()
 {
-    QMutexLocker locker(&m_mutex);
-    
-    if (m_trackingLog.isEmpty()) {
-        qCWarning(softwareAITracker) << "没有数据可保存";
-        return false;
+    if (m_dataLogger) {
+        return m_dataLogger->saveDataToCSV();
     }
-    
-    QString filePath = m_logFilePath;
-    QVector<TrackingLogEntry> logCopy = m_trackingLog;  // 复制数据
-    locker.unlock();  // 释放锁后写文件
-    
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qCWarning(softwareAITracker) << "无法打开文件:" << filePath;
-        return false;
+    return false;
+}
+
+int SoftwareAITracker::getLoggedDataCount() const
+{
+    if (m_dataLogger) {
+        return m_dataLogger->getLoggedDataCount();
     }
-    
-    QTextStream out(&file);
-    
-    // 写入CSV头（含速度标定数据）
-    out << "timestamp_ms,error_yaw_deg,error_pitch_deg,error_total_deg,"
-        << "speed_pan,speed_tilt,target_center_x,target_center_y,"
-        << "gimbal_yaw,gimbal_pitch,actual_yaw_vel,actual_pitch_vel\n";
-    
-    // 写入数据
-    for (const auto& entry : logCopy) {
-        out << entry.timestamp_ms << ","
-            << QString::number(entry.error_yaw_deg, 'f', 4) << ","
-            << QString::number(entry.error_pitch_deg, 'f', 4) << ","
-            << QString::number(entry.error_total_deg, 'f', 4) << ","
-            << QString::number(entry.speed_pan, 'f', 2) << ","
-            << QString::number(entry.speed_tilt, 'f', 2) << ","
-            << QString::number(entry.target_center_x, 'f', 1) << ","
-            << QString::number(entry.target_center_y, 'f', 1) << ","
-            << QString::number(entry.gimbal_yaw, 'f', 2) << ","
-            << QString::number(entry.gimbal_pitch, 'f', 2) << ","
-            << QString::number(entry.actual_yaw_vel, 'f', 2) << ","
-            << QString::number(entry.actual_pitch_vel, 'f', 2) << "\n";
-    }
-    
-    file.close();
-    qCInfo(softwareAITracker) << "论文数据已保存到:" << filePath 
-                              << "共" << logCopy.size() << "个数据点";
-    
-    return true;
+    return 0;
 }
 
 } // namespace RCS

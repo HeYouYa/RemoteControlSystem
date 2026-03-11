@@ -216,9 +216,6 @@ private:
         std::unique_ptr<CameraTrackingController> trackingController;
         std::unique_ptr<CameraConnectionController> connectionController;
         
-        // 注意：connectionState 和 videoState 统一存储在 state 中
-        // 不再使用独立的冗余字段
-        
         CameraContext();
         ~CameraContext();
         CameraContext(CameraContext&&);

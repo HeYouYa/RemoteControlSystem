@@ -1,0 +1,25 @@
+graph TD
+    classDef base fill:#fff,stroke:#000,stroke-width:1.5px;
+    classDef dash fill:#fafafa,stroke:#333,stroke-width:1.5px,stroke-dasharray: 5 5;
+    
+    Disp([底层指令分发防波堤 / 调度机]):::base
+
+    subgraph GL [左侧线夹工作组]
+        direction TB
+        L1[左侧卡扣一]:::base --> L2[左侧卡扣二]:::base
+    end
+
+    subgraph GR [右侧线夹工作组]
+        direction TB
+        R1[右侧卡扣三]:::base --> R2[右侧卡扣四]:::base
+    end
+
+    Idle((中位隔离区 / 复位)):::base
+
+    Disp == 下发权 ==> GL
+    Disp -. 跨组越级拦截 .-x GR
+    
+    GL -. 本组完成,调用复位 .-> Idle
+    Idle == 传递允许权 ==> GR
+    
+    class GL,GR dash;

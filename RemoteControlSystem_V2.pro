@@ -62,6 +62,8 @@ SOURCES += \
     $$PWD/src/application/config/ConfigurationManager.cpp \
     $$PWD/src/application/log/LogFormatter.cpp \
     $$PWD/src/application/log/LogManager.cpp \
+    $$PWD/src/application/log/ThreeDDataLogger.cpp \
+    $$PWD/src/application/log/TrackingDataLogger.cpp \
     $$PWD/src/application/error/ErrorCode.cpp \
     $$PWD/src/application/error/ErrorManager.cpp \
     $$PWD/src/application/security/PermissionManager.cpp \
@@ -153,6 +155,8 @@ HEADERS += \
     $$PWD/src/application/log/LogLevel.h \
     $$PWD/src/application/log/LogFormatter.h \
     $$PWD/src/application/log/LogManager.h \
+    $$PWD/src/application/log/ThreeDDataLogger.h \
+    $$PWD/src/application/log/TrackingDataLogger.h \
     $$PWD/src/application/error/ErrorCode.h \
     $$PWD/src/application/error/ErrorManager.h \
     $$PWD/src/application/security/PermissionManager.h \

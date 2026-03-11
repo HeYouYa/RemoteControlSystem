@@ -513,7 +513,7 @@ void VideoDecoderWorker::decodeLoop()
             } else {
                 m_droppedFrames++;
                 
-                // ⭐ 检测连续解码错误，触发自动重连
+                // 检测连续解码错误，触发自动重连
                 if (m_consecutiveDecodeErrors >= m_maxConsecutiveErrors) {
                     qWarning() << "[VideoDecoderWorker] 连续解码失败" << m_consecutiveDecodeErrors 
                                << "帧，触发自动重连...";
@@ -664,7 +664,7 @@ QImage VideoDecoderWorker::convertFrameToImage(AVFrame* avFrame)
     QImage image(m_frameRGB->data[0], width, height,
                 m_frameRGB->linesize[0], QImage::Format_RGB888);
 
-    // ✅ 优化：只拷贝一次，后续使用隐式共享
+    // 只拷贝一次，后续使用隐式共享
     QImage result = image.copy();
 
     // 修复某些相机视频上下颠倒的问题
@@ -672,7 +672,7 @@ QImage VideoDecoderWorker::convertFrameToImage(AVFrame* avFrame)
         result = result.mirrored(false, false);  // 垂直翻转
     }
 
-    // ✅ 优化：detach确保数据独立，避免Qt信号传递时的拷贝
+    // detach确保数据独立，避免Qt信号传递时的拷贝
     result.detach();
 
     return result;
@@ -709,7 +709,7 @@ bool VideoDecoderWorker::reconnect()
         return false;
     }
     
-    // ⭐ 重连后跳过非关键帧，等待I帧
+    // 重连后跳过非关键帧，等待I帧
     qDebug() << "[VideoDecoderWorker] 等待关键帧(I帧)...";
     int skippedFrames = 0;
     const int maxSkipFrames = 100;  // 最多跳过100帧

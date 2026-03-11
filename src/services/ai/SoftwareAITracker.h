@@ -13,6 +13,7 @@
 #include <QTextStream>
 #include <atomic>
 #include "../../common/types/AITrackingTypes.h"
+#include "../../application/log/TrackingDataLogger.h"
 
 // Forward declarations for OpenCV types
 namespace cv {
@@ -396,29 +397,8 @@ private:
     mutable std::atomic<int> m_droppedFrameCount{0};
 
     // ========== 论文数据记录 ==========
-    /**
-     * @brief 跟踪数据记录结构
-     */
-    struct TrackingLogEntry {
-        qint64 timestamp_ms;      ///< 相对时间戳(ms)
-        float error_yaw_deg;      ///< Yaw角度误差(°)
-        float error_pitch_deg;    ///< Pitch角度误差(°)
-        float error_total_deg;    ///< 总角度误差(°)
-        float speed_pan;          ///< Pan速度命令
-        float speed_tilt;         ///< Tilt速度命令
-        float target_center_x;    ///< 目标中心X(像素)
-        float target_center_y;    ///< 目标中心Y(像素)
-        float gimbal_yaw;         ///< 云台Yaw角度(°)
-        float gimbal_pitch;       ///< 云台Pitch角度(°)
-        // ⭐ 新增：角速度反馈（用于速度标定）
-        float actual_yaw_vel;     ///< 实际Yaw角速度(°/s)
-        float actual_pitch_vel;   ///< 实际Pitch角速度(°/s)
-    };
-    
-    QVector<TrackingLogEntry> m_trackingLog;  ///< 跟踪数据日志
-    QElapsedTimer m_logStartTimer;            ///< 日志计时器
-    bool m_enableDataLogging = false;         ///< 是否启用数据记录
-    QString m_logFilePath;                    ///< 日志文件路径
+    TrackingDataLogger *m_dataLogger;         ///< 数据记录器
+    float m_lastFrameProcessingTime = 0.0f;  ///< 上一帧的处理时间（毫秒）
     
 public:
     /**
@@ -437,7 +417,7 @@ public:
     /**
      * @brief 获取当前记录的数据点数量
      */
-    int getLoggedDataCount() const { return m_trackingLog.size(); }
+    int getLoggedDataCount() const;
 
 private:
     mutable QMutex m_mutex;

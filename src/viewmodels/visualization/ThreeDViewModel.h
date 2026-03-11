@@ -5,8 +5,10 @@
 #include <QVariantMap>
 #include "ThreeDSceneAdapter.h"
 #include "AssimpModelLoader.h"
+#include "../../application/log/ThreeDDataLogger.h"
 #include <QTimer>
 #include <QMap>
+#include <QElapsedTimer>
 #include "../../common/types/CoreTypes.h"
 #include <Qt3DCore/QEntity>
 
@@ -63,6 +65,11 @@ public:
     Q_INVOKABLE QString getMotorAxis(int motorId) const;
     Q_INVOKABLE QString getMotorTransformType(int motorId) const;
     Q_INVOKABLE bool hasMotorMapping(int motorId) const;
+    
+    // 数据记录接口（用于论文实验）
+    Q_INVOKABLE void setDataLoggingEnabled(bool enable, const QString& filePath = QString());
+    Q_INVOKABLE int getLoggedDataCount() const;
+    Q_INVOKABLE void saveLoggedData();
 
 signals:
     void autoUpdateChanged();
@@ -98,13 +105,15 @@ private:
     QTimer m_flushTimer;
     QMap<int, double> m_pendingMotorPositions;     // motorId -> latest position
     QMap<int, double> m_lastAppliedPositions;       // motorId -> last applied position (用于死区检查)
+    QMap<int, QDateTime> m_lastUpdateTime;          // motorId -> 上次更新时间（用于强制更新检查）
     static constexpr double POSITION_DEADBAND = 0.1; // 位置变化死区（度），小于此值不更新模型
+    static constexpr int FORCE_UPDATE_INTERVAL_MS = 1000; // 强制更新间隔（毫秒），超过此时间即使变化小也更新
     
     // 运动高亮管理
     QMap<int, QTimer*> m_highlightTimers;  // motorId -> 高亮移除定时器（用于自动更新）
     QMap<int, QString> m_motorNodeNames;   // motorId -> nodeName (用于移除高亮)
     QMap<QString, QTimer*> m_nodeHighlightTimers;  // nodeName -> 高亮移除定时器（用于手动控制）
-    static constexpr int HIGHLIGHT_DURATION_MS = 500; // 运动停止后500ms移除高亮
+    static constexpr int HIGHLIGHT_DURATION_MS = 200; // 运动停止后200ms移除高亮
     
     // Assimp 模式下的电机-节点映射配置
     struct MotorNodeMapping {
@@ -113,10 +122,15 @@ private:
         QString axis;
         double scale;
         double offset;
-        QVector3D pivotOffset;  // 旋转中心偏移量（米），相对于localOrigin的偏移
     };
     QMap<int, MotorNodeMapping> m_motorNodeMappings;  // motorId -> 节点映射
     bool loadMotorNodeMappings(const QString &configPath);  // 加载映射配置
+    
+    // 数据记录器（用于论文实验）
+    ThreeDDataLogger* m_dataLogger;  ///< 3D数据记录器
+    QMap<quint8, QDateTime> m_motorReceiveTimes;  ///< 电机数据接收时间（用于记录）
+    QElapsedTimer m_fpsTimer;  ///< FPS计算定时器
+    int m_frameCount;  ///< 帧计数器（用于FPS计算）
 };
 
 } // namespace RCS

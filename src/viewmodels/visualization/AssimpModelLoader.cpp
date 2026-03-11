@@ -42,7 +42,21 @@ bool AssimpModelLoader::loadModel(const QString &filePath, Qt3DCore::QEntity *pa
         return false;
     }
 
+    if (m_rootDestroyedConnection) {
+        QObject::disconnect(m_rootDestroyedConnection);
+    }
+
     m_rootEntity = parentEntity;
+    m_rootDestroyedConnection = connect(parentEntity, &QObject::destroyed, this, [this]() {
+        m_rootEntity = nullptr;
+        m_nodeEntities.clear();
+        m_nodeTransforms.clear();
+        m_nodeInitialTransforms.clear();
+        m_nodeInitialMatrices.clear();
+        m_nodeMaterials.clear();
+        m_nodeOriginalDiffuse.clear();
+        m_nodeOriginalAmbient.clear();
+    });
     
     // 处理 qrc 路径
     QString actualPath = filePath;
@@ -117,7 +131,7 @@ bool AssimpModelLoader::loadModel(const QString &filePath, Qt3DCore::QEntity *pa
     qDebug() << "[AssimpLoader] ===== 开始构建节点层级 =====";
     processNode(scene->mRootNode, parentEntity, scene);
     qDebug() << "[AssimpLoader] ===== 节点层级构建完成，共" << m_nodeEntities.size() << "个节点 =====";
-    
+
     // 调试：检查 parentEntity 的子节点
     qDebug() << "[AssimpLoader] parentEntity 名称:" << parentEntity->objectName() 
              << " 子节点数:" << parentEntity->children().count();
@@ -147,7 +161,7 @@ void AssimpModelLoader::processNode(aiNode *node, Qt3DCore::QEntity *parentEntit
 
     QString nodeName = QString::fromUtf8(node->mName.C_Str());
     // 输出所有节点（调试用）
-    qDebug() << prefix << "节点:" << nodeName << "子节点数:" << node->mNumChildren << "网格数:" << node->mNumMeshes;
+//    qDebug() << prefix << "节点:" << nodeName << "子节点数:" << node->mNumChildren << "网格数:" << node->mNumMeshes;
 
     // 创建当前节点的 Entity
     Qt3DCore::QEntity *nodeEntity = new Qt3DCore::QEntity(parentEntity);
@@ -182,7 +196,7 @@ void AssimpModelLoader::processNode(aiNode *node, Qt3DCore::QEntity *parentEntit
 
     // 只输出 Pivot 节点的详细信息
     if (nodeName.startsWith("Pivot")) {
-        qDebug() << prefix << "  位置:" << position << "旋转:" << rotation;
+//        qDebug() << prefix << "  位置:" << position << "旋转:" << rotation;
     }
 
     // 处理该节点的所有网格
@@ -360,11 +374,17 @@ Qt3DCore::QEntity* AssimpModelLoader::createMeshEntity(aiMesh *mesh, const aiSce
 
 Qt3DCore::QTransform* AssimpModelLoader::getNodeTransform(const QString &nodeName) const
 {
+    if (!m_rootEntity) {
+        return nullptr;
+    }
     return m_nodeTransforms.value(nodeName, nullptr);
 }
 
 Qt3DCore::QEntity* AssimpModelLoader::getNodeEntity(const QString &nodeName) const
 {
+    if (!m_rootEntity) {
+        return nullptr;
+    }
     return m_nodeEntities.value(nodeName, nullptr);
 }
 
@@ -378,11 +398,14 @@ AssimpModelLoader::NodeInitialTransform AssimpModelLoader::getNodeInitialTransfo
     return m_nodeInitialTransforms.value(nodeName, {{0,0,0}, {0,0,0}, {1,1,1}});
 }
 
-void AssimpModelLoader::setNodeRotation(const QString &nodeName, const QString &axis, float angle, 
-                                       const QVector3D &pivotOffset)
+void AssimpModelLoader::setNodeRotation(const QString &nodeName, const QString &axis, float angle)
 {
+    if (!m_rootEntity) {
+        return;
+    }
     Qt3DCore::QTransform *transform = getNodeTransform(nodeName);
     if (!transform) {
+        qWarning() << "[AssimpLoader] setNodeRotation: 节点Transform不存在:" << nodeName;
         return;
     }
 
@@ -391,24 +414,8 @@ void AssimpModelLoader::setNodeRotation(const QString &nodeName, const QString &
     QMatrix4x4 originalMatrix = m_nodeInitialMatrices.value(nodeName);
     
     // 提取原始矩阵的平移部分（节点的局部原点位置，相对于父节点）
-    // 这个位置就是SolidWorks中设置的坐标系原点
+    // 这个位置就是SolidWorks中设置的坐标系原点，也是旋转中心
     QVector3D localOrigin = originalMatrix.column(3).toVector3D();
-    
-    // 应用旋转中心偏移量（如果有）
-    // pivotOffset是在节点的局部坐标系中的偏移量
-    QVector3D actualRotationCenter = localOrigin;
-    if (!pivotOffset.isNull()) {
-        // 将局部坐标系的偏移量转换到父节点坐标系
-        QMatrix4x4 rotationScaleMatrix = originalMatrix;
-        rotationScaleMatrix.setColumn(3, QVector4D(0, 0, 0, 1));
-        rotationScaleMatrix.setRow(3, QVector4D(0, 0, 0, 1));
-        
-        QVector4D pivotOffset4D(pivotOffset, 0.0f);
-        QVector4D worldPivotOffset4D = rotationScaleMatrix * pivotOffset4D;
-        QVector3D worldPivotOffset = worldPivotOffset4D.toVector3D();
-        
-        actualRotationCenter = localOrigin + worldPivotOffset;
-    }
     
     // 提取原始矩阵的旋转和缩放部分（左上3x3矩阵）
     // 这个矩阵定义了节点的局部坐标系方向（相对于父节点）
@@ -445,26 +452,6 @@ void AssimpModelLoader::setNodeRotation(const QString &nodeName, const QString &
         rotationAxis = localZ;
     } else {
         return; // 无效轴
-    }
-    
-    // 调试信息：打印节点的坐标系信息
-    static QSet<QString> debuggedNodes;
-    if (!debuggedNodes.contains(nodeName)) {
-        Qt3DCore::QEntity *entity = m_nodeEntities.value(nodeName);
-        QString parentName = entity && entity->parentEntity() ? entity->parentEntity()->objectName() : "Root";
-        qDebug() << "[AssimpLoader] ===== 节点" << nodeName << "的坐标系信息 =====";
-        qDebug() << "  父节点:" << parentName;
-        qDebug() << "  局部原点位置（localOrigin）:" << localOrigin << "<-- SolidWorks零件原点位置";
-        if (!pivotOffset.isNull()) {
-            qDebug() << "  旋转中心偏移量（pivotOffset）:" << pivotOffset << "(局部坐标系)";
-        }
-        qDebug() << "  实际旋转中心:" << actualRotationCenter << "<-- 用于旋转的中心点";
-        qDebug() << "  局部X轴:" << localX;
-        qDebug() << "  局部Y轴:" << localY;
-        qDebug() << "  局部Z轴:" << localZ;
-        qDebug() << "  选择的旋转轴:" << realAxis << "->" << rotationAxis;
-        qDebug() << "[AssimpLoader] ==========================================";
-        debuggedNodes.insert(nodeName);
     }
     
     // 在Qt3D中，Transform矩阵表示相对于父节点的变换
@@ -506,14 +493,14 @@ void AssimpModelLoader::setNodeRotation(const QString &nodeName, const QString &
     newRotation.rotate(rotationQuat);
     
     // 创建平移矩阵（相对于父节点）
-    // 使用actualRotationCenter而不是localOrigin，这样可以支持旋转中心偏移
+    // 围绕localOrigin旋转
     QMatrix4x4 translateToOrigin;
-    translateToOrigin.translate(-actualRotationCenter);
+    translateToOrigin.translate(-localOrigin);
     
     QMatrix4x4 translateBack;
-    translateBack.translate(actualRotationCenter);
+    translateBack.translate(localOrigin);
     
-    // 组合：围绕actualRotationCenter旋转，然后应用原始的旋转和缩放
+    // 组合：围绕localOrigin旋转，然后应用原始的旋转和缩放
     // 新矩阵 = T * R_new * T^(-1) * (R * S)
     // 由于矩阵乘法从右到左，我们需要：translateBack * newRotation * translateToOrigin * localRotationScale
     QMatrix4x4 newRotationScale = translateBack * newRotation * translateToOrigin * localRotationScale;
@@ -527,8 +514,12 @@ void AssimpModelLoader::setNodeRotation(const QString &nodeName, const QString &
 
 void AssimpModelLoader::setNodeTranslation(const QString &nodeName, const QString &axis, float offset)
 {
+    if (!m_rootEntity) {
+        return;
+    }
     Qt3DCore::QTransform *transform = getNodeTransform(nodeName);
     if (!transform) {
+        qWarning() << "[AssimpLoader] setNodeTranslation: 节点Transform不存在:" << nodeName;
         return;
     }
 
@@ -573,23 +564,15 @@ void AssimpModelLoader::setNodeTranslation(const QString &nodeName, const QStrin
 
 void AssimpModelLoader::setNodeHighlighted(const QString &nodeName, bool highlighted)
 {
-    qDebug() << "[AssimpLoader] ===== setNodeHighlighted 开始 =====";
-    qDebug() << "[AssimpLoader] 节点名称:" << nodeName << "高亮:" << highlighted;
-    qDebug() << "[AssimpLoader] 已知节点数:" << m_nodeEntities.size();
-    
+    if (!m_rootEntity) {
+        return;
+    }
     // 查找该节点及其所有子节点的材质
     Qt3DCore::QEntity *nodeEntity = m_nodeEntities.value(nodeName);
     if (!nodeEntity) {
         qWarning() << "[AssimpLoader] setNodeHighlighted: 节点不存在:" << nodeName;
-        qDebug() << "[AssimpLoader] 可用节点列表:";
-        for (auto it = m_nodeEntities.begin(); it != m_nodeEntities.end(); ++it) {
-            qDebug() << "  -" << it.key();
-        }
         return;
     }
-    
-    qDebug() << "[AssimpLoader] 找到节点实体:" << nodeEntity->objectName() 
-             << "子节点数:" << nodeEntity->children().count();
     
     // 递归查找所有子节点的材质
     QList<Qt3DExtras::QPhongMaterial*> materials;
@@ -603,8 +586,6 @@ void AssimpModelLoader::setNodeHighlighted(const QString &nodeName, bool highlig
         
         // 查找该实体的材质组件
         QVector<Qt3DCore::QComponent*> components = entity->components();
-        qDebug() << "[AssimpLoader] 检查实体:" << entity->objectName() 
-                 << "组件数:" << components.size();
         
         for (auto *component : components) {
             if (auto *material = qobject_cast<Qt3DExtras::QPhongMaterial*>(component)) {
@@ -615,11 +596,6 @@ void AssimpModelLoader::setNodeHighlighted(const QString &nodeName, bool highlig
                 if (!m_nodeOriginalDiffuse.contains(materialKey)) {
                     m_nodeOriginalDiffuse[materialKey] = material->diffuse();
                     m_nodeOriginalAmbient[materialKey] = material->ambient();
-                    qDebug() << "[AssimpLoader] 找到材质并保存原始颜色:" << materialKey 
-                             << "diffuse:" << material->diffuse() 
-                             << "ambient:" << material->ambient();
-                } else {
-                    qDebug() << "[AssimpLoader] 材质已存在:" << materialKey;
                 }
             }
         }
@@ -632,15 +608,10 @@ void AssimpModelLoader::setNodeHighlighted(const QString &nodeName, bool highlig
         }
     }
     
-    qDebug() << "[AssimpLoader] 检查了" << checkedCount << "个实体";
-    
     if (materials.isEmpty()) {
         qWarning() << "[AssimpLoader] setNodeHighlighted: 节点" << nodeName << "没有找到材质";
         return;
     }
-    
-    qDebug() << "[AssimpLoader] setNodeHighlighted: 节点" << nodeName 
-             << (highlighted ? "高亮" : "取消高亮") << "找到" << materials.size() << "个材质";
     
     // 应用或移除高亮
     int index = 0;
@@ -654,21 +625,15 @@ void AssimpModelLoader::setNodeHighlighted(const QString &nodeName, bool highlig
             material->setAmbient(QColor(200, 150, 0));  // 环境光也增强
             material->setSpecular(QColor(255, 255, 200));
             material->setShininess(100.0f);
-            qDebug() << "[AssimpLoader] 应用高亮到材质" << index << "颜色:" << highlightColor;
         } else {
             // 恢复原始颜色
             if (m_nodeOriginalDiffuse.contains(materialKey)) {
                 material->setDiffuse(m_nodeOriginalDiffuse[materialKey]);
                 material->setAmbient(m_nodeOriginalAmbient[materialKey]);
-                qDebug() << "[AssimpLoader] 恢复材质" << index << "原始颜色";
             }
         }
     }
-    
-    qDebug() << "[AssimpLoader] ===== setNodeHighlighted 完成 =====";
 }
-
-// collectNodeMaterials 函数已移除，改为在 setNodeHighlighted 中实时查找材质
 
 void AssimpModelLoader::debugPrintNodeTree() const
 {

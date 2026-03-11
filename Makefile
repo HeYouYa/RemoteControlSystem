@@ -40,7 +40,7 @@ DISTNAME      = RemoteControlSystem_V22.0.0
 DISTDIR = /home/vip/Qt_project/RemoteControlSystem_V2/build/release/obj/RemoteControlSystem_V22.0.0
 LINK          = g++
 LFLAGS        = -Wl,-O1 -Wl,-rpath-link,/usr/lib/x86_64-linux-gnu
-LIBS          = $(SUBLIBS) -lavformat -lavcodec -lavutil -lswscale -lopencv_stitching -lopencv_alphamat -lopencv_aruco -lopencv_barcode -lopencv_bgsegm -lopencv_bioinspired -lopencv_ccalib -lopencv_dnn_objdetect -lopencv_dnn_superres -lopencv_dpm -lopencv_face -lopencv_freetype -lopencv_fuzzy -lopencv_hdf -lopencv_hfs -lopencv_img_hash -lopencv_intensity_transform -lopencv_line_descriptor -lopencv_mcc -lopencv_quality -lopencv_rapid -lopencv_reg -lopencv_rgbd -lopencv_saliency -lopencv_shape -lopencv_stereo -lopencv_structured_light -lopencv_phase_unwrapping -lopencv_superres -lopencv_optflow -lopencv_surface_matching -lopencv_tracking -lopencv_highgui -lopencv_datasets -lopencv_text -lopencv_plot -lopencv_ml -lopencv_videostab -lopencv_videoio -lopencv_viz -lopencv_wechat_qrcode -lopencv_ximgproc -lopencv_video -lopencv_xobjdetect -lopencv_objdetect -lopencv_calib3d -lopencv_imgcodecs -lopencv_features2d -lopencv_dnn -lopencv_flann -lopencv_xphoto -lopencv_photo -lopencv_imgproc -lopencv_core /usr/lib/x86_64-linux-gnu/libQt5Charts.so /usr/lib/x86_64-linux-gnu/libQt5Widgets.so /usr/lib/x86_64-linux-gnu/libQt5QuickControls2.so /usr/lib/x86_64-linux-gnu/libQt5Quick.so /usr/lib/x86_64-linux-gnu/libQt53DExtras.so /usr/lib/x86_64-linux-gnu/libQt53DRender.so /usr/lib/x86_64-linux-gnu/libQt53DInput.so /usr/lib/x86_64-linux-gnu/libQt53DLogic.so /usr/lib/x86_64-linux-gnu/libQt53DCore.so /usr/lib/x86_64-linux-gnu/libQt5Gui.so /usr/lib/x86_64-linux-gnu/libQt5QmlModels.so /usr/lib/x86_64-linux-gnu/libQt5Qml.so /usr/lib/x86_64-linux-gnu/libQt5Network.so /usr/lib/x86_64-linux-gnu/libQt5SerialPort.so /usr/lib/x86_64-linux-gnu/libQt5Sql.so /usr/lib/x86_64-linux-gnu/libQt5Concurrent.so /usr/lib/x86_64-linux-gnu/libQt5Core.so -lGL -lpthread   
+LIBS          = $(SUBLIBS) -lavformat -lavcodec -lavutil -lswscale -lassimp -lopencv_stitching -lopencv_alphamat -lopencv_aruco -lopencv_barcode -lopencv_bgsegm -lopencv_bioinspired -lopencv_ccalib -lopencv_dnn_objdetect -lopencv_dnn_superres -lopencv_dpm -lopencv_face -lopencv_freetype -lopencv_fuzzy -lopencv_hdf -lopencv_hfs -lopencv_img_hash -lopencv_intensity_transform -lopencv_line_descriptor -lopencv_mcc -lopencv_quality -lopencv_rapid -lopencv_reg -lopencv_rgbd -lopencv_saliency -lopencv_shape -lopencv_stereo -lopencv_structured_light -lopencv_phase_unwrapping -lopencv_superres -lopencv_optflow -lopencv_surface_matching -lopencv_tracking -lopencv_highgui -lopencv_datasets -lopencv_text -lopencv_plot -lopencv_ml -lopencv_videostab -lopencv_videoio -lopencv_viz -lopencv_wechat_qrcode -lopencv_ximgproc -lopencv_video -lopencv_xobjdetect -lopencv_objdetect -lopencv_calib3d -lopencv_imgcodecs -lopencv_features2d -lopencv_dnn -lopencv_flann -lopencv_xphoto -lopencv_photo -lopencv_imgproc -lopencv_core /usr/lib/x86_64-linux-gnu/libQt5Charts.so /usr/lib/x86_64-linux-gnu/libQt5Widgets.so /usr/lib/x86_64-linux-gnu/libQt5QuickControls2.so /usr/lib/x86_64-linux-gnu/libQt5Quick.so /usr/lib/x86_64-linux-gnu/libQt53DExtras.so /usr/lib/x86_64-linux-gnu/libQt53DRender.so /usr/lib/x86_64-linux-gnu/libQt53DInput.so /usr/lib/x86_64-linux-gnu/libQt53DLogic.so /usr/lib/x86_64-linux-gnu/libQt53DCore.so /usr/lib/x86_64-linux-gnu/libQt5Gui.so /usr/lib/x86_64-linux-gnu/libQt5QmlModels.so /usr/lib/x86_64-linux-gnu/libQt5Qml.so /usr/lib/x86_64-linux-gnu/libQt5Network.so /usr/lib/x86_64-linux-gnu/libQt5SerialPort.so /usr/lib/x86_64-linux-gnu/libQt5Sql.so /usr/lib/x86_64-linux-gnu/libQt5Concurrent.so /usr/lib/x86_64-linux-gnu/libQt5Core.so -lGL -lpthread   
 AR            = ar cqs
 RANLIB        = 
 SED           = sed
@@ -64,6 +64,8 @@ SOURCES       = src/main.cpp \
 		src/application/config/ConfigurationManager.cpp \
 		src/application/log/LogFormatter.cpp \
 		src/application/log/LogManager.cpp \
+		src/application/log/ThreeDDataLogger.cpp \
+		src/application/log/TrackingDataLogger.cpp \
 		src/application/error/ErrorCode.cpp \
 		src/application/error/ErrorManager.cpp \
 		src/application/security/PermissionManager.cpp \
@@ -105,13 +107,14 @@ SOURCES       = src/main.cpp \
 		src/viewmodels/auth/LoginViewModel.cpp \
 		src/viewmodels/root/RootViewModel.cpp \
 		src/viewmodels/factory/ViewModelFactory.cpp \
-		src/viewmodels/UserManagementViewModel.cpp \
-		src/viewmodels/LogViewModel.cpp \
-		src/viewmodels/SystemStateViewModel.cpp \
-		src/viewmodels/ThreeDSceneAdapter.cpp \
-		src/viewmodels/ThreeDViewModel.cpp \
-		src/viewmodels/VideoImageProvider.cpp \
-		src/viewmodels/OperationViewModel.cpp \
+		src/viewmodels/system/UserManagementViewModel.cpp \
+		src/viewmodels/system/LogViewModel.cpp \
+		src/viewmodels/system/SystemStateViewModel.cpp \
+		src/viewmodels/system/OperationViewModel.cpp \
+		src/viewmodels/visualization/ThreeDSceneAdapter.cpp \
+		src/viewmodels/visualization/AssimpModelLoader.cpp \
+		src/viewmodels/visualization/ThreeDViewModel.cpp \
+		src/viewmodels/testing/VideoImageProvider.cpp \
 		src/infrastructure/input/JoystickHardware.cpp \
 		src/viewmodels/communication/SerialPortsViewModel.cpp \
 		src/viewmodels/communication/UdpConnectionsViewModel.cpp \
@@ -132,6 +135,8 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_ServiceLifecycleManager.cpp \
 		build/release/moc/moc_ConfigurationManager.cpp \
 		build/release/moc/moc_LogManager.cpp \
+		build/release/moc/moc_ThreeDDataLogger.cpp \
+		build/release/moc/moc_TrackingDataLogger.cpp \
 		build/release/moc/moc_ErrorManager.cpp \
 		build/release/moc/moc_PermissionManager.cpp \
 		build/release/moc/moc_BaseEvent.cpp \
@@ -175,9 +180,10 @@ SOURCES       = src/main.cpp \
 		build/release/moc/moc_UserManagementViewModel.cpp \
 		build/release/moc/moc_LogViewModel.cpp \
 		build/release/moc/moc_SystemStateViewModel.cpp \
-		build/release/moc/moc_ThreeDSceneAdapter.cpp \
-		build/release/moc/moc_ThreeDViewModel.cpp \
 		build/release/moc/moc_OperationViewModel.cpp \
+		build/release/moc/moc_ThreeDSceneAdapter.cpp \
+		build/release/moc/moc_AssimpModelLoader.cpp \
+		build/release/moc/moc_ThreeDViewModel.cpp \
 		build/release/moc/moc_JoystickHardware.cpp \
 		build/release/moc/moc_SerialPortsViewModel.cpp \
 		build/release/moc/moc_UdpConnectionsViewModel.cpp \
@@ -203,6 +209,8 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/ConfigurationManager.o \
 		build/release/obj/LogFormatter.o \
 		build/release/obj/LogManager.o \
+		build/release/obj/ThreeDDataLogger.o \
+		build/release/obj/TrackingDataLogger.o \
 		build/release/obj/ErrorCode.o \
 		build/release/obj/ErrorManager.o \
 		build/release/obj/PermissionManager.o \
@@ -247,10 +255,11 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/UserManagementViewModel.o \
 		build/release/obj/LogViewModel.o \
 		build/release/obj/SystemStateViewModel.o \
+		build/release/obj/OperationViewModel.o \
 		build/release/obj/ThreeDSceneAdapter.o \
+		build/release/obj/AssimpModelLoader.o \
 		build/release/obj/ThreeDViewModel.o \
 		build/release/obj/VideoImageProvider.o \
-		build/release/obj/OperationViewModel.o \
 		build/release/obj/JoystickHardware.o \
 		build/release/obj/SerialPortsViewModel.o \
 		build/release/obj/UdpConnectionsViewModel.o \
@@ -272,6 +281,8 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_ServiceLifecycleManager.o \
 		build/release/obj/moc_ConfigurationManager.o \
 		build/release/obj/moc_LogManager.o \
+		build/release/obj/moc_ThreeDDataLogger.o \
+		build/release/obj/moc_TrackingDataLogger.o \
 		build/release/obj/moc_ErrorManager.o \
 		build/release/obj/moc_PermissionManager.o \
 		build/release/obj/moc_BaseEvent.o \
@@ -315,9 +326,10 @@ OBJECTS       = build/release/obj/main.o \
 		build/release/obj/moc_UserManagementViewModel.o \
 		build/release/obj/moc_LogViewModel.o \
 		build/release/obj/moc_SystemStateViewModel.o \
-		build/release/obj/moc_ThreeDSceneAdapter.o \
-		build/release/obj/moc_ThreeDViewModel.o \
 		build/release/obj/moc_OperationViewModel.o \
+		build/release/obj/moc_ThreeDSceneAdapter.o \
+		build/release/obj/moc_AssimpModelLoader.o \
+		build/release/obj/moc_ThreeDViewModel.o \
 		build/release/obj/moc_JoystickHardware.o \
 		build/release/obj/moc_SerialPortsViewModel.o \
 		build/release/obj/moc_UdpConnectionsViewModel.o \
@@ -453,6 +465,8 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/application/log/LogLevel.h \
 		src/application/log/LogFormatter.h \
 		src/application/log/LogManager.h \
+		src/application/log/ThreeDDataLogger.h \
+		src/application/log/TrackingDataLogger.h \
 		src/application/error/ErrorCode.h \
 		src/application/error/ErrorManager.h \
 		src/application/security/PermissionManager.h \
@@ -506,13 +520,14 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/viewmodels/auth/LoginViewModel.h \
 		src/viewmodels/root/RootViewModel.h \
 		src/viewmodels/factory/ViewModelFactory.h \
-		src/viewmodels/UserManagementViewModel.h \
-		src/viewmodels/LogViewModel.h \
-		src/viewmodels/SystemStateViewModel.h \
-		src/viewmodels/ThreeDSceneAdapter.h \
-		src/viewmodels/ThreeDViewModel.h \
-		src/viewmodels/VideoImageProvider.h \
-		src/viewmodels/OperationViewModel.h \
+		src/viewmodels/system/UserManagementViewModel.h \
+		src/viewmodels/system/LogViewModel.h \
+		src/viewmodels/system/SystemStateViewModel.h \
+		src/viewmodels/system/OperationViewModel.h \
+		src/viewmodels/visualization/ThreeDSceneAdapter.h \
+		src/viewmodels/visualization/AssimpModelLoader.h \
+		src/viewmodels/visualization/ThreeDViewModel.h \
+		src/viewmodels/testing/VideoImageProvider.h \
 		src/infrastructure/input/JoystickHardware.h \
 		src/viewmodels/communication/SerialPortsViewModel.h \
 		src/viewmodels/communication/UdpConnectionsViewModel.h \
@@ -537,6 +552,8 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/application/config/ConfigurationManager.cpp \
 		src/application/log/LogFormatter.cpp \
 		src/application/log/LogManager.cpp \
+		src/application/log/ThreeDDataLogger.cpp \
+		src/application/log/TrackingDataLogger.cpp \
 		src/application/error/ErrorCode.cpp \
 		src/application/error/ErrorManager.cpp \
 		src/application/security/PermissionManager.cpp \
@@ -578,13 +595,14 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/spec_pre.prf \
 		src/viewmodels/auth/LoginViewModel.cpp \
 		src/viewmodels/root/RootViewModel.cpp \
 		src/viewmodels/factory/ViewModelFactory.cpp \
-		src/viewmodels/UserManagementViewModel.cpp \
-		src/viewmodels/LogViewModel.cpp \
-		src/viewmodels/SystemStateViewModel.cpp \
-		src/viewmodels/ThreeDSceneAdapter.cpp \
-		src/viewmodels/ThreeDViewModel.cpp \
-		src/viewmodels/VideoImageProvider.cpp \
-		src/viewmodels/OperationViewModel.cpp \
+		src/viewmodels/system/UserManagementViewModel.cpp \
+		src/viewmodels/system/LogViewModel.cpp \
+		src/viewmodels/system/SystemStateViewModel.cpp \
+		src/viewmodels/system/OperationViewModel.cpp \
+		src/viewmodels/visualization/ThreeDSceneAdapter.cpp \
+		src/viewmodels/visualization/AssimpModelLoader.cpp \
+		src/viewmodels/visualization/ThreeDViewModel.cpp \
+		src/viewmodels/testing/VideoImageProvider.cpp \
 		src/infrastructure/input/JoystickHardware.cpp \
 		src/viewmodels/communication/SerialPortsViewModel.cpp \
 		src/viewmodels/communication/UdpConnectionsViewModel.cpp \
@@ -855,8 +873,8 @@ distdir: FORCE
 	$(COPY_FILE) --parents $(DIST) $(DISTDIR)/
 	$(COPY_FILE) --parents resources/qml.qrc $(DISTDIR)/
 	$(COPY_FILE) --parents /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp $(DISTDIR)/
-	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/event/EventBus.h src/core/CoreArchitecture.h src/application/bootstrap/ApplicationBootstrap.h src/application/lifecycle/ServiceLifecycleManager.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/error/ErrorCode.h src/application/error/ErrorManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseEvent.h src/common/base/BaseService.h src/viewmodels/base/BaseViewModel.h src/viewmodels/base/BaseMultiDeviceViewModel.h src/common/interfaces/IEvent.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/communication/UdpConnectionInstance.h src/services/device/MotorService.h src/services/device/CylinderService.h src/services/device/CameraService.h src/services/device/camera/GimbalController.h src/services/device/camera/VideoStreamController.h src/services/device/camera/GimbalLimits.h src/services/device/camera/CoordinateTransform.h src/services/device/camera/CameraResponseParser.h src/services/device/camera/CameraCommandController.h src/services/device/camera/CameraTrackingController.h src/services/device/camera/CameraConnectionController.h src/services/device/workers/VideoDecoderWorker.h src/services/device/workers/VideoEncoderTask.h src/services/user/UserService.h src/services/input/JoystickService.h src/services/ai/AITrackingService.h src/services/ai/HardwareAITracker.h src/services/ai/SoftwareAITracker.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/udp/UdpManager.h src/infrastructure/database/UserRepository.h src/infrastructure/database/LogRepository.h src/infrastructure/database/DatabaseUtils.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/domain/devices/ai/codecs/AITrackingCodec.h src/domain/devices/trajectory/codecs/TrajectoryCodec.h src/common/types/AITrackingTypes.h src/events/ConfigEvents.h src/events/UserEvents.h src/events/LogEvents.h src/viewmodels/testing/SerialTestViewModel.h src/viewmodels/testing/MotorTestViewModel.h src/viewmodels/testing/CylinderTestViewModel.h src/viewmodels/testing/CameraTestViewModel.h src/viewmodels/testing/DeviceConfigTestViewModel.h src/viewmodels/auth/LoginViewModel.h src/viewmodels/root/RootViewModel.h src/viewmodels/factory/ViewModelFactory.h src/viewmodels/UserManagementViewModel.h src/viewmodels/LogViewModel.h src/viewmodels/SystemStateViewModel.h src/viewmodels/ThreeDSceneAdapter.h src/viewmodels/ThreeDViewModel.h src/viewmodels/VideoImageProvider.h src/viewmodels/OperationViewModel.h src/infrastructure/input/JoystickHardware.h src/viewmodels/communication/SerialPortsViewModel.h src/viewmodels/communication/UdpConnectionsViewModel.h src/viewmodels/communication/CommunicationStatusViewModel.h src/viewmodels/communication/ConnectionManagerViewModel.h src/viewmodels/devices/DeviceStatusViewModel.h src/viewmodels/devices/MotorsViewModel.h src/viewmodels/devices/CylindersViewModel.h src/viewmodels/devices/CamerasViewModel.h src/viewmodels/devices/JoysticksViewModel.h src/viewmodels/configuration/DeviceConfigViewModel.h src/viewmodels/operation/ManualModeViewModel.h src/viewmodels/operation/AutoModeViewModel.h $(DISTDIR)/
-	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/event/EventBus.cpp src/core/CoreArchitecture.cpp src/common/base/BaseService.cpp src/viewmodels/base/BaseViewModel.cpp src/viewmodels/base/BaseMultiDeviceViewModel.cpp src/application/bootstrap/ApplicationBootstrap.cpp src/application/lifecycle/ServiceLifecycleManager.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/communication/UdpConnectionInstance.cpp src/services/device/MotorService.cpp src/services/device/CylinderService.cpp src/services/device/CameraService.cpp src/services/device/camera/GimbalController.cpp src/services/device/camera/VideoStreamController.cpp src/services/device/camera/CameraResponseParser.cpp src/services/device/camera/CameraCommandController.cpp src/services/device/camera/CameraTrackingController.cpp src/services/device/camera/CameraConnectionController.cpp src/services/device/workers/VideoDecoderWorker.cpp src/services/device/workers/VideoEncoderTask.cpp src/services/user/UserService.cpp src/services/input/JoystickService.cpp src/services/ai/AITrackingService.cpp src/services/ai/HardwareAITracker.cpp src/services/ai/SoftwareAITracker.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/udp/UdpManager.cpp src/infrastructure/database/UserRepository.cpp src/infrastructure/database/LogRepository.cpp src/infrastructure/database/DatabaseUtils.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/domain/devices/ai/codecs/AITrackingCodec.cpp src/domain/devices/trajectory/codecs/TrajectoryCodec.cpp src/viewmodels/testing/SerialTestViewModel.cpp src/viewmodels/testing/MotorTestViewModel.cpp src/viewmodels/testing/CylinderTestViewModel.cpp src/viewmodels/testing/CameraTestViewModel.cpp src/viewmodels/testing/DeviceConfigTestViewModel.cpp src/viewmodels/auth/LoginViewModel.cpp src/viewmodels/root/RootViewModel.cpp src/viewmodels/factory/ViewModelFactory.cpp src/viewmodels/UserManagementViewModel.cpp src/viewmodels/LogViewModel.cpp src/viewmodels/SystemStateViewModel.cpp src/viewmodels/ThreeDSceneAdapter.cpp src/viewmodels/ThreeDViewModel.cpp src/viewmodels/VideoImageProvider.cpp src/viewmodels/OperationViewModel.cpp src/infrastructure/input/JoystickHardware.cpp src/viewmodels/communication/SerialPortsViewModel.cpp src/viewmodels/communication/UdpConnectionsViewModel.cpp src/viewmodels/communication/CommunicationStatusViewModel.cpp src/viewmodels/communication/ConnectionManagerViewModel.cpp src/viewmodels/devices/DeviceStatusViewModel.cpp src/viewmodels/devices/MotorsViewModel.cpp src/viewmodels/devices/CylindersViewModel.cpp src/viewmodels/devices/CamerasViewModel.cpp src/viewmodels/devices/JoysticksViewModel.cpp src/viewmodels/configuration/DeviceConfigViewModel.cpp src/viewmodels/operation/ManualModeViewModel.cpp src/viewmodels/operation/AutoModeViewModel.cpp $(DISTDIR)/
+	$(COPY_FILE) --parents src/core/container/ServiceContainer.h src/core/event/EventBus.h src/core/CoreArchitecture.h src/application/bootstrap/ApplicationBootstrap.h src/application/lifecycle/ServiceLifecycleManager.h src/application/config/ConfigurationManager.h src/application/config/DefaultConfigs.h src/application/log/LogLevel.h src/application/log/LogFormatter.h src/application/log/LogManager.h src/application/log/ThreeDDataLogger.h src/application/log/TrackingDataLogger.h src/application/error/ErrorCode.h src/application/error/ErrorManager.h src/application/security/PermissionManager.h src/common/types/CoreTypes.h src/common/base/BaseEvent.h src/common/base/BaseService.h src/viewmodels/base/BaseViewModel.h src/viewmodels/base/BaseMultiDeviceViewModel.h src/common/interfaces/IEvent.h src/services/communication/CommunicationService.h src/services/communication/SerialConnectionInstance.h src/services/communication/UdpConnectionInstance.h src/services/device/MotorService.h src/services/device/CylinderService.h src/services/device/CameraService.h src/services/device/camera/GimbalController.h src/services/device/camera/VideoStreamController.h src/services/device/camera/GimbalLimits.h src/services/device/camera/CoordinateTransform.h src/services/device/camera/CameraResponseParser.h src/services/device/camera/CameraCommandController.h src/services/device/camera/CameraTrackingController.h src/services/device/camera/CameraConnectionController.h src/services/device/workers/VideoDecoderWorker.h src/services/device/workers/VideoEncoderTask.h src/services/user/UserService.h src/services/input/JoystickService.h src/services/ai/AITrackingService.h src/services/ai/HardwareAITracker.h src/services/ai/SoftwareAITracker.h src/infrastructure/serialport/SerialPortManager.h src/infrastructure/serialport/MessageProtocol.h src/infrastructure/udp/UdpManager.h src/infrastructure/database/UserRepository.h src/infrastructure/database/LogRepository.h src/infrastructure/database/DatabaseUtils.h src/domain/devices/camera/codecs/CameraCodec.h src/domain/devices/motor/codecs/MotorCodec.h src/domain/devices/cylinder/codecs/CylinderCodec.h src/domain/devices/ai/codecs/AITrackingCodec.h src/domain/devices/trajectory/codecs/TrajectoryCodec.h src/common/types/AITrackingTypes.h src/events/ConfigEvents.h src/events/UserEvents.h src/events/LogEvents.h src/viewmodels/testing/SerialTestViewModel.h src/viewmodels/testing/MotorTestViewModel.h src/viewmodels/testing/CylinderTestViewModel.h src/viewmodels/testing/CameraTestViewModel.h src/viewmodels/testing/DeviceConfigTestViewModel.h src/viewmodels/auth/LoginViewModel.h src/viewmodels/root/RootViewModel.h src/viewmodels/factory/ViewModelFactory.h src/viewmodels/system/UserManagementViewModel.h src/viewmodels/system/LogViewModel.h src/viewmodels/system/SystemStateViewModel.h src/viewmodels/system/OperationViewModel.h src/viewmodels/visualization/ThreeDSceneAdapter.h src/viewmodels/visualization/AssimpModelLoader.h src/viewmodels/visualization/ThreeDViewModel.h src/viewmodels/testing/VideoImageProvider.h src/infrastructure/input/JoystickHardware.h src/viewmodels/communication/SerialPortsViewModel.h src/viewmodels/communication/UdpConnectionsViewModel.h src/viewmodels/communication/CommunicationStatusViewModel.h src/viewmodels/communication/ConnectionManagerViewModel.h src/viewmodels/devices/DeviceStatusViewModel.h src/viewmodels/devices/MotorsViewModel.h src/viewmodels/devices/CylindersViewModel.h src/viewmodels/devices/CamerasViewModel.h src/viewmodels/devices/JoysticksViewModel.h src/viewmodels/configuration/DeviceConfigViewModel.h src/viewmodels/operation/ManualModeViewModel.h src/viewmodels/operation/AutoModeViewModel.h $(DISTDIR)/
+	$(COPY_FILE) --parents src/main.cpp src/core/container/ServiceContainer.cpp src/core/event/EventBus.cpp src/core/CoreArchitecture.cpp src/common/base/BaseService.cpp src/viewmodels/base/BaseViewModel.cpp src/viewmodels/base/BaseMultiDeviceViewModel.cpp src/application/bootstrap/ApplicationBootstrap.cpp src/application/lifecycle/ServiceLifecycleManager.cpp src/application/config/ConfigurationManager.cpp src/application/log/LogFormatter.cpp src/application/log/LogManager.cpp src/application/log/ThreeDDataLogger.cpp src/application/log/TrackingDataLogger.cpp src/application/error/ErrorCode.cpp src/application/error/ErrorManager.cpp src/application/security/PermissionManager.cpp src/services/communication/CommunicationService.cpp src/services/communication/SerialConnectionInstance.cpp src/services/communication/UdpConnectionInstance.cpp src/services/device/MotorService.cpp src/services/device/CylinderService.cpp src/services/device/CameraService.cpp src/services/device/camera/GimbalController.cpp src/services/device/camera/VideoStreamController.cpp src/services/device/camera/CameraResponseParser.cpp src/services/device/camera/CameraCommandController.cpp src/services/device/camera/CameraTrackingController.cpp src/services/device/camera/CameraConnectionController.cpp src/services/device/workers/VideoDecoderWorker.cpp src/services/device/workers/VideoEncoderTask.cpp src/services/user/UserService.cpp src/services/input/JoystickService.cpp src/services/ai/AITrackingService.cpp src/services/ai/HardwareAITracker.cpp src/services/ai/SoftwareAITracker.cpp src/infrastructure/serialport/SerialPortManager.cpp src/infrastructure/serialport/MessageProtocol.cpp src/infrastructure/udp/UdpManager.cpp src/infrastructure/database/UserRepository.cpp src/infrastructure/database/LogRepository.cpp src/infrastructure/database/DatabaseUtils.cpp src/domain/devices/camera/codecs/CameraCodec.cpp src/domain/devices/motor/codecs/MotorCodec.cpp src/domain/devices/cylinder/codecs/CylinderCodec.cpp src/domain/devices/ai/codecs/AITrackingCodec.cpp src/domain/devices/trajectory/codecs/TrajectoryCodec.cpp src/viewmodels/testing/SerialTestViewModel.cpp src/viewmodels/testing/MotorTestViewModel.cpp src/viewmodels/testing/CylinderTestViewModel.cpp src/viewmodels/testing/CameraTestViewModel.cpp src/viewmodels/testing/DeviceConfigTestViewModel.cpp src/viewmodels/auth/LoginViewModel.cpp src/viewmodels/root/RootViewModel.cpp src/viewmodels/factory/ViewModelFactory.cpp src/viewmodels/system/UserManagementViewModel.cpp src/viewmodels/system/LogViewModel.cpp src/viewmodels/system/SystemStateViewModel.cpp src/viewmodels/system/OperationViewModel.cpp src/viewmodels/visualization/ThreeDSceneAdapter.cpp src/viewmodels/visualization/AssimpModelLoader.cpp src/viewmodels/visualization/ThreeDViewModel.cpp src/viewmodels/testing/VideoImageProvider.cpp src/infrastructure/input/JoystickHardware.cpp src/viewmodels/communication/SerialPortsViewModel.cpp src/viewmodels/communication/UdpConnectionsViewModel.cpp src/viewmodels/communication/CommunicationStatusViewModel.cpp src/viewmodels/communication/ConnectionManagerViewModel.cpp src/viewmodels/devices/DeviceStatusViewModel.cpp src/viewmodels/devices/MotorsViewModel.cpp src/viewmodels/devices/CylindersViewModel.cpp src/viewmodels/devices/CamerasViewModel.cpp src/viewmodels/devices/JoysticksViewModel.cpp src/viewmodels/configuration/DeviceConfigViewModel.cpp src/viewmodels/operation/ManualModeViewModel.cpp src/viewmodels/operation/AutoModeViewModel.cpp $(DISTDIR)/
 
 
 clean: compiler_clean 
@@ -935,7 +953,7 @@ build/release/rcc/qrc_qml.cpp: resources/qml.qrc \
 		resources/qml/components/settings/CameraPanel.qml \
 		resources/qml/components/main/NotificationDialog.qml \
 		resources/qml/components/main/qmldir \
-		resources/models/MainAssembly_fixed.fbx
+		resources/models/Assembly_Machine.fbx
 	/usr/lib/qt5/bin/rcc -name qml resources/qml.qrc -o build/release/rcc/qrc_qml.cpp
 
 compiler_moc_predefs_make_all: build/release/moc/moc_predefs.h
@@ -944,10 +962,10 @@ compiler_moc_predefs_clean:
 build/release/moc/moc_predefs.h: /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 	g++ -pipe -O2 -std=gnu++1z -Wall -Wextra -dM -E -o build/release/moc/moc_predefs.h /usr/lib/x86_64-linux-gnu/qt5/mkspecs/features/data/dummy.cpp
 
-compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_GimbalController.cpp build/release/moc/moc_VideoStreamController.cpp build/release/moc/moc_CameraCommandController.cpp build/release/moc/moc_CameraTrackingController.cpp build/release/moc/moc_CameraConnectionController.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_AITrackingService.cpp build/release/moc/moc_HardwareAITracker.cpp build/release/moc/moc_SoftwareAITracker.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp
+compiler_moc_header_make_all: build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ThreeDDataLogger.cpp build/release/moc/moc_TrackingDataLogger.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_GimbalController.cpp build/release/moc/moc_VideoStreamController.cpp build/release/moc/moc_CameraCommandController.cpp build/release/moc/moc_CameraTrackingController.cpp build/release/moc/moc_CameraConnectionController.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_AITrackingService.cpp build/release/moc/moc_HardwareAITracker.cpp build/release/moc/moc_SoftwareAITracker.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_AssimpModelLoader.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp
 compiler_moc_header_clean:
-	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_GimbalController.cpp build/release/moc/moc_VideoStreamController.cpp build/release/moc/moc_CameraCommandController.cpp build/release/moc/moc_CameraTrackingController.cpp build/release/moc/moc_CameraConnectionController.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_AITrackingService.cpp build/release/moc/moc_HardwareAITracker.cpp build/release/moc/moc_SoftwareAITracker.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp
-	-$(DEL_FILE) build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp
+	-$(DEL_FILE) build/release/moc/moc_ServiceContainer.cpp build/release/moc/moc_EventBus.cpp build/release/moc/moc_CoreArchitecture.cpp build/release/moc/moc_ApplicationBootstrap.cpp build/release/moc/moc_ServiceLifecycleManager.cpp build/release/moc/moc_ConfigurationManager.cpp build/release/moc/moc_LogManager.cpp build/release/moc/moc_ThreeDDataLogger.cpp build/release/moc/moc_TrackingDataLogger.cpp build/release/moc/moc_ErrorManager.cpp build/release/moc/moc_PermissionManager.cpp build/release/moc/moc_BaseEvent.cpp build/release/moc/moc_BaseService.cpp build/release/moc/moc_BaseViewModel.cpp build/release/moc/moc_BaseMultiDeviceViewModel.cpp build/release/moc/moc_IEvent.cpp build/release/moc/moc_CommunicationService.cpp build/release/moc/moc_SerialConnectionInstance.cpp build/release/moc/moc_UdpConnectionInstance.cpp build/release/moc/moc_MotorService.cpp build/release/moc/moc_CylinderService.cpp build/release/moc/moc_CameraService.cpp build/release/moc/moc_GimbalController.cpp build/release/moc/moc_VideoStreamController.cpp build/release/moc/moc_CameraCommandController.cpp build/release/moc/moc_CameraTrackingController.cpp build/release/moc/moc_CameraConnectionController.cpp build/release/moc/moc_VideoDecoderWorker.cpp build/release/moc/moc_UserService.cpp build/release/moc/moc_JoystickService.cpp build/release/moc/moc_AITrackingService.cpp build/release/moc/moc_HardwareAITracker.cpp build/release/moc/moc_SoftwareAITracker.cpp build/release/moc/moc_SerialPortManager.cpp build/release/moc/moc_MessageProtocol.cpp build/release/moc/moc_UdpManager.cpp build/release/moc/moc_UserRepository.cpp build/release/moc/moc_LogRepository.cpp build/release/moc/moc_ConfigEvents.cpp build/release/moc/moc_UserEvents.cpp build/release/moc/moc_LogEvents.cpp build/release/moc/moc_SerialTestViewModel.cpp build/release/moc/moc_MotorTestViewModel.cpp build/release/moc/moc_CylinderTestViewModel.cpp build/release/moc/moc_CameraTestViewModel.cpp build/release/moc/moc_DeviceConfigTestViewModel.cpp build/release/moc/moc_LoginViewModel.cpp
+	-$(DEL_FILE) build/release/moc/moc_RootViewModel.cpp build/release/moc/moc_ViewModelFactory.cpp build/release/moc/moc_UserManagementViewModel.cpp build/release/moc/moc_LogViewModel.cpp build/release/moc/moc_SystemStateViewModel.cpp build/release/moc/moc_OperationViewModel.cpp build/release/moc/moc_ThreeDSceneAdapter.cpp build/release/moc/moc_AssimpModelLoader.cpp build/release/moc/moc_ThreeDViewModel.cpp build/release/moc/moc_JoystickHardware.cpp build/release/moc/moc_SerialPortsViewModel.cpp build/release/moc/moc_UdpConnectionsViewModel.cpp build/release/moc/moc_CommunicationStatusViewModel.cpp build/release/moc/moc_ConnectionManagerViewModel.cpp build/release/moc/moc_DeviceStatusViewModel.cpp build/release/moc/moc_MotorsViewModel.cpp build/release/moc/moc_CylindersViewModel.cpp build/release/moc/moc_CamerasViewModel.cpp build/release/moc/moc_JoysticksViewModel.cpp build/release/moc/moc_DeviceConfigViewModel.cpp build/release/moc/moc_ManualModeViewModel.cpp build/release/moc/moc_AutoModeViewModel.cpp
 build/release/moc/moc_ServiceContainer.cpp: src/core/container/ServiceContainer.h \
 		src/core/container/ServiceContainer_impl.h \
 		src/core/container/ServiceContainer.h \
@@ -997,6 +1015,17 @@ build/release/moc/moc_LogManager.cpp: src/application/log/LogManager.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/application/log/LogManager.h -o build/release/moc/moc_LogManager.cpp
+
+build/release/moc/moc_ThreeDDataLogger.cpp: src/application/log/ThreeDDataLogger.h \
+		src/common/types/CoreTypes.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/application/log/ThreeDDataLogger.h -o build/release/moc/moc_ThreeDDataLogger.cpp
+
+build/release/moc/moc_TrackingDataLogger.cpp: src/application/log/TrackingDataLogger.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/application/log/TrackingDataLogger.h -o build/release/moc/moc_TrackingDataLogger.cpp
 
 build/release/moc/moc_ErrorManager.cpp: src/application/error/ErrorManager.h \
 		src/application/error/ErrorCode.h \
@@ -1159,6 +1188,7 @@ build/release/moc/moc_HardwareAITracker.cpp: src/services/ai/HardwareAITracker.h
 
 build/release/moc/moc_SoftwareAITracker.cpp: src/services/ai/SoftwareAITracker.h \
 		src/common/types/AITrackingTypes.h \
+		src/application/log/TrackingDataLogger.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/services/ai/SoftwareAITracker.h -o build/release/moc/moc_SoftwareAITracker.cpp
@@ -1234,6 +1264,7 @@ build/release/moc/moc_MotorTestViewModel.cpp: src/viewmodels/testing/MotorTestVi
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/testing/MotorTestViewModel.h -o build/release/moc/moc_MotorTestViewModel.cpp
 
 build/release/moc/moc_CylinderTestViewModel.cpp: src/viewmodels/testing/CylinderTestViewModel.h \
+		src/common/types/CoreTypes.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/testing/CylinderTestViewModel.h -o build/release/moc/moc_CylinderTestViewModel.cpp
@@ -1243,7 +1274,7 @@ build/release/moc/moc_CameraTestViewModel.cpp: src/viewmodels/testing/CameraTest
 		src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
 		src/common/types/AITrackingTypes.h \
-		src/viewmodels/VideoImageProvider.h \
+		src/viewmodels/testing/VideoImageProvider.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/testing/CameraTestViewModel.h -o build/release/moc/moc_CameraTestViewModel.cpp
@@ -1276,42 +1307,49 @@ build/release/moc/moc_ViewModelFactory.cpp: src/viewmodels/factory/ViewModelFact
 		/usr/lib/qt5/bin/moc
 	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/factory/ViewModelFactory.h -o build/release/moc/moc_ViewModelFactory.cpp
 
-build/release/moc/moc_UserManagementViewModel.cpp: src/viewmodels/UserManagementViewModel.h \
+build/release/moc/moc_UserManagementViewModel.cpp: src/viewmodels/system/UserManagementViewModel.h \
 		src/common/types/CoreTypes.h \
 		src/common/types/UserTypes.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
-	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/UserManagementViewModel.h -o build/release/moc/moc_UserManagementViewModel.cpp
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/system/UserManagementViewModel.h -o build/release/moc/moc_UserManagementViewModel.cpp
 
-build/release/moc/moc_LogViewModel.cpp: src/viewmodels/LogViewModel.h \
+build/release/moc/moc_LogViewModel.cpp: src/viewmodels/system/LogViewModel.h \
 		src/application/log/LogLevel.h \
 		src/common/types/CoreTypes.h \
 		src/infrastructure/database/LogRepository.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
-	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/LogViewModel.h -o build/release/moc/moc_LogViewModel.cpp
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/system/LogViewModel.h -o build/release/moc/moc_LogViewModel.cpp
 
-build/release/moc/moc_SystemStateViewModel.cpp: src/viewmodels/SystemStateViewModel.h \
+build/release/moc/moc_SystemStateViewModel.cpp: src/viewmodels/system/SystemStateViewModel.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
-	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/SystemStateViewModel.h -o build/release/moc/moc_SystemStateViewModel.cpp
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/system/SystemStateViewModel.h -o build/release/moc/moc_SystemStateViewModel.cpp
 
-build/release/moc/moc_ThreeDSceneAdapter.cpp: src/viewmodels/ThreeDSceneAdapter.h \
+build/release/moc/moc_OperationViewModel.cpp: src/viewmodels/system/OperationViewModel.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
-	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/ThreeDSceneAdapter.h -o build/release/moc/moc_ThreeDSceneAdapter.cpp
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/system/OperationViewModel.h -o build/release/moc/moc_OperationViewModel.cpp
 
-build/release/moc/moc_ThreeDViewModel.cpp: src/viewmodels/ThreeDViewModel.h \
-		src/viewmodels/ThreeDSceneAdapter.h \
+build/release/moc/moc_ThreeDSceneAdapter.cpp: src/viewmodels/visualization/ThreeDSceneAdapter.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/visualization/ThreeDSceneAdapter.h -o build/release/moc/moc_ThreeDSceneAdapter.cpp
+
+build/release/moc/moc_AssimpModelLoader.cpp: src/viewmodels/visualization/AssimpModelLoader.h \
+		build/release/moc/moc_predefs.h \
+		/usr/lib/qt5/bin/moc
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/visualization/AssimpModelLoader.h -o build/release/moc/moc_AssimpModelLoader.cpp
+
+build/release/moc/moc_ThreeDViewModel.cpp: src/viewmodels/visualization/ThreeDViewModel.h \
+		src/viewmodels/visualization/ThreeDSceneAdapter.h \
+		src/viewmodels/visualization/AssimpModelLoader.h \
+		src/application/log/ThreeDDataLogger.h \
 		src/common/types/CoreTypes.h \
 		build/release/moc/moc_predefs.h \
 		/usr/lib/qt5/bin/moc
-	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/ThreeDViewModel.h -o build/release/moc/moc_ThreeDViewModel.cpp
-
-build/release/moc/moc_OperationViewModel.cpp: src/viewmodels/OperationViewModel.h \
-		build/release/moc/moc_predefs.h \
-		/usr/lib/qt5/bin/moc
-	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/OperationViewModel.h -o build/release/moc/moc_OperationViewModel.cpp
+	/usr/lib/qt5/bin/moc $(DEFINES) --include /home/vip/Qt_project/RemoteControlSystem_V2/build/release/moc/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt5/mkspecs/linux-g++ -I/home/vip/Qt_project/RemoteControlSystem_V2 -I/home/vip/Qt_project/RemoteControlSystem_V2/src -I/home/vip/Qt_project/RemoteControlSystem_V2/src/common -I/home/vip/Qt_project/RemoteControlSystem_V2/src/core -I/home/vip/Qt_project/RemoteControlSystem_V2/src/application -I/home/vip/Qt_project/RemoteControlSystem_V2/src/services -I/home/vip/Qt_project/RemoteControlSystem_V2/src/viewmodels -I/home/vip/Qt_project/RemoteControlSystem_V2/src/infrastructure -I/usr/include/opencv4 -I/usr/include/x86_64-linux-gnu/qt5 -I/usr/include/x86_64-linux-gnu/qt5/QtCharts -I/usr/include/x86_64-linux-gnu/qt5/QtWidgets -I/usr/include/x86_64-linux-gnu/qt5/QtQuickControls2 -I/usr/include/x86_64-linux-gnu/qt5/QtQuick -I/usr/include/x86_64-linux-gnu/qt5/Qt3DExtras -I/usr/include/x86_64-linux-gnu/qt5/Qt3DRender -I/usr/include/x86_64-linux-gnu/qt5/Qt3DInput -I/usr/include/x86_64-linux-gnu/qt5/Qt3DLogic -I/usr/include/x86_64-linux-gnu/qt5/Qt3DCore -I/usr/include/x86_64-linux-gnu/qt5/QtGui -I/usr/include/x86_64-linux-gnu/qt5/QtQmlModels -I/usr/include/x86_64-linux-gnu/qt5/QtQml -I/usr/include/x86_64-linux-gnu/qt5/QtNetwork -I/usr/include/x86_64-linux-gnu/qt5/QtSerialPort -I/usr/include/x86_64-linux-gnu/qt5/QtSql -I/usr/include/x86_64-linux-gnu/qt5/QtConcurrent -I/usr/include/x86_64-linux-gnu/qt5/QtCore -I/usr/include/c++/9 -I/usr/include/x86_64-linux-gnu/c++/9 -I/usr/include/c++/9/backward -I/usr/lib/gcc/x86_64-linux-gnu/9/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include src/viewmodels/visualization/ThreeDViewModel.h -o build/release/moc/moc_ThreeDViewModel.cpp
 
 build/release/moc/moc_JoystickHardware.cpp: src/infrastructure/input/JoystickHardware.h \
 		src/common/types/CoreTypes.h \
@@ -1538,6 +1576,13 @@ build/release/obj/LogManager.o: src/application/log/LogManager.cpp src/applicati
 		src/infrastructure/database/LogRepository.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/LogManager.o src/application/log/LogManager.cpp
 
+build/release/obj/ThreeDDataLogger.o: src/application/log/ThreeDDataLogger.cpp src/application/log/ThreeDDataLogger.h \
+		src/common/types/CoreTypes.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ThreeDDataLogger.o src/application/log/ThreeDDataLogger.cpp
+
+build/release/obj/TrackingDataLogger.o: src/application/log/TrackingDataLogger.cpp src/application/log/TrackingDataLogger.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/TrackingDataLogger.o src/application/log/TrackingDataLogger.cpp
+
 build/release/obj/ErrorCode.o: src/application/error/ErrorCode.cpp src/application/error/ErrorCode.h \
 		src/common/types/CoreTypes.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ErrorCode.o src/application/error/ErrorCode.cpp
@@ -1703,6 +1748,7 @@ build/release/obj/CameraTrackingController.o: src/services/device/camera/CameraT
 		src/services/ai/AITrackingService.h \
 		src/common/base/BaseService.h \
 		src/services/ai/SoftwareAITracker.h \
+		src/application/log/TrackingDataLogger.h \
 		src/services/device/camera/GimbalController.h \
 		src/services/device/camera/GimbalLimits.h \
 		src/application/log/LogManager.h \
@@ -1752,6 +1798,7 @@ build/release/obj/AITrackingService.o: src/services/ai/AITrackingService.cpp src
 		src/common/types/AITrackingTypes.h \
 		src/services/ai/HardwareAITracker.h \
 		src/services/ai/SoftwareAITracker.h \
+		src/application/log/TrackingDataLogger.h \
 		src/services/communication/CommunicationService.h \
 		src/common/types/CoreTypes.h \
 		src/core/event/EventBus.h \
@@ -1782,6 +1829,7 @@ build/release/obj/HardwareAITracker.o: src/services/ai/HardwareAITracker.cpp src
 
 build/release/obj/SoftwareAITracker.o: src/services/ai/SoftwareAITracker.cpp src/services/ai/SoftwareAITracker.h \
 		src/common/types/AITrackingTypes.h \
+		src/application/log/TrackingDataLogger.h \
 		src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
 		src/common/types/CoreTypes.h \
@@ -1860,9 +1908,9 @@ build/release/obj/MotorTestViewModel.o: src/viewmodels/testing/MotorTestViewMode
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/MotorTestViewModel.o src/viewmodels/testing/MotorTestViewModel.cpp
 
 build/release/obj/CylinderTestViewModel.o: src/viewmodels/testing/CylinderTestViewModel.cpp src/viewmodels/testing/CylinderTestViewModel.h \
+		src/common/types/CoreTypes.h \
 		src/services/device/CylinderService.h \
 		src/common/base/BaseService.h \
-		src/common/types/CoreTypes.h \
 		src/infrastructure/serialport/MessageProtocol.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/CylinderTestViewModel.o src/viewmodels/testing/CylinderTestViewModel.cpp
 
@@ -1871,7 +1919,7 @@ build/release/obj/CameraTestViewModel.o: src/viewmodels/testing/CameraTestViewMo
 		src/services/device/CameraService.h \
 		src/common/base/BaseService.h \
 		src/common/types/AITrackingTypes.h \
-		src/viewmodels/VideoImageProvider.h
+		src/viewmodels/testing/VideoImageProvider.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/CameraTestViewModel.o src/viewmodels/testing/CameraTestViewModel.cpp
 
 build/release/obj/DeviceConfigTestViewModel.o: src/viewmodels/testing/DeviceConfigTestViewModel.cpp src/viewmodels/testing/DeviceConfigTestViewModel.h \
@@ -1897,12 +1945,12 @@ build/release/obj/ViewModelFactory.o: src/viewmodels/factory/ViewModelFactory.cp
 		src/common/types/CoreTypes.h \
 		src/core/container/ServiceContainer.h \
 		src/core/container/ServiceContainer_impl.h \
-		src/viewmodels/OperationViewModel.h \
-		src/viewmodels/UserManagementViewModel.h \
-		src/viewmodels/LogViewModel.h \
+		src/viewmodels/system/OperationViewModel.h \
+		src/viewmodels/system/UserManagementViewModel.h \
+		src/viewmodels/system/LogViewModel.h \
 		src/application/log/LogLevel.h \
 		src/infrastructure/database/LogRepository.h \
-		src/viewmodels/SystemStateViewModel.h \
+		src/viewmodels/system/SystemStateViewModel.h \
 		src/viewmodels/communication/CommunicationStatusViewModel.h \
 		src/viewmodels/base/BaseViewModel.h \
 		src/viewmodels/communication/ConnectionManagerViewModel.h \
@@ -1920,8 +1968,10 @@ build/release/obj/ViewModelFactory.o: src/viewmodels/factory/ViewModelFactory.cp
 		src/common/base/BaseService.h \
 		src/infrastructure/input/JoystickHardware.h \
 		src/viewmodels/operation/AutoModeViewModel.h \
-		src/viewmodels/ThreeDViewModel.h \
-		src/viewmodels/ThreeDSceneAdapter.h \
+		src/viewmodels/visualization/ThreeDViewModel.h \
+		src/viewmodels/visualization/ThreeDSceneAdapter.h \
+		src/viewmodels/visualization/AssimpModelLoader.h \
+		src/application/log/ThreeDDataLogger.h \
 		src/services/communication/CommunicationService.h \
 		src/core/event/EventBus.h \
 		src/common/interfaces/IEvent.h \
@@ -1944,15 +1994,15 @@ build/release/obj/ViewModelFactory.o: src/viewmodels/factory/ViewModelFactory.cp
 		src/infrastructure/database/UserRepository.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ViewModelFactory.o src/viewmodels/factory/ViewModelFactory.cpp
 
-build/release/obj/UserManagementViewModel.o: src/viewmodels/UserManagementViewModel.cpp src/viewmodels/UserManagementViewModel.h \
+build/release/obj/UserManagementViewModel.o: src/viewmodels/system/UserManagementViewModel.cpp src/viewmodels/system/UserManagementViewModel.h \
 		src/common/types/CoreTypes.h \
 		src/common/types/UserTypes.h \
 		src/services/user/UserService.h \
 		src/common/base/BaseService.h \
 		src/application/security/PermissionManager.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserManagementViewModel.o src/viewmodels/UserManagementViewModel.cpp
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/UserManagementViewModel.o src/viewmodels/system/UserManagementViewModel.cpp
 
-build/release/obj/LogViewModel.o: src/viewmodels/LogViewModel.cpp src/viewmodels/LogViewModel.h \
+build/release/obj/LogViewModel.o: src/viewmodels/system/LogViewModel.cpp src/viewmodels/system/LogViewModel.h \
 		src/application/log/LogLevel.h \
 		src/common/types/CoreTypes.h \
 		src/infrastructure/database/LogRepository.h \
@@ -1960,9 +2010,9 @@ build/release/obj/LogViewModel.o: src/viewmodels/LogViewModel.cpp src/viewmodels
 		src/common/types/UserTypes.h \
 		src/services/user/UserService.h \
 		src/common/base/BaseService.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/LogViewModel.o src/viewmodels/LogViewModel.cpp
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/LogViewModel.o src/viewmodels/system/LogViewModel.cpp
 
-build/release/obj/SystemStateViewModel.o: src/viewmodels/SystemStateViewModel.cpp src/viewmodels/SystemStateViewModel.h \
+build/release/obj/SystemStateViewModel.o: src/viewmodels/system/SystemStateViewModel.cpp src/viewmodels/system/SystemStateViewModel.h \
 		src/services/communication/CommunicationService.h \
 		src/common/base/BaseService.h \
 		src/common/types/CoreTypes.h \
@@ -1975,25 +2025,29 @@ build/release/obj/SystemStateViewModel.o: src/viewmodels/SystemStateViewModel.cp
 		src/infrastructure/udp/UdpManager.h \
 		src/services/user/UserService.h \
 		src/common/types/UserTypes.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SystemStateViewModel.o src/viewmodels/SystemStateViewModel.cpp
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/SystemStateViewModel.o src/viewmodels/system/SystemStateViewModel.cpp
 
-build/release/obj/ThreeDSceneAdapter.o: src/viewmodels/ThreeDSceneAdapter.cpp src/viewmodels/ThreeDSceneAdapter.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ThreeDSceneAdapter.o src/viewmodels/ThreeDSceneAdapter.cpp
+build/release/obj/OperationViewModel.o: src/viewmodels/system/OperationViewModel.cpp src/viewmodels/system/OperationViewModel.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/OperationViewModel.o src/viewmodels/system/OperationViewModel.cpp
 
-build/release/obj/ThreeDViewModel.o: src/viewmodels/ThreeDViewModel.cpp src/viewmodels/ThreeDViewModel.h \
-		src/viewmodels/ThreeDSceneAdapter.h \
+build/release/obj/ThreeDSceneAdapter.o: src/viewmodels/visualization/ThreeDSceneAdapter.cpp src/viewmodels/visualization/ThreeDSceneAdapter.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ThreeDSceneAdapter.o src/viewmodels/visualization/ThreeDSceneAdapter.cpp
+
+build/release/obj/AssimpModelLoader.o: src/viewmodels/visualization/AssimpModelLoader.cpp src/viewmodels/visualization/AssimpModelLoader.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/AssimpModelLoader.o src/viewmodels/visualization/AssimpModelLoader.cpp
+
+build/release/obj/ThreeDViewModel.o: src/viewmodels/visualization/ThreeDViewModel.cpp src/viewmodels/visualization/ThreeDViewModel.h \
+		src/viewmodels/visualization/ThreeDSceneAdapter.h \
+		src/viewmodels/visualization/AssimpModelLoader.h \
+		src/application/log/ThreeDDataLogger.h \
 		src/common/types/CoreTypes.h \
 		src/services/device/MotorService.h \
 		src/common/base/BaseService.h \
-		src/infrastructure/serialport/MessageProtocol.h \
-		src/services/device/CylinderService.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ThreeDViewModel.o src/viewmodels/ThreeDViewModel.cpp
+		src/infrastructure/serialport/MessageProtocol.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/ThreeDViewModel.o src/viewmodels/visualization/ThreeDViewModel.cpp
 
-build/release/obj/VideoImageProvider.o: src/viewmodels/VideoImageProvider.cpp src/viewmodels/VideoImageProvider.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/VideoImageProvider.o src/viewmodels/VideoImageProvider.cpp
-
-build/release/obj/OperationViewModel.o: src/viewmodels/OperationViewModel.cpp src/viewmodels/OperationViewModel.h
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/OperationViewModel.o src/viewmodels/OperationViewModel.cpp
+build/release/obj/VideoImageProvider.o: src/viewmodels/testing/VideoImageProvider.cpp src/viewmodels/testing/VideoImageProvider.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/VideoImageProvider.o src/viewmodels/testing/VideoImageProvider.cpp
 
 build/release/obj/JoystickHardware.o: src/infrastructure/input/JoystickHardware.cpp src/infrastructure/input/JoystickHardware.h \
 		src/common/types/CoreTypes.h
@@ -2169,6 +2223,12 @@ build/release/obj/moc_ConfigurationManager.o: build/release/moc/moc_Configuratio
 build/release/obj/moc_LogManager.o: build/release/moc/moc_LogManager.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_LogManager.o build/release/moc/moc_LogManager.cpp
 
+build/release/obj/moc_ThreeDDataLogger.o: build/release/moc/moc_ThreeDDataLogger.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_ThreeDDataLogger.o build/release/moc/moc_ThreeDDataLogger.cpp
+
+build/release/obj/moc_TrackingDataLogger.o: build/release/moc/moc_TrackingDataLogger.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_TrackingDataLogger.o build/release/moc/moc_TrackingDataLogger.cpp
+
 build/release/obj/moc_ErrorManager.o: build/release/moc/moc_ErrorManager.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_ErrorManager.o build/release/moc/moc_ErrorManager.cpp
 
@@ -2298,14 +2358,17 @@ build/release/obj/moc_LogViewModel.o: build/release/moc/moc_LogViewModel.cpp
 build/release/obj/moc_SystemStateViewModel.o: build/release/moc/moc_SystemStateViewModel.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_SystemStateViewModel.o build/release/moc/moc_SystemStateViewModel.cpp
 
+build/release/obj/moc_OperationViewModel.o: build/release/moc/moc_OperationViewModel.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_OperationViewModel.o build/release/moc/moc_OperationViewModel.cpp
+
 build/release/obj/moc_ThreeDSceneAdapter.o: build/release/moc/moc_ThreeDSceneAdapter.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_ThreeDSceneAdapter.o build/release/moc/moc_ThreeDSceneAdapter.cpp
 
+build/release/obj/moc_AssimpModelLoader.o: build/release/moc/moc_AssimpModelLoader.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_AssimpModelLoader.o build/release/moc/moc_AssimpModelLoader.cpp
+
 build/release/obj/moc_ThreeDViewModel.o: build/release/moc/moc_ThreeDViewModel.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_ThreeDViewModel.o build/release/moc/moc_ThreeDViewModel.cpp
-
-build/release/obj/moc_OperationViewModel.o: build/release/moc/moc_OperationViewModel.cpp 
-	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_OperationViewModel.o build/release/moc/moc_OperationViewModel.cpp
 
 build/release/obj/moc_JoystickHardware.o: build/release/moc/moc_JoystickHardware.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o build/release/obj/moc_JoystickHardware.o build/release/moc/moc_JoystickHardware.cpp

@@ -191,6 +191,12 @@ private:
      */
     QString stateToText(quint8 state) const;
     
+    /**
+     * @brief 刷新所有油缸的传感器配置（从 CylinderService 读取）
+     * @note 用于在配置加载完成后更新传感器配置信息
+     */
+    void refreshSensorConfigs();
+    
     // ========== 服务依赖 ==========
     CylinderService* m_cylinderService;
     

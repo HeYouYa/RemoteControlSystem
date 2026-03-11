@@ -240,6 +240,12 @@ bool CylinderService::extendCylinder(quint8 cylinderId)
         
         auto& state = m_cylinders[cylinderId];
         
+        // 【新增护城河拦截】如果当前正在缩回，则软件层直接拦截伸出指令，防止并发过载
+        if (state.currentState == CylinderStateEnum::RETRACTING) {
+            qCWarning(cylinderService) << "[CylinderService] 互斥拦截：油缸" << cylinderId << "正在缩回，拒绝并发的伸出指令！";
+            return false;
+        }
+        
         qCDebug(cylinderService) << "[CylinderService] 伸出油缸" << cylinderId;
         
         // 更新运动状态（连接状态由传感器数据反馈决定）
@@ -290,6 +296,12 @@ bool CylinderService::retractCylinder(quint8 cylinderId)
         }
         
         auto& state = m_cylinders[cylinderId];
+        
+        // 【新增护城河拦截】如果当前正在伸出，则软件层直接拦截缩回指令，防止并发过载
+        if (state.currentState == CylinderStateEnum::EXTENDING) {
+            qCWarning(cylinderService) << "[CylinderService] 互斥拦截：油缸" << cylinderId << "正在伸出，拒绝并发的缩回指令！";
+            return false;
+        }
         
         qCDebug(cylinderService) << "[CylinderService] 缩回油缸" << cylinderId;
         

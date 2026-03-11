@@ -13,17 +13,21 @@ namespace RCS {
 
 // ==================== VideoEncoderTask ====================
 
-VideoEncoderTask::VideoEncoderTask(const QImage& frame, 
+VideoEncoderTask::VideoEncoderTask(const QImage& frame,
                                    qint64 pts,
                                    AVCodecContext* codecContext,
                                    AVFormatContext* formatContext,
-                                   QMutex* mutex)
+                                   QMutex* mutex,
+                                   RecordingContext* recordingContext,
+                                   std::function<void()> onComplete)
     : m_frame(frame.copy())  // 深拷贝图像
     , m_pts(pts)
     , m_codecContext(codecContext)
     , m_formatContext(formatContext)
     , m_mutex(mutex)
+    , m_recordingContext(recordingContext)
     , m_swsContext(nullptr)
+    , m_onComplete(onComplete)
 {
     setAutoDelete(true);  // 任务完成后自动删除
 }
@@ -41,6 +45,9 @@ void VideoEncoderTask::run()
     AVFrame* avFrame = convertImageToFrame();
     if (!avFrame) {
         qWarning() << "[VideoEncoderTask] 图像转换失败";
+        if (m_onComplete) {
+            m_onComplete();
+        }
         return;
     }
     
@@ -54,6 +61,11 @@ void VideoEncoderTask::run()
     
     // 释放帧
     av_frame_free(&avFrame);
+
+    // 通知任务完成
+    if (m_onComplete) {
+        m_onComplete();
+    }
 }
 
 AVFrame* VideoEncoderTask::convertImageToFrame()
@@ -143,12 +155,23 @@ bool VideoEncoderTask::encodeAndWriteFrame(AVFrame* avFrame)
         packet->stream_index = 0;  // 假设只有一个视频流
         
         // 重新计算时间戳
-        av_packet_rescale_ts(packet, m_codecContext->time_base, 
+        av_packet_rescale_ts(packet, m_codecContext->time_base,
                             m_formatContext->streams[0]->time_base);
+
+        // 确保 DTS 单调递增（跨线程共享的录制上下文内维护）
+        if (m_recordingContext && packet->dts != AV_NOPTS_VALUE) {
+            packet->dts = m_recordingContext->getAndUpdateLastDts(packet->dts);
+            if (packet->pts != AV_NOPTS_VALUE && packet->pts < packet->dts) {
+                packet->pts = packet->dts;
+            }
+        }
         
         ret = av_interleaved_write_frame(m_formatContext, packet);
         if (ret < 0) {
-            qWarning() << "[VideoEncoderTask] 写入帧失败";
+            char errbuf[AV_ERROR_MAX_STRING_SIZE];
+            av_strerror(ret, errbuf, sizeof(errbuf));
+            qWarning() << "[VideoEncoderTask] 写入帧失败:" << errbuf
+                       << "PTS:" << packet->pts << "DTS:" << packet->dts;
         }
         
         av_packet_unref(packet);
@@ -165,6 +188,7 @@ RecordingContext::RecordingContext()
     , m_codecContext(nullptr)
     , m_formatContext(nullptr)
     , m_frameCount(0)
+    , m_lastDts(AV_NOPTS_VALUE)
 {
 }
 
@@ -287,10 +311,25 @@ bool RecordingContext::initialize(const QString& outputPath, int width, int heig
     }
     
     m_frameCount = 0;
+    m_lastDts = AV_NOPTS_VALUE;
     m_initialized = true;
     
     qDebug() << "[RecordingContext] 录制上下文初始化成功";
     return true;
+}
+
+int64_t RecordingContext::getAndUpdateLastDts(int64_t currentDts)
+{
+    if (currentDts == AV_NOPTS_VALUE) {
+        return currentDts;
+    }
+
+    if (m_lastDts != AV_NOPTS_VALUE && currentDts <= m_lastDts) {
+        currentDts = m_lastDts + 1;
+    }
+
+    m_lastDts = currentDts;
+    return currentDts;
 }
 
 void RecordingContext::finalize()
@@ -350,6 +389,7 @@ void RecordingContext::cleanup()
     }
     
     m_frameCount = 0;
+    m_lastDts = AV_NOPTS_VALUE;
     m_initialized = false;
 }
 

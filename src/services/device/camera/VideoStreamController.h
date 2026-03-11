@@ -6,6 +6,7 @@
 #include <QThread>
 #include <QDateTime>
 #include <QImage>
+#include <QWaitCondition>
 #include <memory>
 
 #include "../../../common/types/CoreTypes.h"
@@ -174,6 +175,7 @@ private:
     RecordingContext* m_recordingContext = nullptr;
     QString m_currentRecordingFile;
     QDateTime m_recordingStartTime;
+    int m_pendingEncodingTasks = 0;  // 待处理的编码任务数（用于背压控制）
     
     // 状态
     VideoStreamState m_streamState = VideoStreamState::Idle;
@@ -182,6 +184,7 @@ private:
     
     // 线程安全
     mutable QMutex m_mutex;
+    QWaitCondition m_pendingTasksCondition;  // 编码任务完成通知
     
     // 依赖
     LogManager* m_logManager = nullptr;

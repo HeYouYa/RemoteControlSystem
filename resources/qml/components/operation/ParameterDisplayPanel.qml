@@ -159,7 +159,10 @@ Rectangle {
                     anchors.fill: parent
                     anchors.bottomMargin: -radius
                     radius: parent.radius
-                    gradient: parent.parent.gradient
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: getStatusColor() }
+                        GradientStop { position: 1.0; color: Qt.darker(getStatusColor(), 1.3) }
+                    }
                 }
             }
             
@@ -215,7 +218,9 @@ Rectangle {
                     Layout.preferredWidth: 80
                     Layout.preferredHeight: 32
                     
-                    property int currentMode: motorsVM ? motorsVM.getCurrentControlMode(parseInt(controlId)) : 0
+                    property int currentMode: (motorsVM && controlId && parseInt(controlId) > 0) 
+                                            ? motorsVM.getCurrentControlMode(parseInt(controlId)) 
+                                            : 0
                     
                     background: Rectangle {
                         color: "transparent"
@@ -507,9 +512,9 @@ Rectangle {
                                 Text { text: "接近"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#3498db" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasProximitySensor
-                                    property bool triggered: parent.parent.parent.parent.gridProximityTriggered
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasProximitySensor || false
+                                    property bool triggered: parent.parent.parent.parent.gridProximityTriggered || false
                                     text: {
                                         if (!hasSensor) return "无传感器"
                                         if (!connected) return "(无)"
@@ -537,9 +542,9 @@ Rectangle {
                                 Text { text: "距离"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#f39c12" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor
-                                    property int sensorValue: parent.parent.parent.parent.gridDistanceValue
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor || false
+                                    property int sensorValue: parent.parent.parent.parent.gridDistanceValue || 0
                                     text: {
                                         if (!hasSensor) return "无传感器"
                                         if (!connected) return "(无)"
@@ -550,8 +555,8 @@ Rectangle {
                                     font.bold: true
                                 }
                                 Text { 
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor || false
                                     visible: hasSensor && connected
                                     text: "mm"; font.pixelSize: 12; color: "#6c757d"; font.bold: true 
                                 }
@@ -570,9 +575,9 @@ Rectangle {
                                 Text { text: "位移"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#28a745" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasPositionSensor
-                                    property int sensorValue: parent.parent.parent.parent.gridPositionAdc
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
+                                    property bool hasSensor: parent.parent.parent.parent.gridHasPositionSensor || false
+                                    property int sensorValue: parent.parent.parent.parent.gridPositionAdc || 0
                                     text: {
                                         if (!hasSensor) return "无传感器"
                                         if (!connected) return "(无)"
@@ -597,7 +602,7 @@ Rectangle {
                                 Text { text: "预留"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#dc3545" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected
+                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
                                     text: connected ? "--" : "(无)"
                                     font.pixelSize: 14
                                     color: "#bdc3c7"

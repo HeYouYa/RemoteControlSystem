@@ -497,8 +497,10 @@ qint16 ManualModeViewModel::calculateControlValue(const DeviceMapping& mapping, 
         int axisSign = (axisValue > 0) ? 1 : -1;
         controlValue = static_cast<qint16>(axisSign * directionCoeff * fixedValue);
     } else {
-        // 比例模式：轴值 * 方向系数 * 固定值
-        controlValue = static_cast<qint16>(axisValue * directionCoeff * fixedValue);
+        // 比例模式：引入基于指数曲线(平方)的非线性平滑映射
+        // 使得摇杆在微动时拥有更宽广的低速起调区（防抖微调），大幅推动时能够迅速响应达到满速（高速越移）
+        double curveValue = axisValue * qAbs(axisValue);
+        controlValue = static_cast<qint16>(curveValue * directionCoeff * fixedValue);
     }
     
     return controlValue;

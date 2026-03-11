@@ -497,6 +497,7 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
 {
     MotorInfo info;
     QDateTime now = QDateTime::currentDateTime();
+    QDateTime receiveTime = now;  // 记录接收时间
     qint8 temperature = 0;
     RCS::MotorStatus newStatus = RCS::MotorStatus::Disconnected;
     
@@ -533,6 +534,9 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
         // 合并到待发布缓存（last-write-wins）
         m_pendingInfos[motorId] = info;
         
+        // 记录接收时间（用于数据记录）
+        m_motorReceiveTimes[motorId] = receiveTime;
+        
     } // 锁在这里释放
     
     // 收到数据，重置超时定时器（在锁外调用）
@@ -544,6 +548,20 @@ void MotorService::parseMotorFeedback(quint8 motorId, const QByteArray& data)
 
 void MotorService::publishMotorStateChanged(quint8 motorId, const MotorInfo& info)
 {
+    QDateTime emitTime = QDateTime::currentDateTime();  // 记录发射时间
+    QDateTime receiveTime;
+    
+    // 获取接收时间（如果存在）
+    {
+        QMutexLocker locker(&m_mutex);
+        receiveTime = m_motorReceiveTimes.value(motorId);
+    }
+    
+    // 调用数据记录回调（如果已设置）
+    if (m_dataLoggingCallback) {
+        m_dataLoggingCallback(motorId, info, receiveTime, emitTime);
+    }
+    
     // 只发射Qt信号（ViewModel通过信号槽连接）
     emit motorStateChanged(motorId, info);
 }
@@ -759,6 +777,12 @@ void MotorService::checkTemperatureProtection(quint8 motorId, qint8 temperature)
         // 发布错误事件
         publishMotorError(motorId, QString("温度过高: %1°C，已自动停止").arg(temperature));
     }
+}
+
+void MotorService::setDataLoggingCallback(std::function<void(quint8, const MotorInfo&, const QDateTime&, const QDateTime&)> callback)
+{
+    QMutexLocker locker(&m_mutex);
+    m_dataLoggingCallback = callback;
 }
 
 bool MotorService::reloadMotorConfigs()

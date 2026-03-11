@@ -5,6 +5,8 @@
 #include <QImage>
 #include <QMutex>
 #include <QString>
+#include <functional>
+#include <cstdint>
 
 // FFmpeg前向声明
 struct AVCodecContext;
@@ -14,6 +16,8 @@ struct AVPacket;
 struct SwsContext;
 
 namespace RCS {
+
+class RecordingContext;
 
 /**
  * @brief 视频编码任务（用于QThreadPool）
@@ -32,11 +36,13 @@ public:
      * @param formatContext 格式上下文（共享，需要外部加锁）
      * @param mutex 保护编码器和格式上下文的互斥锁
      */
-    VideoEncoderTask(const QImage& frame, 
+    VideoEncoderTask(const QImage& frame,
                      qint64 pts,
                      AVCodecContext* codecContext,
                      AVFormatContext* formatContext,
-                     QMutex* mutex);
+                     QMutex* mutex,
+                     RecordingContext* recordingContext,
+                     std::function<void()> onComplete = nullptr);
     
     ~VideoEncoderTask();
     
@@ -65,8 +71,10 @@ private:
     AVCodecContext* m_codecContext;    // 编码器上下文（共享）
     AVFormatContext* m_formatContext;  // 格式上下文（共享）
     QMutex* m_mutex;                   // 互斥锁（共享）
+    RecordingContext* m_recordingContext;  // 录制上下文（用于时间戳修正）
     
     SwsContext* m_swsContext;    // 像素格式转换上下文（私有）
+    std::function<void()> m_onComplete;  // 任务完成回调
 };
 
 /**
@@ -124,6 +132,13 @@ public:
      * @brief 增加帧计数
      */
     void incrementFrameCount() { m_frameCount++; }
+
+    /**
+     * @brief 获取并更新最后 DTS（用于确保 DTS 单调递增）
+     * @param currentDts 当前包 DTS
+     * @return 修正后的 DTS
+     */
+    int64_t getAndUpdateLastDts(int64_t currentDts);
     
     /**
      * @brief 完成录制（写入文件尾）
@@ -138,6 +153,7 @@ private:
     
     QMutex m_mutex;           // 保护编码器和格式上下文
     qint64 m_frameCount;      // 已编码帧数
+    int64_t m_lastDts;        // 上一次写入的 DTS
     
     QString m_outputPath;     // 输出文件路径
 };

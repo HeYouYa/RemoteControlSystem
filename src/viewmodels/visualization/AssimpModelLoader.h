@@ -9,6 +9,7 @@
 #include <QVector3D>
 #include <QMatrix4x4>
 #include <Qt3DExtras/QPhongMaterial>
+#include <QPointer>
 
 // 前向声明 Assimp 类型
 struct aiScene;
@@ -75,10 +76,8 @@ public:
      * @param nodeName 节点名称
      * @param axis 旋转轴 ("x", "y", "z")
      * @param angle 旋转角度（度）
-     * @param pivotOffset 旋转中心偏移量（米），相对于localOrigin的偏移，默认(0,0,0)
      */
-    void setNodeRotation(const QString &nodeName, const QString &axis, float angle, 
-                        const QVector3D &pivotOffset = QVector3D(0, 0, 0));
+    void setNodeRotation(const QString &nodeName, const QString &axis, float angle);
     
     /**
      * @brief 设置节点平移（基于初始位置的增量）
@@ -126,7 +125,8 @@ private:
     QMap<QString, QColor> m_nodeOriginalAmbient;   // 保存原始环境光颜色
     
     // 根实体
-    Qt3DCore::QEntity *m_rootEntity;
+    QPointer<Qt3DCore::QEntity> m_rootEntity;
+    QMetaObject::Connection m_rootDestroyedConnection;
 };
 
 } // namespace RCS

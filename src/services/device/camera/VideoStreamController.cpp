@@ -388,6 +388,7 @@ bool VideoStreamController::startRecording(const QString& outputPath)
     // 更新状态
     m_currentRecordingFile = filePath;
     m_recordingStartTime = QDateTime::currentDateTime();
+    m_pendingEncodingTasks = 0;
     m_recordingState = RecordingState::Recording;
     
     emit recordingStateChanged(RecordingState::Recording, filePath);
@@ -411,11 +412,14 @@ bool VideoStreamController::stopRecording()
     }
     
     qDebug() << "[VideoStreamController] 停止录制:" << m_cameraId;
-    
-    // 等待编码任务完成
-    locker.unlock();
-    QThreadPool::globalInstance()->waitForDone();
-    locker.relock();
+
+    // 标记停止，阻止新帧进入录制队列
+    m_recordingState = RecordingState::Stopping;
+
+    // 等待编码任务完成（仅等待本控制器的任务）
+    while (m_pendingEncodingTasks > 0) {
+        m_pendingTasksCondition.wait(&m_mutex, 200);
+    }
     
     // 完成录制
     if (m_recordingContext) {
@@ -497,26 +501,49 @@ void VideoStreamController::processFrameForRecording(const QImage& frame)
         return;
     }
     
-    // 背压控制：检查线程池队列是否满
-    if (QThreadPool::globalInstance()->activeThreadCount() >= 
-        QThreadPool::globalInstance()->maxThreadCount()) {
+    // 背压控制：限制活跃线程与待处理任务数
+    static const int MAX_PENDING_TASKS = 20;  // 最多允许20个待处理任务
+    QThreadPool* pool = QThreadPool::globalInstance();
+    int activeThreads = pool->activeThreadCount();
+    int maxThreads = pool->maxThreadCount();
+
+    if (activeThreads >= maxThreads || m_pendingEncodingTasks >= MAX_PENDING_TASKS) {
         // 队列满，丢弃帧
-        qWarning() << "[VideoStreamController] 编码队列满，丢弃帧:" << m_cameraId;
+        static int dropCount = 0;
+        if (++dropCount % 100 == 0) {
+            qWarning() << "[VideoStreamController] 编码队列满，已丢弃" << dropCount
+                       << "帧，活跃线程:" << activeThreads << "/" << maxThreads
+                       << "待处理任务:" << m_pendingEncodingTasks << "相机:" << m_cameraId;
+        }
         return;
     }
     
     // 创建编码任务
     qint64 pts = m_recordingContext->frameCount();
+    // 增加待处理任务计数
+    m_pendingEncodingTasks++;
+
+    // 创建完成回调，用于减少待处理任务计数
+    auto onComplete = [this]() {
+        QMutexLocker locker(&m_mutex);
+        if (m_pendingEncodingTasks > 0) {
+            m_pendingEncodingTasks--;
+        }
+        m_pendingTasksCondition.wakeAll();
+    };
+
     auto task = new VideoEncoderTask(
         frame,
         pts,
         m_recordingContext->codecContext(),
         m_recordingContext->formatContext(),
-        m_recordingContext->mutex()
+        m_recordingContext->mutex(),
+        m_recordingContext,
+        onComplete
     );
     
     // 提交到线程池
-    QThreadPool::globalInstance()->start(task);
+    pool->start(task);
     
     // 增加帧计数
     m_recordingContext->incrementFrameCount();

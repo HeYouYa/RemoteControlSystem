@@ -1,0 +1,72 @@
+%%{init: {
+  'theme': 'base',
+  'themeVariables': {
+    'primaryColor': '#ffffff',
+    'primaryBorderColor': '#000000',
+    'primaryTextColor': '#000000',
+    'lineColor': '#000000',
+    'clusterBkg': '#ffffff',
+    'clusterBorder': '#000000',
+    'fontFamily': 'Noto Sans SC, sans-serif'
+  },
+  'flowchart': {
+    'curve': 'step',
+    'rankSpacing': 60,
+    'nodeSpacing': 50
+  }
+}}%%
+flowchart TD
+    classDef default fill:#fff,stroke:#000,stroke-width:1.5px;
+    classDef layerBox fill:none,stroke:#000,stroke-width:1.5px,stroke-dasharray: 5 5;
+    classDef mainNode fill:#f9f9f9,stroke:#000,stroke-width:1.5px,rx:0,ry:0;
+    
+    subgraph ViewLayer ["视图层 (View)"]
+        direction TB
+        V1["手动控制面板"]:::mainNode
+        V2["自动监控界面"]:::mainNode
+    end
+
+    subgraph VMLayer ["视图模型层 (ViewModel)"]
+        direction TB
+        subgraph VMApp ["操作级抽象"]
+            direction LR
+            VM_Man["手动操作模型<br/>(非线性解算)"]:::mainNode
+            VM_Auto["自动作业模型<br/>(状态机调度)"]:::mainNode
+        end
+        subgraph VMDev ["设备级抽象"]
+            direction LR
+            VM_Joy["手柄视图模型<br/>(查表映射)"]:::mainNode
+            VM_Mot["电机视图模型<br/>(归一化缓冲池)"]:::mainNode
+            VM_Cyl["油缸视图模型<br/>(字典缓冲池)"]:::mainNode
+        end
+    end
+
+    subgraph ServiceLayer ["模型层 (Model)"]
+        direction LR
+        S_Joy["手柄防腐驱动<br/>(异步抽取)"]:::mainNode
+        S_Mot["电机总线驱动<br/>(通信协议包)"]:::mainNode
+        S_Cyl["油缸总线驱动<br/>(高低电平)"]:::mainNode
+    end
+
+    %% Hierarchy settings for layout
+    ViewLayer ~~~ VMLayer ~~~ ServiceLayer
+    
+    %% View to App VM
+    V1 -.->|函数调用| VM_Man
+    V2 -.->|信令下发| VM_Auto
+
+    %% Controller internal VM to App VM
+    VM_Joy -->|主令意图热重载| VM_Man
+
+    %% App VM to Device VM
+    VM_Man ===>|标准化指令| VM_Mot
+    VM_Man ===>|标准化指令| VM_Cyl
+    VM_Auto ===>|时序排队帧| VM_Mot
+    VM_Auto ===>|时序排队帧| VM_Cyl
+
+    %% Device VM to Model (Model push/pull)
+    S_Joy ===>|过滤事件推入| VM_Joy
+    VM_Mot <==>|双向反馈与解包| S_Mot
+    VM_Cyl <==>|双向反馈与解包| S_Cyl
+
+    class ViewLayer,VMLayer,ServiceLayer,VMApp,VMDev layerBox;

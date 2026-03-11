@@ -22,11 +22,11 @@ Item {
     property string mappingPath: "config/3d_mapping.json"
 
     // 相机参数 - 与开发者视图保持一致
-    property real camDistance: 10        // 相机距离
+    property real camDistance: 2.5        // 相机距离
     property real cameraYaw: 30          // 水平角度（初始斜视角）
     property real cameraPitch: 20        // 垂直角度（初始俯视角）
     property real dragSensitivity: 0.2   // 拖动灵敏度
-    property real modelCenterY: 0.8      // 模型中心Y轴偏移（提高以看到底部）
+    property real modelCenterY: -0.5      // 模型中心Y轴偏移（提高以看到底部）
 
     // 安全检查 threeDViewModel 是否可用
     function isViewModelValid() {
@@ -134,15 +134,47 @@ Item {
                 updateCameraPosition()
             }
 
-            // 灯光
+            // 主方向光
             Entity {
                 components: [
-                    DirectionalLight { color: "white"; intensity: 1.2; worldDirection: Qt.vector3d(-1,-1,-1) }
+                    DirectionalLight { 
+                        color: "white"
+                        intensity: 1.5
+                        worldDirection: Qt.vector3d(-1,-1,-1) 
+                    }
                 ]
             }
+            
+            // 辅助方向光（从另一侧照亮）
             Entity {
                 components: [
-                    DirectionalLight { color: "white"; intensity: 0.6; worldDirection: Qt.vector3d(1,1,1) }
+                    DirectionalLight { 
+                        color: "white"
+                        intensity: 1.2
+                        worldDirection: Qt.vector3d(1,1,1) 
+                    }
+                ]
+            }
+            
+            // 环境光（让所有地方都亮，无论什么视角）
+            Entity {
+                components: [
+                    DirectionalLight { 
+                        color: "white"
+                        intensity: 0.6
+                        worldDirection: Qt.vector3d(0,1,0) 
+                    }
+                ]
+            }
+            
+            // 底部补光（照亮底部）
+            Entity {
+                components: [
+                    DirectionalLight { 
+                        color: "white"
+                        intensity: 0.4
+                        worldDirection: Qt.vector3d(0,-1,0) 
+                    }
                 ]
             }
 

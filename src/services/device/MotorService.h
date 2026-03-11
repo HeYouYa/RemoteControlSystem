@@ -7,7 +7,9 @@
 #include <QMap>
 #include <QMutex>
 #include <QTimer>
+#include <QDateTime>
 #include <memory>
+#include <functional>
 
 namespace RCS {
 
@@ -100,6 +102,13 @@ public:
      * @note 会重新读取 device_config.json 并更新所有已注册电机的参数
      */
     bool reloadMotorConfigs();
+    
+    /**
+     * @brief 设置数据记录回调（用于3D模块实验数据记录）
+     * @param callback 回调函数，参数为：motorId, info, receiveTime, emitTime
+     * @note 如果callback为空，则禁用数据记录
+     */
+    void setDataLoggingCallback(std::function<void(quint8, const MotorInfo&, const QDateTime&, const QDateTime&)> callback);
     
 signals:
     /**
@@ -247,6 +256,9 @@ private:
     void stopAllTimeoutTimers();
     void onMotorTimeout(quint8 motorId);
     
+    // 数据记录回调（用于3D模块实验）
+    std::function<void(quint8, const MotorInfo&, const QDateTime&, const QDateTime&)> m_dataLoggingCallback;
+    QMap<quint8, QDateTime> m_motorReceiveTimes;  // motorId -> 数据接收时间
 };
 
 } // namespace RCS

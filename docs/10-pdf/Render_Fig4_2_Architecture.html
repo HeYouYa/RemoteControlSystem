@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>架构图渲染 - 4.2.1</title>
+    <style>
+        body {
+            font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #ffffff;
+            margin: 20px;
+        }
+        .mermaid {
+            transform: scale(1.2);
+            transform-origin: top center;
+        }
+    </style>
+</head>
+<body>
+    <div class="mermaid">
+    graph TD
+        classDef default fill:#f9f9f9,stroke:#333,stroke-width:2px;
+        classDef viewLayer fill:#e8f5e9,stroke:#4a90e2,stroke-width:2px;
+        classDef vmLayer fill:#fff3e0,stroke:#66bb6a,stroke-width:2px;
+        classDef modelLayer fill:#fce4ec,stroke:#ff9800,stroke-width:2px;
+        
+        subgraph ViewLayer ["视图层 (前端用户交互界面)"]
+            direction TB
+            ManualView["手动控制面板"]:::viewLayer
+            AutoView["自动监控界面"]:::viewLayer
+        end
+
+        subgraph ViewModelLayer ["视图模型层 (核心业务与设备逻辑)"]
+            direction TB
+            subgraph 操作级视图模型
+                ManualVM["手动操作模型<br/>(动作意图接收与连续控制调度)"]:::vmLayer
+                AutoVM["自动作业模型<br/>(状态机流转与轨迹排队下发)"]:::vmLayer
+            end
+            
+            subgraph 设备级视图模型
+                JoysticksVM["手柄视图模型<br/>(查表解算与意图关联)"]:::vmLayer
+                MotorsVM["电机视图模型<br/>(多路电机协议映射抽象)"]:::vmLayer
+                CylindersVM["油缸视图模型<br/>(六路液压开闭动作分发)"]:::vmLayer
+            end
+        end
+
+        subgraph ModelLayer ["模型层 (底层硬件服务)"]
+            JoystickService["手柄输入模型<br/>(硬件信号防腐与清洗标准化)"]:::modelLayer
+            MotorService["电机通信模型<br/>(二进制控制帧与通信组包)"]:::modelLayer
+            CylinderService["油缸通信模型<br/>(硬件高低电平意图装载)"]:::modelLayer
+        end
+
+        %% 层级交互
+        ManualView -.->|属性数据绑定与函数调用| ManualVM
+        AutoView -.->|动作指令下发| AutoVM
+        
+        JoysticksVM -->|热重载查表路由后的主令动作| ManualVM
+
+        ManualVM -->|业务意图转换为标准执行指令| MotorsVM
+        ManualVM -->|业务意图转换为标准执行指令| CylindersVM
+        AutoVM -->|步骤时序信令按序触发| MotorsVM
+        AutoVM -->|步骤时序信令按序触发| CylindersVM
+        
+        JoystickService -->|向上异步投递归一化安全数据| JoysticksVM
+        MotorsVM -->|双向信号槽数据流| MotorService
+        CylindersVM -->|双向信号槽数据流| CylinderService
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <script>
+        mermaid.initialize({ 
+            startOnLoad: true, 
+            theme: 'default',
+            securityLevel: 'loose',
+            fontFamily: '"Noto Sans SC", "Microsoft YaHei", sans-serif'
+        });
+    </script>
+</body>
+</html>

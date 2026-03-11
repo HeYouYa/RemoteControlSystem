@@ -7,6 +7,9 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QStandardPaths>
+#include <QDir>
 
 namespace RCS {
 
@@ -15,6 +18,8 @@ ThreeDViewModel::ThreeDViewModel(QObject *parent)
     , m_sceneAdapter(new ThreeDSceneAdapter(this))
     , m_assimpLoader(new AssimpModelLoader(this))
     , m_autoUpdate(true)
+    , m_dataLogger(new ThreeDDataLogger(this))
+    , m_frameCount(0)
 {
     setStatus("未初始化");
     
@@ -30,7 +35,6 @@ ThreeDViewModel::ThreeDViewModel(QObject *parent)
         if (success) {
             m_useAssimp = true;
             setStatus(QString("Assimp: %1").arg(message));
-            qDebug() << "[ThreeDViewModel] Assimp 模型加载成功:" << message;
         } else {
             qWarning() << "[ThreeDViewModel] Assimp 模型加载失败:" << message;
         }
@@ -44,6 +48,9 @@ ThreeDViewModel::ThreeDViewModel(QObject *parent)
     m_flushTimer.setInterval(33);
     m_flushTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_flushTimer, &QTimer::timeout, this, &ThreeDViewModel::onFlushTimer);
+    
+    // 初始化FPS计时器
+    m_fpsTimer.start();
 }
 
 ThreeDViewModel::~ThreeDViewModel()
@@ -81,6 +88,18 @@ void ThreeDViewModel::setMotorService(MotorService* motorService)
         qWarning() << "[ThreeDViewModel] setMotorService: motorService is null, operating in manual-only mode";
     }
     m_motorService = motorService;
+    
+    // 设置数据记录回调到MotorService
+    if (motorService && m_dataLogger) {
+        motorService->setDataLoggingCallback([this](quint8 motorId, const MotorInfo& info, 
+                                                     const QDateTime& receiveTime, 
+                                                     const QDateTime& emitTime) {
+            if (m_dataLogger) {
+                m_dataLogger->logMotorDataReceived(motorId, info, receiveTime);
+                m_dataLogger->logSignalEmitted(motorId, emitTime);
+            }
+        });
+    }
 }
 
 
@@ -91,12 +110,32 @@ void ThreeDViewModel::initialize()
     
     // 暂不加载映射配置，避免卡顿
     // 用户需要时可以手动调用 loadMapping()
-    qDebug() << "[ThreeDViewModel] 初始化3D视图（暂不加载映射配置，避免卡顿）";
+    
+    // 默认启用数据记录（用于论文实验）
+    if (m_dataLogger) {
+        // 使用项目根目录下的experiment/3D_experiment/data文件夹
+        QString projectRoot = QCoreApplication::applicationDirPath();
+        // 从bin目录回到项目根目录（build/debug/bin -> 项目根目录）
+        QDir projectDir(projectRoot);
+        projectDir.cdUp(); // bin -> debug
+        projectDir.cdUp(); // debug -> build
+        projectDir.cdUp(); // build -> 项目根目录
+        
+        QString experimentDir = projectDir.absolutePath() + "/experiment/threed_visualization";
+        QDir().mkpath(experimentDir + "/data");  // 确保目录存在
+        
+        QString defaultPath = experimentDir + "/data/3d_experiment_data_" + 
+                              QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".csv";
+        m_dataLogger->setDataLoggingEnabled(true, defaultPath);
+        qInfo() << "[ThreeDViewModel] 数据记录已自动启用，文件:" << defaultPath;
+    }
     
     // 如果启用自动更新，开始监听
     if (m_autoUpdate) {
         startMonitoring();
         startFlushTimer();
+    } else {
+        qWarning() << "[ThreeDViewModel] autoUpdate=false，不会自动更新";
     }
     
     setStatus("初始化完成（仅加载模型，未加载映射）");
@@ -107,35 +146,31 @@ void ThreeDViewModel::startMonitoring()
 {
     subscribeToEvents();
     setStatus("正在监听设备状态...");
-    qDebug() << "[ThreeDViewModel] 开始监听设备状态";
 }
 
 void ThreeDViewModel::stopMonitoring()
 {
     unsubscribeFromEvents();
-    qDebug() << "[ThreeDViewModel] 停止监听设备状态";
 }
 
 void ThreeDViewModel::subscribeToEvents()
 {
     // 连接 MotorService::motorStateChanged 信号
-    if (m_motorService) {
-        connect(m_motorService, &MotorService::motorStateChanged,
-                this, &ThreeDViewModel::onMotorStateChanged);
-        qDebug() << "[ThreeDViewModel] 已连接 MotorService::motorStateChanged 信号";
-    } else {
-        qWarning() << "[ThreeDViewModel] subscribeToEvents: MotorService is null, motor updates disabled";
-    }
+        if (m_motorService) {
+            connect(m_motorService, &MotorService::motorStateChanged,
+                    this, &ThreeDViewModel::onMotorStateChanged);
+        } else {
+            qWarning() << "[ThreeDViewModel] subscribeToEvents: MotorService is null, motor updates disabled";
+        }
 }
 
 void ThreeDViewModel::unsubscribeFromEvents()
 {
     // 断开 MotorService::motorStateChanged 信号
-    if (m_motorService) {
-        disconnect(m_motorService, &MotorService::motorStateChanged,
-                   this, &ThreeDViewModel::onMotorStateChanged);
-        qDebug() << "[ThreeDViewModel] 已断开 MotorService::motorStateChanged 信号";
-    }
+        if (m_motorService) {
+            disconnect(m_motorService, &MotorService::motorStateChanged,
+                       this, &ThreeDViewModel::onMotorStateChanged);
+        }
 }
 
 void ThreeDViewModel::onStateChanged(const QString &key, const QVariant &value)
@@ -166,7 +201,6 @@ bool ThreeDViewModel::loadMapping(const QString &path)
     bool ok = m_sceneAdapter->loadMappingConfig(path);
     if (ok) {
         setStatus(QString("映射配置已加载: %1").arg(path));
-        qDebug() << "[ThreeDViewModel] 映射配置加载成功";
         
         // 同步当前电机状态到 3D 模型
         syncAllFromState();
@@ -187,18 +221,27 @@ void ThreeDViewModel::syncAllFromState()
             MotorInfo info = m_motorService->getMotorState(motorId);
             m_pendingMotorPositions[motorId] = info.position;
         }
-        qDebug() << "[ThreeDViewModel] syncAllFromState: 同步了" << motorIds.size() << "个电机状态";
     } else {
         qWarning() << "[ThreeDViewModel] syncAllFromState: MotorService is null, skipping motor sync";
     }
     
     // 立即刷新一次，随后交给定时器节流
     flushPending();
-    qDebug() << "[ThreeDViewModel] 已完成电机状态同步到3D场景";
 }
 
 void ThreeDViewModel::onFlushTimer()
 {
+    // 计算FPS（每秒计算一次）
+    m_frameCount++;
+    if (m_fpsTimer.elapsed() >= 1000) {
+        double fps = (m_frameCount * 1000.0) / m_fpsTimer.elapsed();
+        if (m_dataLogger) {
+            m_dataLogger->logFPS(fps);
+        }
+        m_frameCount = 0;
+        m_fpsTimer.restart();
+    }
+    
     flushPending();
 }
 
@@ -206,15 +249,21 @@ void ThreeDViewModel::onMotorStateChanged(quint8 motorId, const MotorInfo& info)
 {
     if (!m_autoUpdate) return;
     
+    // 记录ViewModel接收时间（用于数据记录）
+    QDateTime receiveTime = QDateTime::currentDateTime();
+    if (m_dataLogger) {
+        m_dataLogger->logViewModelReceived(motorId, receiveTime);
+    }
+    
     // 从 MotorInfo 提取 position（单位：度）存入 pending queue
     m_pendingMotorPositions[motorId] = info.position;
 }
 
 void ThreeDViewModel::startFlushTimer()
 {
-    if (!m_flushTimer.isActive()) {
-        m_flushTimer.start();
-    }
+        if (!m_flushTimer.isActive()) {
+            m_flushTimer.start();
+        }
 }
 
 void ThreeDViewModel::stopFlushTimer()
@@ -235,10 +284,29 @@ void ThreeDViewModel::flushPending()
                 double position = it.value();
                 
                 // 死区检查：如果位置变化小于死区阈值，跳过更新
+                // 注意：第一次更新时（m_lastAppliedPositions中没有该电机ID），应该强制更新
+                // 另外：如果超过强制更新间隔，即使变化小也更新（避免缓慢运动时长期不更新）
+                // 但是：如果位置完全没有变化（差值=0），即使强制更新也不更新（避免无意义的高亮）
+                bool isFirstUpdate = !m_lastAppliedPositions.contains(motorId);
                 double lastApplied = m_lastAppliedPositions.value(motorId, position);
                 double positionDelta = qAbs(position - lastApplied);
-                if (positionDelta < POSITION_DEADBAND) {
-                    // 变化太小，跳过更新
+                
+                QDateTime now = QDateTime::currentDateTime();
+                QDateTime lastUpdate = m_lastUpdateTime.value(motorId);
+                bool shouldForceUpdate = !lastUpdate.isValid() || 
+                                        lastUpdate.msecsTo(now) >= FORCE_UPDATE_INTERVAL_MS;
+                
+                // 如果位置完全没有变化（差值小于死区阈值），即使强制更新也不更新
+                if (!isFirstUpdate && positionDelta < POSITION_DEADBAND) {
+                    // 位置没变，只更新时间戳（避免频繁强制更新），但不更新模型和高亮
+                    if (shouldForceUpdate) {
+                        m_lastUpdateTime[motorId] = now;
+                    }
+                    continue;
+                }
+                
+                if (!isFirstUpdate && !shouldForceUpdate && positionDelta < POSITION_DEADBAND) {
+                    // 变化太小，跳过更新（但第一次更新或超过强制更新间隔时必须执行）
                     continue;
                 }
                 
@@ -247,44 +315,64 @@ void ThreeDViewModel::flushPending()
                     const auto &mapping = m_motorNodeMappings[motorId];
                     double value = position * mapping.scale + mapping.offset;
                     
-                    qDebug() << "[ThreeDViewModel] 更新电机" << motorId 
-                             << "节点:" << mapping.nodeName 
-                             << "值:" << value;
-                    
                     // 根据 transform_type 决定调用旋转还是平移
                     if (mapping.transformType == "translation") {
                         m_assimpLoader->setNodeTranslation(mapping.nodeName, mapping.axis, value);
                     } else {
-                        // 默认是 rotation，传递旋转中心偏移量
-                        m_assimpLoader->setNodeRotation(mapping.nodeName, mapping.axis, value, mapping.pivotOffset);
+                        // 默认是 rotation
+                        m_assimpLoader->setNodeRotation(mapping.nodeName, mapping.axis, value);
                     }
                     
                     // 应用高亮（提示用户该部件在运动）
-                    qDebug() << "[ThreeDViewModel] 调用setNodeHighlighted:" << mapping.nodeName;
-                    m_assimpLoader->setNodeHighlighted(mapping.nodeName, true);
-                    
-                    // 保存节点名称，用于后续移除高亮
-                    m_motorNodeNames[motorId] = mapping.nodeName;
-                    
-                    // 重置/启动高亮移除定时器
-                    if (!m_highlightTimers.contains(motorId)) {
-                        QTimer *timer = new QTimer(this);
-                        timer->setSingleShot(true);
-                        timer->setInterval(HIGHLIGHT_DURATION_MS);
-                        connect(timer, &QTimer::timeout, this, [this, motorId]() {
-                            if (m_motorNodeNames.contains(motorId)) {
-                                m_assimpLoader->setNodeHighlighted(m_motorNodeNames[motorId], false);
-                            }
-                        });
-                        m_highlightTimers[motorId] = timer;
+                    // 但是：如果是第一次更新且位置是0或接近0（在死区内），不应用高亮（避免初始化时无意义的高亮）
+                    bool shouldHighlight = true;
+                    if (isFirstUpdate) {
+                        // 第一次更新时，如果位置接近0（在死区内），不应用高亮
+                        if (qAbs(position) < POSITION_DEADBAND) {
+                            shouldHighlight = false;
+                        }
                     } else {
-                        // 停止现有的定时器，避免在连续更新时闪烁
-                        m_highlightTimers[motorId]->stop();
+                        // 非第一次更新时，只有在位置有实际变化时才高亮
+                        shouldHighlight = (positionDelta >= POSITION_DEADBAND);
                     }
-                    m_highlightTimers[motorId]->start();  // 重新启动定时器
                     
-                    // 记录已应用的位置
+                    if (shouldHighlight) {
+                        m_assimpLoader->setNodeHighlighted(mapping.nodeName, true);
+                        
+                        // 保存节点名称，用于后续移除高亮
+                        m_motorNodeNames[motorId] = mapping.nodeName;
+                        
+                        // 重置/启动高亮移除定时器
+                        if (!m_highlightTimers.contains(motorId)) {
+                            QTimer *timer = new QTimer(this);
+                            timer->setSingleShot(true);
+                            timer->setInterval(HIGHLIGHT_DURATION_MS);
+                            connect(timer, &QTimer::timeout, this, [this, motorId]() {
+                                if (m_motorNodeNames.contains(motorId)) {
+                                    m_assimpLoader->setNodeHighlighted(m_motorNodeNames[motorId], false);
+                                }
+                            });
+                            m_highlightTimers[motorId] = timer;
+                        } else {
+                            // 停止现有的定时器，避免在连续更新时闪烁
+                            m_highlightTimers[motorId]->stop();
+                        }
+                        m_highlightTimers[motorId]->start();  // 重新启动定时器
+                    }
+                    
+                    // 记录已应用的位置和更新时间（只有在真正更新模型后才更新）
                     m_lastAppliedPositions[motorId] = position;
+                    m_lastUpdateTime[motorId] = now;
+                    
+                    // 记录数据（用于论文实验）
+                    if (m_dataLogger) {
+                        m_dataLogger->logModelUpdate(motorId, position, mapping.nodeName,
+                                                     mapping.transformType, mapping.axis,
+                                                     mapping.scale, mapping.offset, value,
+                                                     false, shouldForceUpdate, now);
+                    }
+                } else {
+                    qWarning() << "[ThreeDViewModel] 电机" << motorId << "没有映射配置，跳过更新";
                 }
             }
             m_pendingMotorPositions.clear();
@@ -293,22 +381,54 @@ void ThreeDViewModel::flushPending()
     }
     
     // 否则使用原有的 SceneAdapter（仅电机）
-    if (!m_sceneAdapter) return;
+    if (!m_sceneAdapter) {
+        qWarning() << "[ThreeDViewModel] SceneAdapter 为空，无法更新";
+        return;
+    }
     if (!m_pendingMotorPositions.isEmpty()) {
         for (auto it = m_pendingMotorPositions.begin(); it != m_pendingMotorPositions.end(); ++it) {
             int motorId = it.key();
             double position = it.value();
             
             // 死区检查：如果位置变化小于死区阈值，跳过更新
+            // 注意：第一次更新时（m_lastAppliedPositions中没有该电机ID），应该强制更新
+            // 另外：如果超过强制更新间隔，即使变化小也更新（避免缓慢运动时长期不更新）
+            // 但是：如果位置完全没有变化（差值=0），即使强制更新也不更新（避免无意义的高亮）
+            bool isFirstUpdate = !m_lastAppliedPositions.contains(motorId);
             double lastApplied = m_lastAppliedPositions.value(motorId, position);
             double positionDelta = qAbs(position - lastApplied);
-            if (positionDelta < POSITION_DEADBAND) {
-                // 变化太小，跳过更新
+            
+            QDateTime now = QDateTime::currentDateTime();
+            QDateTime lastUpdate = m_lastUpdateTime.value(motorId);
+            bool shouldForceUpdate = !lastUpdate.isValid() || 
+                                    lastUpdate.msecsTo(now) >= FORCE_UPDATE_INTERVAL_MS;
+            
+            // 如果位置完全没有变化（差值小于死区阈值），即使强制更新也不更新
+            if (!isFirstUpdate && positionDelta < POSITION_DEADBAND) {
+                // 位置没变，只更新时间戳（避免频繁强制更新），但不更新模型
+                if (shouldForceUpdate) {
+                    m_lastUpdateTime[motorId] = now;
+                }
+                continue;
+            }
+            
+            if (!isFirstUpdate && !shouldForceUpdate && positionDelta < POSITION_DEADBAND) {
+                // 变化太小，跳过更新（但第一次更新或超过强制更新间隔时必须执行）
                 continue;
             }
             
             m_sceneAdapter->updateMotorPosition(motorId, position);
+            // 记录已应用的位置和更新时间（只有在真正更新模型后才更新）
             m_lastAppliedPositions[motorId] = position;
+            m_lastUpdateTime[motorId] = now;
+            
+            // 记录数据（用于论文实验，非Assimp模式）
+            if (m_dataLogger) {
+                // 非Assimp模式没有节点映射信息，使用默认值
+                m_dataLogger->logModelUpdate(motorId, position, QString("Motor%1").arg(motorId),
+                                             "rotation", "z", 1.0, 0.0, position,
+                                             false, shouldForceUpdate, now);
+            }
         }
         m_pendingMotorPositions.clear();
     }
@@ -340,7 +460,6 @@ bool ThreeDViewModel::loadMotorNodeMappings(const QString &configPath)
         return false;
     }
     
-    qDebug() << "[ThreeDViewModel] 成功打开配置文件:" << usedPath;
     
     QJsonParseError parseError;
     QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
@@ -367,36 +486,8 @@ bool ThreeDViewModel::loadMotorNodeMappings(const QString &configPath)
         mapping.scale = motorConfig["scale"].toDouble(1.0);
         mapping.offset = motorConfig["offset"].toDouble(0.0);
         
-        // 读取旋转中心偏移量（可选，单位：米）
-        // 格式: [x, y, z] 或 {"x": ..., "y": ..., "z": ...}
-        mapping.pivotOffset = QVector3D(0, 0, 0);
-        if (motorConfig.contains("pivot_offset")) {
-            QJsonValue pivotOffsetValue = motorConfig["pivot_offset"];
-            if (pivotOffsetValue.isArray()) {
-                QJsonArray arr = pivotOffsetValue.toArray();
-                if (arr.size() >= 3) {
-                    mapping.pivotOffset = QVector3D(
-                        arr[0].toDouble(),
-                        arr[1].toDouble(),
-                        arr[2].toDouble()
-                    );
-                }
-            } else if (pivotOffsetValue.isObject()) {
-                QJsonObject obj = pivotOffsetValue.toObject();
-                mapping.pivotOffset = QVector3D(
-                    obj["x"].toDouble(0.0),
-                    obj["y"].toDouble(0.0),
-                    obj["z"].toDouble(0.0)
-                );
-            }
-        }
-        
         m_motorNodeMappings[motorId] = mapping;
-        qDebug() << "[ThreeDViewModel] 加载电机映射:" << motorId 
-                 << "->" << mapping.nodeName << "轴:" << mapping.axis;
     }
-    
-    qDebug() << "[ThreeDViewModel] 已加载" << m_motorNodeMappings.size() << "个电机映射";
     return true;
 }
 
@@ -407,12 +498,46 @@ bool ThreeDViewModel::loadModelWithAssimp(const QString &modelPath, Qt3DCore::QE
         return false;
     }
     
-    qDebug() << "[ThreeDViewModel] 使用 Assimp 加载模型:" << modelPath;
     bool success = m_assimpLoader->loadModel(modelPath, parentEntity);
     
     if (success) {
         // 模型加载成功后，自动加载电机-节点映射配置
         loadMotorNodeMappings("config/3d_mapping.json");
+        
+        // 同步初始状态，确保offset被应用到初始位置
+        // 这样即使电机反馈是0度，模型也会显示offset的值（比如90度）
+        syncAllFromState();
+        
+        // 即使没有电机反馈数据，也要应用offset作为初始位置
+        // 这样即使MotorService中没有数据，模型也会显示offset的值
+        if (m_useAssimp && m_assimpLoader) {
+            for (auto it = m_motorNodeMappings.begin(); it != m_motorNodeMappings.end(); ++it) {
+                int motorId = it.key();
+                const auto &mapping = it.value();
+                
+                // 如果这个电机还没有在pending中（说明syncAllFromState没有获取到数据）
+                // 需要应用offset作为初始位置
+                // 这样offset后的位置就是新的0度基准，后续变化都基于这个基准
+                if (!m_pendingMotorPositions.contains(motorId)) {
+                    // 使用0度作为默认电机反馈位置，然后应用offset
+                    // 这样：电机反馈0度 -> 模型显示offset值（这是新的0度基准）
+                    double defaultPosition = 0.0;
+                    double value = defaultPosition * mapping.scale + mapping.offset;
+                    
+                    // 应用初始位置（带offset）
+                    if (mapping.transformType == "translation") {
+                        m_assimpLoader->setNodeTranslation(mapping.nodeName, mapping.axis, value);
+                    } else {
+                        m_assimpLoader->setNodeRotation(mapping.nodeName, mapping.axis, value);
+                    }
+                    
+                    // 记录已应用的电机反馈位置（0度）
+                    // 注意：模型实际显示的是offset值，但这里记录的是电机反馈值
+                    // 这样后续变化计算时：value = position * scale + offset，会正确基于offset后的基准
+                    m_lastAppliedPositions[motorId] = defaultPosition;
+                }
+            }
+        }
     }
     
     return success;
@@ -421,18 +546,7 @@ bool ThreeDViewModel::loadModelWithAssimp(const QString &modelPath, Qt3DCore::QE
 void ThreeDViewModel::setNodeRotation(const QString &nodeName, const QString &axis, float angle)
 {
     if (m_useAssimp && m_assimpLoader) {
-        // 查找该节点对应的电机映射配置，获取pivotOffset
-        QVector3D pivotOffset(0, 0, 0);
-        
-        // 遍历映射配置，找到对应的节点
-        for (auto it = m_motorNodeMappings.begin(); it != m_motorNodeMappings.end(); ++it) {
-            if (it.value().nodeName == nodeName) {
-                pivotOffset = it.value().pivotOffset;
-                break;
-            }
-        }
-        
-        m_assimpLoader->setNodeRotation(nodeName, axis, angle, pivotOffset);
+        m_assimpLoader->setNodeRotation(nodeName, axis, angle);
         
         // 应用高亮（提示用户该部件在运动）
         m_assimpLoader->setNodeHighlighted(nodeName, true);
@@ -512,6 +626,43 @@ QString ThreeDViewModel::getMotorTransformType(int motorId) const
 bool ThreeDViewModel::hasMotorMapping(int motorId) const
 {
     return m_motorNodeMappings.contains(motorId);
+}
+
+void ThreeDViewModel::setDataLoggingEnabled(bool enable, const QString& filePath)
+{
+    if (m_dataLogger) {
+        m_dataLogger->setDataLoggingEnabled(enable, filePath);
+        
+        // 如果启用数据记录，确保MotorService的回调已设置
+        if (enable && m_motorService) {
+            m_motorService->setDataLoggingCallback([this](quint8 motorId, const MotorInfo& info, 
+                                                           const QDateTime& receiveTime, 
+                                                           const QDateTime& emitTime) {
+                if (m_dataLogger) {
+                    m_dataLogger->logMotorDataReceived(motorId, info, receiveTime);
+                    m_dataLogger->logSignalEmitted(motorId, emitTime);
+                }
+            });
+        } else if (!enable && m_motorService) {
+            // 禁用时清除回调
+            m_motorService->setDataLoggingCallback(nullptr);
+        }
+    }
+}
+
+int ThreeDViewModel::getLoggedDataCount() const
+{
+    if (m_dataLogger) {
+        return m_dataLogger->getLoggedDataCount();
+    }
+    return 0;
+}
+
+void ThreeDViewModel::saveLoggedData()
+{
+    if (m_dataLogger) {
+        m_dataLogger->saveDataToCSV();
+    }
 }
 
 } // namespace RCS

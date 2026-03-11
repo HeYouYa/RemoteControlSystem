@@ -1,6 +1,7 @@
 #include "CylindersViewModel.h"
 #include "../../services/device/CylinderService.h"
 #include <QDebug>
+#include <QTimer>
 
 namespace RCS {
 
@@ -63,22 +64,10 @@ void CylindersViewModel::initialize()
             this, &CylindersViewModel::onSensorDataChanged);
 
     // ⭐ 初始化所有油缸的传感器配置（从配置文件读取）
-    for (int cylinderId = 1; cylinderId <= CYLINDER_COUNT; ++cylinderId) {
-        int deviceIndex = cylinderIdToDeviceIndex(cylinderId);
-        QVariantMap state = m_deviceStates.at(deviceIndex).toMap();
-        
-        // 从配置获取传感器类型
-        state[QStringLiteral("hasPositionSensor")] = m_cylinderService->hasSensor(static_cast<quint8>(cylinderId));
-        state[QStringLiteral("hasProximitySensor")] = m_cylinderService->hasProximitySensor(static_cast<quint8>(cylinderId));
-        state[QStringLiteral("hasDistanceSensor")] = m_cylinderService->hasDistanceSensor(static_cast<quint8>(cylinderId));
-        
-        qDebug() << "CylindersViewModel::initialize - cylinderId:" << cylinderId 
-                 << "hasPositionSensor:" << state[QStringLiteral("hasPositionSensor")].toBool()
-                 << "hasProximitySensor:" << state[QStringLiteral("hasProximitySensor")].toBool()
-                 << "hasDistanceSensor:" << state[QStringLiteral("hasDistanceSensor")].toBool();
-        
-        updateDeviceState(deviceIndex, state);
-    }
+    // 使用延迟调用确保 CylinderService 的配置已加载完成
+    QTimer::singleShot(100, this, [this]() {
+        refreshSensorConfigs();
+    });
 
     // 从服务获取当前所有油缸状态
     QList<quint8> cylinderIds = m_cylinderService->getAllCylinderIds();
@@ -488,6 +477,36 @@ void CylindersViewModel::onSensorDataChanged(const CylinderSensorData& sensorDat
     
     // 发出信号通知QML
     emit sensorDataChanged();
+    emit cylinderStatesChanged();
+}
+
+// ========== 传感器配置刷新 ==========
+
+void CylindersViewModel::refreshSensorConfigs()
+{
+    if (!m_cylinderService) {
+        return;
+    }
+    
+    // 刷新所有油缸的传感器配置（从配置文件读取）
+    for (int cylinderId = 1; cylinderId <= CYLINDER_COUNT; ++cylinderId) {
+        int deviceIndex = cylinderIdToDeviceIndex(cylinderId);
+        QVariantMap state = m_deviceStates.at(deviceIndex).toMap();
+        
+        // 从配置获取传感器类型
+        state[QStringLiteral("hasPositionSensor")] = m_cylinderService->hasSensor(static_cast<quint8>(cylinderId));
+        state[QStringLiteral("hasProximitySensor")] = m_cylinderService->hasProximitySensor(static_cast<quint8>(cylinderId));
+        state[QStringLiteral("hasDistanceSensor")] = m_cylinderService->hasDistanceSensor(static_cast<quint8>(cylinderId));
+        
+        qDebug() << "CylindersViewModel::refreshSensorConfigs - cylinderId:" << cylinderId 
+                 << "hasPositionSensor:" << state[QStringLiteral("hasPositionSensor")].toBool()
+                 << "hasProximitySensor:" << state[QStringLiteral("hasProximitySensor")].toBool()
+                 << "hasDistanceSensor:" << state[QStringLiteral("hasDistanceSensor")].toBool();
+        
+        updateDeviceState(deviceIndex, state);
+    }
+    
+    // 发出信号通知QML更新
     emit cylinderStatesChanged();
 }
 

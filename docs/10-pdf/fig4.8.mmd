@@ -1,0 +1,22 @@
+graph TD
+    classDef state fill:#fff,stroke:#000,stroke-width:1.5px;
+    classDef hl fill:#f3f3f3,stroke:#333,stroke-width:2px;
+    classDef mem fill:#fff,stroke:#000,stroke-width:1.5px,stroke-dasharray: 4 4;
+
+    Init((开始)):::state --> Idle[就绪态 Completed / Idle]:::state
+    
+    Idle -- 下发序列轨迹指令 --> Exec[执行态 Executing]:::hl
+    
+    Exec -- 接收到0x01下位机反馈状态字 --> Idle
+    
+    subgraph 中断接管机制
+        direction TB
+        Exec -. 突发风偏等外界干扰 .-> Inter[操作员切入微调点动模式]:::state
+        Inter -. 解危完毕切回自动 .-> Exec
+    end
+
+    Mem[(跨模式常驻内存字典 Memory-Hold)]:::mem
+
+    Exec == 实时同步节点 ==> Mem
+    Inter == 安全查阅进度 ==> Mem
+    Mem -. 提供不断点恢复游标 .-> Exec

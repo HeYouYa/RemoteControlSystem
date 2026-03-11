@@ -12,7 +12,7 @@
         "1": {
             "node_name": "Pivot_Shoulder",
             "transform_type": "rotation",
-            "axis": "z",
+            "axis": "-z",
             "scale": 1.0,
             "offset": 0.0,
             "min_value": -90,
@@ -42,7 +42,7 @@
         "4": {
             "node_name": "Pivot_Actuator",
             "transform_type": "translation",
-            "axis": "y",
+            "axis": "-y",
             "scale": 0.001,
             "offset": 0.0,
             "min_value": -100,
@@ -54,7 +54,7 @@
             "transform_type": "rotation",
             "axis": "z",
             "scale": 1.0,
-            "offset": 0.0,
+            "offset": -90.0,
             "min_value": -360,
             "max_value": 360,
             "comment": "电机5 - 底座旋转"
