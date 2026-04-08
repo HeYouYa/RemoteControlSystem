@@ -74,6 +74,10 @@ public:
         quint8 tracker_type;      ///< 跟踪器类型（0=CSRT, 1=KCF）
         float frame_processing_time_ms; ///< 帧处理时间（毫秒）
         
+        // 实验模式标记
+        quint8 experiment_mode;    ///< 实验模式（0=默认ROI+降采样, 1=全图原始处理）
+        quint8 hybrid_control_enabled; ///< 混合闭环控制（0=禁用/纯P, 1=启用/完整PID）
+        
         // 视频流信息
         quint16 video_width;      ///< 视频宽度（像素）
         quint16 video_height;     ///< 视频高度（像素）

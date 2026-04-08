@@ -60,7 +60,7 @@ QList<QSerialPortInfo> SerialPortManager::getAvailablePorts()
         bool isValid = false;
         
         // 1. 优先：USB转串口设备 (ttyUSB*, ttyACM*)
-        if (portName.startsWith("ttyUSB") || portName.startsWith("ttyACM")) {
+        if (portName.startsWith("ttyUSB") || portName.startsWith("ttyACM") || portName.startsWith("pts")) {
             isValid = true;
         }
         // 2. 有描述信息或制造商信息的设备（排除空描述的虚拟端口）

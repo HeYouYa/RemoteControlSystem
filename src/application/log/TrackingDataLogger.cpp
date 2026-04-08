@@ -193,7 +193,7 @@ void TrackingDataLogger::writeCSVHeader(QTextStream& out)
         << "target_predicted_x,target_predicted_y,target_velocity_x,target_velocity_y,"
         << "tracking_state,lost_frame_count,is_in_deadzone,is_at_limit,"
         << "roi_x,roi_y,roi_width,roi_height,roi_expand_ratio,downscale_ratio,"
-        << "tracker_type,frame_processing_time_ms,"
+        << "tracker_type,frame_processing_time_ms,experiment_mode,hybrid_control_enabled,"
         << "video_width,video_height,frame_center_x,frame_center_y\n";
 }
 
@@ -243,6 +243,8 @@ void TrackingDataLogger::writeEntryToCSV(QTextStream& out, const TrackingLogEntr
         << QString::number(entry.downscale_ratio, 'f', 3) << ","
         << static_cast<int>(entry.tracker_type) << ","
         << QString::number(entry.frame_processing_time_ms, 'f', 2) << ","
+        << static_cast<int>(entry.experiment_mode) << ","
+        << static_cast<int>(entry.hybrid_control_enabled) << ","
         // 视频流信息
         << entry.video_width << ","
         << entry.video_height << ","

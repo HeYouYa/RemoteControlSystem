@@ -96,6 +96,56 @@ public:
     void setTrackerType(TrackerType type);
     void setVideoSize(const QSize& size);
     void setCameraId(quint8 cameraId);
+
+    // ========== 实验控制接口 ==========
+    /**
+     * @brief 设置实验模式（全图 vs ROI+降采样）
+     * @param useFullFrame true=使用全图原始处理, false=使用ROI+归一降采样
+     * 
+     * 实验设计：
+     * - useFullFrame=true: 全图原始处理 (1920x1080)，无ROI裁剪，无降采样
+     * - useFullFrame=false: ROI裁剪 + 归一降采样到256x256
+     */
+    void setExperimentMode(bool useFullFrame);
+
+    /**
+     * @brief 获取当前实验模式
+     * @return true=全图模式, false=ROI+降采样模式
+     */
+    bool isFullFrameMode() const { return !m_useRoiTracking; }
+
+    /**
+     * @brief 设置ROI降采样开关（仅当使用ROI时有效）
+     * @param enabled true=启用降采样, false=禁用降采样
+     */
+    void setRoiDownscaleEnabled(bool enabled);
+
+    /**
+     * @brief 获取当前ROI降采样状态
+     * @return true=启用, false=禁用
+     */
+    bool isRoiDownscaleEnabled() const { return m_useRoiDownscale; }
+
+    // ========== 视场居中混合闭环控制实验接口 ==========
+    /**
+     * @brief 设置是否启用混合闭环控制算法
+     * @param enabled true=启用（死区+预减速+PID）, false=禁用（纯比例控制）
+     *
+     * 实验设计：
+     * - enabled=true: 启用完整算法（死区+预减速+双轴PID），论文优化方案
+     * - enabled=false: 禁用优化，仅使用纯比例(P)控制，用于对比实验
+     *
+     * 与 setExperimentMode 配合使用，实现单一变量的对照实验：
+     * 实验组: setHybridControlEnabled(true)  + setExperimentMode(false)
+     * 对照组: setHybridControlEnabled(false) + setExperimentMode(false)
+     */
+    void setHybridControlEnabled(bool enabled);
+
+    /**
+     * @brief 获取混合闭环控制状态
+     * @return true=启用, false=禁用
+     */
+    bool isHybridControlEnabled() const { return m_enableHybridControl; }
     
     // ========== 生命周期 ==========
     bool initialize();
@@ -276,6 +326,11 @@ private:
     
     // 是否启用ROI跟踪
     bool m_useRoiTracking = true;
+
+    // ========== 视场居中混合闭环控制实验变量 ==========
+    // 是否启用混合闭环控制（死区+预减速+PID）
+    // true=启用完整算法, false=禁用（纯比例控制，用于对比实验）
+    bool m_enableHybridControl = true;
     
     // 上一帧的ROI区域（用于计算下一帧ROI）
     QRect m_lastRoi;
@@ -332,36 +387,38 @@ private:
     qint64 m_lastControlTime = 0;
     
     // 微分增益（Kd），增大以提前减速，减少超调
-    static constexpr float KD_YAW = 0.25f;    // Yaw微分增益
-    static constexpr float KD_PITCH = 0.30f;  // Pitch微分增益
+    // 【优化】增大微分增益以增强阻尼效果
+    static constexpr float KD_YAW = 0.45f;     // Yaw微分增益（从0.25提高到0.45）
+    static constexpr float KD_PITCH = 0.50f;   // Pitch微分增益（从0.30提高到0.50）
     
     // 积分增益（Ki），用于消除稳态误差
-    static constexpr float KI_YAW = 0.02f;    // Yaw积分增益（小值，避免积分饱和）
-    static constexpr float KI_PITCH = 0.03f;  // Pitch积分增益（稍大，帮助消除稳态误差）
+    static constexpr float KI_YAW = 0.015f;    // Yaw积分增益（略微减小）
+    static constexpr float KI_PITCH = 0.02f;  // Pitch积分增益（略微减小）
     // 积分项累积值
     float m_integralYaw = 0.0f;
     float m_integralPitch = 0.0f;
     // 积分限幅（防止积分饱和）
-    static constexpr float INTEGRAL_MAX = 5.0f;
+    static constexpr float INTEGRAL_MAX = 3.0f;  // 【优化】降低积分限幅
     
     // ========== 死区参数（Yaw/Pitch分离）==========
     // 死区：目标在中心附近时不动，避免持续微调
-    static constexpr float DEAD_ZONE_YAW = 0.5f;    // Yaw死区（度）
-    static constexpr float DEAD_ZONE_PITCH = 0.6f;  // Pitch死区（度）
+    // 【优化】增大死区以减少秋千效应：从0.5°增大到1.5°
+    static constexpr float DEAD_ZONE_YAW = 1.5f;      // Yaw死区（度）
+    static constexpr float DEAD_ZONE_PITCH = 1.5f;    // Pitch死区（度）
     
     // ⭐ 速度输出死区：计算出的速度小于此值时，直接设为0
-    static constexpr float SPEED_OUTPUT_DEAD_ZONE = 2.0f;
+    static constexpr float SPEED_OUTPUT_DEAD_ZONE = 2.5f;
     
     // ========== 接近死区时提前减速 ==========
     // 预减速区：死区外围的减速过渡带（度）
-    // 当误差在 [DEAD_ZONE, DEAD_ZONE + PRE_DECEL_ZONE] 范围内时，开始减速
-    static constexpr float PRE_DECEL_ZONE_YAW = 3.0f;    // Yaw预减速区宽度（度）
-    static constexpr float PRE_DECEL_ZONE_PITCH = 3.0f;  // Pitch预减速区宽度（度）
+    // 【优化】扩大预减速区并减缓衰减曲线，实现更平顺的"软着陆"
+    static constexpr float PRE_DECEL_ZONE_YAW = 4.5f;     // Yaw预减速区宽度（度）
+    static constexpr float PRE_DECEL_ZONE_PITCH = 4.5f;   // Pitch预减速区宽度（度）
     
-    // 预减速区内的最大速度系数（0~1）
-    // 进入预减速区后，速度会从正常值逐渐降到此系数×正常速度
-    static constexpr float PRE_DECEL_MAX_FACTOR = 0.4f;  // 预减速区边缘的速度系数
-    static constexpr float PRE_DECEL_MIN_FACTOR = 0.1f;  // 接近死区边缘的速度系数
+    // 预减速区内的速度系数（0~1）
+    // 【优化】从0.4→0.1改为0.7→0.2，减缓衰减速度
+    static constexpr float PRE_DECEL_MAX_FACTOR = 0.7f;   // 预减速区边缘的速度系数
+    static constexpr float PRE_DECEL_MIN_FACTOR = 0.2f;   // 接近死区边缘的速度系数
     
     // ========== 一阶速度预测参数 ==========
     // 上一帧目标位置（用于计算目标速度）
@@ -377,14 +434,16 @@ private:
     
     // ========== 目标位置低通滤波参数 ==========
     // 对跟踪器输出的目标位置进行平滑，减少噪声导致的云台抖动
-    static constexpr float TARGET_SMOOTH_ALPHA = 0.4f;  // 平滑系数（0~1，越小越平滑）
+    // 【优化】增大平滑系数以减少滞后：从0.4改为0.6
+    static constexpr float TARGET_SMOOTH_ALPHA = 0.6f;  // 平滑系数（0~1，越大越快响应，但可能有抖动）
     float m_smoothedTargetX = 0.0f;  // 平滑后的目标中心X
     float m_smoothedTargetY = 0.0f;  // 平滑后的目标中心Y
     bool m_targetSmootherInitialized = false;  // 是否已初始化
     
     // ========== 速度平滑参数 ==========
     // 平滑系数（0~1，越小越平滑，但响应越慢）
-    static constexpr float SPEED_SMOOTH_ALPHA = 0.15f;  // 降低以减少震荡
+    // 【优化】增大平滑系数以减少震荡：从不使用改为0.3
+    static constexpr float SPEED_SMOOTH_ALPHA = 0.30f;  // 适中平滑，减少震荡
     // 平滑后的速度
     float m_smoothedPanSpeed = 0.0f;
     float m_smoothedTiltSpeed = 0.0f;

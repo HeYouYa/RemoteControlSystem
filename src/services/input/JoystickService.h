@@ -172,7 +172,7 @@ private:
     QMap<int, JoystickParams> m_joystickParams;     // key: joystickId -> 参数
     
     // ========== 死区阈值 ==========
-    static constexpr double AXIS_DEADZONE = 0.1;    // 轴死区阈值（0.1 = 10%）
+    static constexpr double AXIS_DEADZONE = 0.05;   // 轴死区阈值（0.05 = 5%）
     
     // ========== 轴配置 ==========
     static constexpr int CONTROL_AXIS = 1;          // 控制轴编号（1=Y轴，前后推）

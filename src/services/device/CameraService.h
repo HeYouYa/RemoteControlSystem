@@ -66,6 +66,7 @@ public:
     
     void setCommunicationService(CommunicationService* service);
     void setAITrackingService(AITrackingService* service);
+    AITrackingService* getAITrackingService() const { return m_aiTrackingService; }
     
     // ========================================================================
     // 相机注册管理

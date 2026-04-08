@@ -5,6 +5,10 @@
 #include <QLoggingCategory>
 #include <QUuid>
 #include <QDataStream>
+#include <QFile>
+#include <QTextStream>
+#include <QDir>
+#include <QDateTime>
 
 Q_LOGGING_CATEGORY(messageProtocol, "RCS.MessageProtocol")
 
@@ -251,6 +255,21 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
 {
     QList<CommunicationMessage> messages;  // 收集解析出的消息
     
+    // --- 实验统计初始化 (仅运行一次) ---
+    static bool csvInit = false;
+    static qint64 baseTime = QDateTime::currentMSecsSinceEpoch();
+    if (!csvInit) {
+        QDir().mkpath("log");
+        QFile statFile("log/buffer_analysis.csv");
+        if (statFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            QTextStream out(&statFile);
+            out << "TimeOffset_ms,Buffer_Size,Event_Type,Extracted_Count\n";
+            statFile.close();
+        }
+        csvInit = true;
+    }
+    // ------------------------------------
+
     while (m_receiveBuffer.size() >= ProtocolFrame::MIN_FRAME_SIZE) {
         
         // 查找帧头 55 AA（下位机发送的帧头：0x55 在前，0xAA 在后）
@@ -324,8 +343,27 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
         
         // 检查是否接收到完整的帧
         if (m_receiveBuffer.size() < frameSize) {
+            // CSV日志记录 (移除了qCDebug控制台打印，避免高频压测时I/O阻塞影响性能)
+            QFile statFile("log/buffer_analysis.csv");
+            if (statFile.open(QIODevice::Append | QIODevice::Text)) {
+                QTextStream out(&statFile);
+                out << QDateTime::currentMSecsSinceEpoch() - baseTime << "," << m_receiveBuffer.size() << ",Split,0\n";
+                statFile.close();
+            }
             break;
         }
+
+        // [测试插入点] 粘包监控日志
+        if (m_receiveBuffer.size() > frameSize) {
+            // CSV日志记录 (移除了qCDebug控制台打印)
+            QFile statFile("log/buffer_analysis.csv");
+            if (statFile.open(QIODevice::Append | QIODevice::Text)) {
+                QTextStream out(&statFile);
+                out << QDateTime::currentMSecsSinceEpoch() - baseTime << "," << m_receiveBuffer.size() << ",Stick,0\n";
+                statFile.close();
+            }
+        }
+
         
         // 提取一帧数据进行校验（不立即从缓冲区移除）
         QByteArray frameData = m_receiveBuffer.left(frameSize);
@@ -363,6 +401,17 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
         
         // CRC校验通过，移除已处理的完整帧
         m_receiveBuffer.remove(0, frameSize);
+        
+        // 移除了成功的qCDebug控制台打印
+        
+        // CSV日志记录 (提取成功)
+        QFile statFile("log/buffer_analysis.csv");
+        if (statFile.open(QIODevice::Append | QIODevice::Text)) {
+            QTextStream out(&statFile);
+            // 虽然成功了，但这个时候buffer已经被移除了，为了看波动图，我们记录移除后的buffer大小
+            out << QDateTime::currentMSecsSinceEpoch() - baseTime << "," << m_receiveBuffer.size() << ",Extracted,1\n";
+            statFile.close();
+        }
         
         // ✅ 成功解析一帧，重置连续错误计数
         m_consecutiveErrors = 0;

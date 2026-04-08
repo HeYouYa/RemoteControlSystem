@@ -71,7 +71,7 @@ namespace DefaultConfigs {
     constexpr float DEFAULT_3D_FAR_PLANE = 1000.0f;
     
     // 手柄默认配置
-    constexpr float DEFAULT_JOYSTICK_DEADZONE = 0.1f;
+    constexpr float DEFAULT_JOYSTICK_DEADZONE = 0.05f;
     constexpr float DEFAULT_JOYSTICK_SENSITIVITY = 1.0f;
     constexpr int DEFAULT_JOYSTICK_UPDATE_INTERVAL = 16; // ms (60 FPS)
     

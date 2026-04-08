@@ -606,6 +606,7 @@ void SerialPortsViewModel::refreshAvailablePorts()
         // 排除虚拟串口 (ttyS0-ttyS31 等)
         bool isUSBPort = portName.startsWith("ttyUSB") || 
                          portName.startsWith("ttyACM") ||
+                         portName.startsWith("pts") || // 实验需要用到虚拟串口
                          portName.contains("USB");
         bool isRealSerialPort = info.manufacturer().length() > 0 || 
                                 info.serialNumber().length() > 0;

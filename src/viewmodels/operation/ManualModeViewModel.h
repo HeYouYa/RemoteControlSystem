@@ -5,6 +5,7 @@
 #include <QString>
 #include <QMap>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QLoggingCategory>
 #include "../../services/input/JoystickService.h"
 
@@ -273,7 +274,22 @@ private:
     // ==================== 持续发送定时器 ====================
     QTimer* m_sendTimer;                            // 持续发送定时器
     static constexpr int SEND_INTERVAL_MS = 50;    // 发送间隔 50ms (20Hz)
-    
+
+    // ==================== 实验数据记录 ====================
+    // 用于记录电机控制响应曲线
+    QElapsedTimer m_motorLogTimer;                  // 日志计时器
+    qint64 m_motorLogStartTime = 0;                  // 日志开始时间
+    bool m_motorLogInitialized = false;              // 日志是否已初始化
+    int m_motor1Command = 0;                         // 1号电机当前指令值
+    int m_motor5Command = 0;                         // 5号电机当前指令值
+
+    /**
+     * @brief 记录电机控制响应数据到CSV文件
+     * @param motor1Cmd 1号电机指令值
+     * @param motor5Cmd 5号电机指令值
+     */
+    void recordMotorResponseData(int motor1Cmd, int motor5Cmd);
+
     /**
      * @brief 持续发送控制指令
      * @note 定时器回调，按住按钮期间持续发送（点动模式除外）
@@ -288,7 +304,7 @@ private:
     void sendControlCommandForButton(const QString& key, const DeviceMapping& mapping);
     
     // ==================== 常量 ====================
-    static constexpr double AXIS_DEADZONE = 0.1;    // 轴死区阈值（10%）
+    static constexpr double AXIS_DEADZONE = 0.05;   // 轴死区阈值（5%）
     static constexpr int STOP_COMMAND_REPEAT_COUNT = 5;  // 停止指令冗余发送次数（增加到5次）
     static constexpr int STOP_COMMAND_INTERVAL_MS = 20;  // 停止指令发送间隔（毫秒）
 };

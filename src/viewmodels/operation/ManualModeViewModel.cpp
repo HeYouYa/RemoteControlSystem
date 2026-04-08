@@ -5,6 +5,10 @@
 #include "../../common/types/CoreTypes.h"
 #include <QDebug>
 #include <QThread>
+#include <QFile>
+#include <QTextStream>
+#include <QDir>
+#include <QElapsedTimer>
 
 Q_LOGGING_CATEGORY(manualModeViewModel, "RCS.ManualModeViewModel")
 
@@ -18,12 +22,16 @@ ManualModeViewModel::ManualModeViewModel(QObject* parent)
     , m_isEnabled(false)
     , m_statusMessage(tr("手动模式未启用"))
     , m_sendTimer(nullptr)
+    , m_motorLogStartTime(0)
+    , m_motorLogInitialized(false)
+    , m_motor1Command(0)
+    , m_motor5Command(0)
 {
     // 创建持续发送定时器
     m_sendTimer = new QTimer(this);
     m_sendTimer->setInterval(SEND_INTERVAL_MS);
     connect(m_sendTimer, &QTimer::timeout, this, &ManualModeViewModel::sendControlCommands);
-    
+
     qCDebug(manualModeViewModel) << "创建 ManualModeViewModel，发送间隔:" << SEND_INTERVAL_MS << "ms";
 }
 
@@ -42,6 +50,50 @@ ManualModeViewModel::~ManualModeViewModel()
     }
     
     qCDebug(manualModeViewModel) << "销毁 ManualModeViewModel";
+}
+
+// ==================== 实验数据记录 ====================
+
+void ManualModeViewModel::recordMotorResponseData(int motor1Cmd, int motor5Cmd)
+{
+    // 初始化文件（只执行一次）
+    if (!m_motorLogInitialized) {
+        QDir().mkpath(QDir::currentPath() + "/log");
+        QString motorLogPath = QDir::currentPath() + "/log/motor_response_test.csv";
+        QFile initFile(motorLogPath);
+        if (initFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            QTextStream out(&initFile);
+            out << "timestamp,elapsed_ms,motor1_command,motor1_feedback_speed,motor5_command,motor5_feedback_speed\n";
+            initFile.close();
+        }
+        m_motorLogInitialized = true;
+        m_motorLogTimer.start();
+        m_motorLogStartTime = m_motorLogTimer.elapsed();
+    }
+
+    // 获取当前电机反馈速度
+    int motor1Speed = 0;
+    int motor5Speed = 0;
+    if (m_motorsViewModel) {
+        QVariantMap m1State = m_motorsViewModel->getMotorState(1);
+        QVariantMap m5State = m_motorsViewModel->getMotorState(5);
+        motor1Speed = m1State.value("speed").toInt();
+        motor5Speed = m5State.value("speed").toInt();
+    }
+
+    // 写入CSV（每次记录都写入当前所有电机的状态）
+    QString motorLogPath = QDir::currentPath() + "/log/motor_response_test.csv";
+    QFile motorLogFile(motorLogPath);
+    if (motorLogFile.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        QTextStream out(&motorLogFile);
+        out << QDateTime::currentMSecsSinceEpoch() << ","
+            << (m_motorLogTimer.elapsed() - m_motorLogStartTime) << ","
+            << motor1Cmd << ","
+            << motor1Speed << ","
+            << motor5Cmd << ","
+            << motor5Speed << "\n";
+        motorLogFile.close();
+    }
 }
 
 // ==================== 依赖注入 ====================
@@ -247,8 +299,9 @@ void ManualModeViewModel::handleButtonPress(int joystickId, int button)
     
     if (mapping.targetType == DeviceMapping::Motor && m_motorsViewModel) {
         int currentMode = m_motorsViewModel->getCurrentControlMode(mapping.targetId);
-        // 点动模式(mode=0)只发送一次，不需要持续发送
-        if (currentMode == 0) {
+        // 点动模式(mode=1)只发送一次，不需要持续发送
+        // control_mode: 0=长动(速度控制，需持续发送), 1=点动(增量位置控制，只发一次), 2=力矩控制
+        if (currentMode == 1) {
             needContinuousSend = false;
         }
     }
@@ -308,9 +361,19 @@ void ManualModeViewModel::handleButtonRelease(int joystickId, int button)
         }
     }
     
-    qCDebug(manualModeViewModel) << QString("按钮释放: js%1_btn%2, 已发送%3次停止指令")
-        .arg(joystickId).arg(button).arg(STOP_COMMAND_REPEAT_COUNT);
-    
+    // ========== 【实验1：电机控制响应数据采集】==========
+    // 松开按钮时清零对应的电机指令值
+    if (mapping.targetType == DeviceMapping::Motor) {
+        if (mapping.targetId == 1) {
+            m_motor1Command = 0;
+        } else if (mapping.targetId == 5) {
+            m_motor5Command = 0;
+        }
+        // 记录松开按钮后的状态
+        recordMotorResponseData(m_motor1Command, m_motor5Command);
+    }
+    // =================================================*
+
     setStatusMessage(tr("设备已停止"));
 }
 
@@ -347,8 +410,8 @@ void ManualModeViewModel::sendControlCommands()
         // 点动模式的电机不在定时器中持续发送
         if (mapping.targetType == DeviceMapping::Motor && m_motorsViewModel) {
             int currentMode = m_motorsViewModel->getCurrentControlMode(mapping.targetId);
-            if (currentMode == 0) {
-                // 点动模式，跳过（只在按下时发送一次）
+            if (currentMode == 1) {
+                // 点动模式(mode=1)，跳过（只在按下时发送一次）
                 continue;
             }
         }
@@ -430,12 +493,30 @@ void ManualModeViewModel::controlMotor(const DeviceMapping& mapping, double axis
             case 2:  // 力矩 (Torque)
                 m_motorsViewModel->setMotorTorque(mapping.targetId, controlValue);
                 break;
-            default:
-                qCWarning(manualModeViewModel) << QString("未知控制模式 %1，使用长动模式").arg(currentMode);
-                m_motorsViewModel->setMotorSpeed(mapping.targetId, controlValue);
-                break;
+        default:
+            qCWarning(manualModeViewModel) << QString("未知控制模式 %1，使用长动模式").arg(currentMode);
+            m_motorsViewModel->setMotorSpeed(mapping.targetId, controlValue);
+            break;
         }
     }
+
+    // ========== 【实验1：电机控制响应数据采集】==========
+    // 记录手柄指令值和电机反馈速度
+    // 注意：每个电机独立记录指令值，避免数据混淆
+    static bool motorLogInitialized = false;
+    static QString motorLogPath = QDir::currentPath() + "/log/motor_response_test.csv";
+    static QElapsedTimer motorTimer;
+    static qint64 startTime = 0;
+
+    // 根据当前控制的电机更新对应的指令值
+    if (mapping.targetId == 1) {
+        m_motor1Command = controlValue;
+    } else if (mapping.targetId == 5) {
+        m_motor5Command = controlValue;
+    }
+
+    // 记录电机响应数据
+    recordMotorResponseData(m_motor1Command, m_motor5Command);
 }
 
 void ManualModeViewModel::controlCylinder(const DeviceMapping& mapping, double axisValue)
@@ -474,34 +555,65 @@ void ManualModeViewModel::controlCylinder(const DeviceMapping& mapping, double a
 
 qint16 ManualModeViewModel::calculateControlValue(const DeviceMapping& mapping, double axisValue, const MotorParams& params)
 {
-    // 死区内返回0
-    if (qAbs(axisValue) < AXIS_DEADZONE) {
-        return 0;
-    }
-    
     // 获取配置的固定值（control_value 根据 control_mode 已经是对应的 speed_value/position_value/torque_value）
     qint16 fixedValue = params.control_value;
     
     // 方向系数：Forward=+1, Reverse=-1
-    // 前推(axisValue>0) + Forward → 正值
-    // 前推(axisValue>0) + Reverse → 负值
-    // 后推(axisValue<0) + Forward → 负值
-    // 后推(axisValue<0) + Reverse → 正值
     int directionCoeff = (mapping.action == DeviceMapping::Forward) ? 1 : -1;
     
     qint16 controlValue = 0;
     
-    if (mapping.useFixed) {
-        // 固定值模式：使用配置的固定值，根据轴方向和动作决定正负
-        // sign(axisValue) * directionCoeff * fixedValue
-        int axisSign = (axisValue > 0) ? 1 : -1;
-        controlValue = static_cast<qint16>(axisSign * directionCoeff * fixedValue);
+    // 死区内返回0
+    if (qAbs(axisValue) < AXIS_DEADZONE) {
+        controlValue = 0;
     } else {
-        // 比例模式：引入基于指数曲线(平方)的非线性平滑映射
-        // 使得摇杆在微动时拥有更宽广的低速起调区（防抖微调），大幅推动时能够迅速响应达到满速（高速越移）
-        double curveValue = axisValue * qAbs(axisValue);
-        controlValue = static_cast<qint16>(curveValue * directionCoeff * fixedValue);
+        if (mapping.useFixed) {
+            // 固定值模式：使用配置的固定值，根据轴方向和动作决定正负
+            int axisSign = (axisValue > 0) ? 1 : -1;
+            controlValue = static_cast<qint16>(axisSign * directionCoeff * fixedValue);
+        } else {
+            // 比例模式：引入基于指数曲线(平方)的非线性平滑映射
+            // 使得摇杆在微动时拥有更宽广的低速起调区（防抖微调），大幅推动时能够迅速响应达到满速（高速越移）
+            double curveValue = axisValue * qAbs(axisValue);
+            controlValue = static_cast<qint16>(curveValue * directionCoeff * fixedValue);
+        }
     }
+    
+    // --- 【实验2：摇杆非线性映射数据采集】 ---
+    // 只记录非线性比例模式（use_fixed=false）的数据
+    // 三列：Raw_Input(硬件值/32767归一化后的轴值,-1~1) | Normalized_Output(x|x|曲线值) | Actual_Cmd(乘K后实际指令)
+    if (!mapping.useFixed && mapping.targetType == DeviceMapping::Motor) {
+        static bool fileInitialized = false;
+        static QString filePath = QDir::currentPath() + "/log/joystick_mapping.csv";
+        if (!fileInitialized) {
+            QDir().mkpath(QDir::currentPath() + "/log");
+            QFile file(filePath);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+                QTextStream out(&file);
+                out << "Raw_Input,Normalized_Output,Actual_Cmd\n";
+                file.close();
+            }
+            fileInitialized = true;
+        }
+        
+        // 归一化输出：x*|x| 曲线值（−1~1）
+        double normalizedOutput = 0.0;
+        if (qAbs(axisValue) >= AXIS_DEADZONE) {
+            double curveValue = axisValue * qAbs(axisValue);
+            int dirCoeff = (mapping.action == DeviceMapping::Forward) ? 1 : -1;
+            normalizedOutput = curveValue * dirCoeff;
+        }
+        
+        QFile file(filePath);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+            QTextStream out(&file);
+            out << QString::number(axisValue, 'f', 4) << ","
+                << QString::number(normalizedOutput, 'f', 4) << ","
+                << controlValue << "\n";   // 实际发给电机的整数指令（如 0~15）
+            file.close();
+        }
+    }
+    // ---------------------------------
     
     return controlValue;
 }

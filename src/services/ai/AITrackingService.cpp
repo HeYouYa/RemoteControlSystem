@@ -227,7 +227,14 @@ bool AITrackingService::registerSoftwareTracker(quint8 cameraId, const SoftwareT
         destroyTrackerThread(cameraId);
         return false;
     }
-    
+
+    // 【实验B组】启用ROI+降采样处理模式
+    tracker->setExperimentMode(false);
+
+    // 【实验组】启用混合闭环控制（死区+预减速+PID）
+    // 对照组改为 false 即可切换为纯比例控制
+    tracker->setHybridControlEnabled(false);
+
     // 连接信号（使用Qt::QueuedConnection进行跨线程通信）
     // 转发trackingTargetUpdated和trackingLost信号
     connectSoftwareTrackerSignals(tracker.get());

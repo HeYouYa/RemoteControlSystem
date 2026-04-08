@@ -186,7 +186,7 @@ signals:
     
     void cameraDataLogChanged();
     void autoScrollChanged();
-    
+
     // 视频帧信号（用于QML显示）
     void videoFrameReady(const QImage& frame);
     

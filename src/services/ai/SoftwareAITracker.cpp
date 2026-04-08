@@ -18,8 +18,10 @@
 
 Q_LOGGING_CATEGORY(softwareAITracker, "rcs.services.ai.software")
 
-namespace RCS {
+// ========== 实验开关：设为 false = 对照组(纯P)，true = 实验组(非线性PID) ==========
+// =============================================================================
 
+namespace RCS {
 SoftwareAITracker::SoftwareAITracker(QObject* parent)
     : QObject(parent)
     , m_dataLogger(new TrackingDataLogger(this))
@@ -93,6 +95,52 @@ void SoftwareAITracker::setCameraId(quint8 cameraId)
 {
     QMutexLocker locker(&m_mutex);
     m_cameraId = cameraId;
+}
+
+// ========== 实验控制接口 ==========
+
+void SoftwareAITracker::setExperimentMode(bool useFullFrame)
+{
+    QMutexLocker locker(&m_mutex);
+    
+    if (useFullFrame) {
+        // 全图模式：无ROI裁剪，无降采样
+        m_useRoiTracking = false;
+        m_useRoiDownscale = false;
+        qCInfo(softwareAITracker) << "实验模式切换: 全图原始处理 (1920x1080)";
+    } else {
+        // ROI+降采样模式
+        m_useRoiTracking = true;
+        m_useRoiDownscale = true;
+        qCInfo(softwareAITracker) << "实验模式切换: ROI+归一降采样 (256x256)";
+    }
+}
+
+void SoftwareAITracker::setRoiDownscaleEnabled(bool enabled)
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_useRoiDownscale != enabled) {
+        m_useRoiDownscale = enabled;
+        m_downscaleRatio = 1.0f;  // 重置降采样比例
+        qCInfo(softwareAITracker) << "ROI降采样已" << (enabled ? "启用" : "禁用")
+                                  << "(实验模式)";
+    }
+}
+
+// ========== 视场居中混合闭环控制实验 ==========
+
+void SoftwareAITracker::setHybridControlEnabled(bool enabled)
+{
+    QMutexLocker locker(&m_mutex);
+
+    if (m_enableHybridControl != enabled) {
+        m_enableHybridControl = enabled;
+        if (enabled) {
+            qCInfo(softwareAITracker) << "混合闭环控制: 启用（死区+预减速+PID）";
+        } else {
+            qCInfo(softwareAITracker) << "混合闭环控制: 禁用（纯比例控制）";
+        }
+    }
 }
 
 // ========== 生命周期 ==========
@@ -1162,42 +1210,53 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     float errPitch = -(offsetY / frameCenter.y()) * (vfov / 2.0f);
 
     // 3. PID控制：P项（比例） + I项（积分） + D项（微分）
-    
-    // 方案4：P项使用带预减速的误差转速度函数
-    // 接近死区时提前减速，避免超调振荡
-    float panSpeedP = errorToSpeedWithPreDecel(errYaw, DEAD_ZONE_YAW, PRE_DECEL_ZONE_YAW);
-    float tiltSpeedP = errorToSpeedWithPreDecel(errPitch, DEAD_ZONE_PITCH, PRE_DECEL_ZONE_PITCH);
-    
+
+    float panSpeedP = 0.0f;
+    float tiltSpeedP = 0.0f;
+
+    if (m_enableHybridControl) {
+        // 方案4：P项使用带预减速的误差转速度函数
+        // 接近死区时提前减速，避免超调振荡
+        panSpeedP = errorToSpeedWithPreDecel(errYaw, DEAD_ZONE_YAW, PRE_DECEL_ZONE_YAW);
+        tiltSpeedP = errorToSpeedWithPreDecel(errPitch, DEAD_ZONE_PITCH, PRE_DECEL_ZONE_PITCH);
+    } else {
+        // 对照组：纯比例(P)控制，无死区，无预减速
+        // 直接使用平方根映射
+        panSpeedP = errorToSpeed(errYaw);
+        tiltSpeedP = errorToSpeed(errPitch);
+    }
+
     // I项和D项：基于误差变化
     float panSpeedI = 0.0f;
     float tiltSpeedI = 0.0f;
     float panSpeedD = 0.0f;
     float tiltSpeedD = 0.0f;
-    
-    // 注意：currentTime已在预测部分定义
-    if (m_lastControlTime > 0) {
+
+    // 只有启用混合闭环控制时才使用I和D项
+    if (m_enableHybridControl && m_lastControlTime > 0) {
         float dt = (currentTime - m_lastControlTime) / 1000.0f;  // 秒
         if (dt > 0.001f && dt < 0.5f) {  // 有效范围：1ms ~ 500ms
             // D项：误差变化率（减少超调）
+            // 【优化】增大D项限幅：从±10增大到±20，允许更大的微分阻尼
             float dErrYaw = (errYaw - m_lastErrYaw) / dt;
             float dErrPitch = (errPitch - m_lastErrPitch) / dt;
-            panSpeedD = qBound(-10.0f, KD_YAW * dErrYaw, 10.0f);
-            tiltSpeedD = qBound(-10.0f, KD_PITCH * dErrPitch, 10.0f);
+            panSpeedD = qBound(-20.0f, KD_YAW * dErrYaw, 20.0f);
+            tiltSpeedD = qBound(-20.0f, KD_PITCH * dErrPitch, 20.0f);
             
             // I项：误差积分（消除稳态误差）
-            // 激进的积分项清零策略：提前清零，避免超调振荡
+            // 【优化】更温和的积分清零策略：接近死区时才清零，避免过早清零导致稳态误差
 
             // Yaw轴积分项处理
-            const float PRE_DEAD_ZONE_YAW = DEAD_ZONE_YAW * 3.0f;  // 提前3倍死区开始清零
-            if (qAbs(errYaw) > PRE_DEAD_ZONE_YAW) {
+            const float PRE_DEAD_ZONE_YAW = DEAD_ZONE_YAW * 1.5f;  // 【优化】从3倍改为1.5倍死区
+            if (qAbs(errYaw) > PRE_DEAD_ZONE_YAW + 1.0f) {
                 // 远离死区：正常累积积分项
                 m_integralYaw += errYaw * dt;
                 m_integralYaw = qBound(-INTEGRAL_MAX, m_integralYaw, INTEGRAL_MAX);
             } else if (qAbs(errYaw) > DEAD_ZONE_YAW) {
-                // 接近死区（预减速区）：快速清零积分项，避免超调
-                m_integralYaw *= 0.2f;  // 激进衰减（每帧减少80%）
-                if (qAbs(m_integralYaw) < 0.05f) {
-                    m_integralYaw = 0.0f;  // 小于阈值立即清零
+                // 接近死区（预减速区）：温和衰减积分项，避免超调
+                m_integralYaw *= 0.6f;  // 【优化】从0.2改为0.6，更温和的衰减
+                if (qAbs(m_integralYaw) < 0.02f) {
+                    m_integralYaw = 0.0f;
                 }
             } else {
                 // 死区内：立即清零
@@ -1205,16 +1264,16 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
             }
 
             // Pitch轴积分项处理
-            const float PRE_DEAD_ZONE_PITCH = DEAD_ZONE_PITCH * 3.0f;  // 提前3倍死区开始清零
-            if (qAbs(errPitch) > PRE_DEAD_ZONE_PITCH) {
+            const float PRE_DEAD_ZONE_PITCH = DEAD_ZONE_PITCH * 1.5f;  // 【优化】从3倍改为1.5倍死区
+            if (qAbs(errPitch) > PRE_DEAD_ZONE_PITCH + 1.0f) {
                 // 远离死区：正常累积积分项
                 m_integralPitch += errPitch * dt;
                 m_integralPitch = qBound(-INTEGRAL_MAX, m_integralPitch, INTEGRAL_MAX);
             } else if (qAbs(errPitch) > DEAD_ZONE_PITCH) {
-                // 接近死区（预减速区）：快速清零积分项，避免超调
-                m_integralPitch *= 0.2f;  // 激进衰减（每帧减少80%）
-                if (qAbs(m_integralPitch) < 0.05f) {
-                    m_integralPitch = 0.0f;  // 小于阈值立即清零
+                // 接近死区（预减速区）：温和衰减积分项，避免超调
+                m_integralPitch *= 0.6f;  // 【优化】从0.2改为0.6，更温和的衰减
+                if (qAbs(m_integralPitch) < 0.02f) {
+                    m_integralPitch = 0.0f;
                 }
             } else {
                 // 死区内：立即清零
@@ -1234,25 +1293,32 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     // 合成PID输出
     float rawPanSpeed = qBound(-SPEED_MAX, panSpeedP + panSpeedI + panSpeedD, SPEED_MAX);
     float rawTiltSpeed = qBound(-SPEED_MAX, tiltSpeedP + tiltSpeedI + tiltSpeedD, SPEED_MAX);
-    
-    // 误差在死区内时，直接停止云台（不要继续微调）
-    bool inDeadZone = (qAbs(errYaw) < DEAD_ZONE_YAW && qAbs(errPitch) < DEAD_ZONE_PITCH);
-    if (inDeadZone) {
-        rawPanSpeed = 0.0f;
-        rawTiltSpeed = 0.0f;
-        // 同时清零积分项，避免累积
-        m_integralYaw = 0.0f;
-        m_integralPitch = 0.0f;
-        // 立即清零平滑状态，避免滞后导致的超调
-        m_smoothedPanSpeed = 0.0f;
-        m_smoothedTiltSpeed = 0.0f;
+
+    // 误差在死区内时，直接停止云台（仅在启用混合闭环控制时）
+    bool inDeadZone = false;
+    if (m_enableHybridControl) {
+        inDeadZone = (qAbs(errYaw) < DEAD_ZONE_YAW && qAbs(errPitch) < DEAD_ZONE_PITCH);
+        if (inDeadZone) {
+            rawPanSpeed = 0.0f;
+            rawTiltSpeed = 0.0f;
+            // 同时清零积分项，避免累积
+            m_integralYaw = 0.0f;
+            m_integralPitch = 0.0f;
+            // 立即清零平滑状态，避免滞后导致的超调
+            m_smoothedPanSpeed = 0.0f;
+            m_smoothedTiltSpeed = 0.0f;
+        }
     }
     
-    // 速度平滑：低通滤波减少抖动（仅在非死区时应用）
+    // 速度平滑：低通滤波减少抖动（仅在启用混合闭环控制时应用）
     // 公式：smoothed = alpha * raw + (1 - alpha) * smoothed_prev
-    if (!inDeadZone) {
+    if (!inDeadZone && m_enableHybridControl) {
         m_smoothedPanSpeed = SPEED_SMOOTH_ALPHA * rawPanSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedPanSpeed;
         m_smoothedTiltSpeed = SPEED_SMOOTH_ALPHA * rawTiltSpeed + (1.0f - SPEED_SMOOTH_ALPHA) * m_smoothedTiltSpeed;
+    } else if (!m_enableHybridControl) {
+        // 对照组：不使用速度平滑
+        m_smoothedPanSpeed = rawPanSpeed;
+        m_smoothedTiltSpeed = rawTiltSpeed;
     }
     
     float panSpeed = m_smoothedPanSpeed;
@@ -1265,31 +1331,8 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     if (qAbs(tiltSpeed) < SPEED_OUTPUT_DEAD_ZONE) {
         tiltSpeed = 0.0f;
     }
-
-    // 4. 速度去重：避免发送相同的速度命令
-    // 只有速度变化超过阈值才发送（减少通信负载）
-    const float SPEED_CHANGE_THRESHOLD = 1.5f;  // 减小阈值，确保停止命令能发送
-    float deltaPan = qAbs(panSpeed - m_lastPanSpeed);
-    float deltaTilt = qAbs(tiltSpeed - m_lastTiltSpeed);
     
-    // 如果当前是停止命令（速度为0），且上次不是停止，必须发送
-    bool needStop = (panSpeed == 0.0f && tiltSpeed == 0.0f) && 
-                    (m_lastPanSpeed != 0.0f || m_lastTiltSpeed != 0.0f);
-    
-    if (!needStop && deltaPan < SPEED_CHANGE_THRESHOLD && deltaTilt < SPEED_CHANGE_THRESHOLD) {
-        // 速度变化太小且不是停止命令，跳过
-        return;
-    }
-
-    // 5. 发送速度命令
-    emit requestSetGimbalSpeed(m_cameraId, panSpeed, tiltSpeed);
-
-    // 6. 更新历史值
-    m_lastPanSpeed = panSpeed;
-    m_lastTiltSpeed = tiltSpeed;
-
-    // 7. 限位保护检测（在数据记录之前，因为需要yawAtLimit和pitchAtLimit变量）
-    // 注意：速度控制下，云台自身也有限位保护，这里只是发出警告
+    // 限位保护检测（移到数据记录之前，以便正确记录is_at_limit字段）
     GimbalLimits limits = GimbalLimits::forA8Mini();
     float effectiveMinYaw = limits.yaw_min_raw + m_softMargin;
     float effectiveMaxYaw = limits.yaw_max_raw - m_softMargin;
@@ -1304,13 +1347,12 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
     if (yawAtLimit || pitchAtLimit) {
         emit gimbalLimitReached(yawAtLimit, pitchAtLimit);
     }
-
-    // 8. 论文数据记录
+    
+    // 论文数据记录（移到这里：确保每一帧都被记录，不再受速度去重检查影响）
     if (m_dataLogger) {
         float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
         
         TrackingDataLogger::TrackingLogEntry entry;
-        // 相对时间戳由TrackingDataLogger内部管理，这里设为0，记录器会自动计算
         entry.timestamp_ms = 0;
         
         entry.error_yaw_deg = errYaw;
@@ -1352,14 +1394,25 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         entry.is_at_limit = (yawAtLimit || pitchAtLimit);
         
         // ROI和性能
-        entry.roi_x = m_lastRoi.x();
-        entry.roi_y = m_lastRoi.y();
-        entry.roi_width = m_lastRoi.width();
-        entry.roi_height = m_lastRoi.height();
+        if (m_useRoiTracking) {
+            entry.roi_x = m_lastRoi.x();
+            entry.roi_y = m_lastRoi.y();
+            entry.roi_width = m_lastRoi.width();
+            entry.roi_height = m_lastRoi.height();
+        } else {
+            entry.roi_x = 0;
+            entry.roi_y = 0;
+            entry.roi_width = m_videoSize.width();
+            entry.roi_height = m_videoSize.height();
+        }
         entry.roi_expand_ratio = m_dynamicRoiExpandRatio;
         entry.downscale_ratio = m_downscaleRatio;
         entry.tracker_type = (m_trackerType == TrackerType::KCF) ? 1 : 0;
         entry.frame_processing_time_ms = m_lastFrameProcessingTime;
+        
+        // 实验模式标记
+        entry.experiment_mode = m_useRoiTracking ? 0 : 1;
+        entry.hybrid_control_enabled = m_enableHybridControl ? 1 : 0;
         
         // 视频流信息
         entry.video_width = m_videoSize.width();
@@ -1369,6 +1422,28 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         
         m_dataLogger->logTrackingData(entry);
     }
+
+    // 4. 速度去重：避免发送相同的速度命令
+    // 只有速度变化超过阈值才发送（减少通信负载）
+    const float SPEED_CHANGE_THRESHOLD = 1.5f;  // 减小阈值，确保停止命令能发送
+    float deltaPan = qAbs(panSpeed - m_lastPanSpeed);
+    float deltaTilt = qAbs(tiltSpeed - m_lastTiltSpeed);
+    
+    // 如果当前是停止命令（速度为0），且上次不是停止，必须发送
+    bool needStop = (panSpeed == 0.0f && tiltSpeed == 0.0f) && 
+                    (m_lastPanSpeed != 0.0f || m_lastTiltSpeed != 0.0f);
+    
+    if (!needStop && deltaPan < SPEED_CHANGE_THRESHOLD && deltaTilt < SPEED_CHANGE_THRESHOLD) {
+        // 速度变化太小且不是停止命令，跳过发送但数据已记录
+        return;
+    }
+
+    // 5. 发送速度命令
+    emit requestSetGimbalSpeed(m_cameraId, panSpeed, tiltSpeed);
+
+    // 6. 更新历史值
+    m_lastPanSpeed = panSpeed;
+    m_lastTiltSpeed = tiltSpeed;
 }
 
 // 保留旧的角度控制函数作为备用（暂时不用）
