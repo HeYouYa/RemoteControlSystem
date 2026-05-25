@@ -32,12 +32,6 @@ class JoysticksViewModel;
  * - 依赖注入：通过setter注入所需的ViewModel
  * - 事件驱动：监听手柄事件，控制设备
  * 
- * 重构说明（Requirements 6.1-6.7）：
- * - 从 src/viewmodels/ 移动到 src/viewmodels/operation/
- * - 使用 MotorsViewModel 替代 MotorTestViewModel
- * - 使用 CylindersViewModel 替代 CylinderTestViewModel
- * - 使用 JoysticksViewModel 替代 JoystickViewModel（不存在）和 JoystickService
- * - 连接 JoysticksViewModel 的信号而非直接依赖服务
  */
 class ManualModeViewModel : public QObject {
     Q_OBJECT
@@ -226,8 +220,6 @@ private:
      * @param inputValue 输入值（-1.0 ~ 1.0）
      * @param params 电机参数
      * @return 控制值（根据电机参数范围计算）
-     * 
-     * @note Requirements 9.3, 9.4: 根据控制模式使用对应的参数限制
      */
     qint16 calculateControlValue(const DeviceMapping& mapping, double inputValue, const MotorParams& params);
     
@@ -249,7 +241,6 @@ private:
     void disconnectJoystickSignals();
     
     // ==================== 依赖对象 ====================
-    // Requirements 6.2, 6.3, 6.4, 6.6: 使用正确的设备 ViewModel
     MotorsViewModel* m_motorsViewModel;
     CylindersViewModel* m_cylindersViewModel;
     JoysticksViewModel* m_joysticksViewModel;

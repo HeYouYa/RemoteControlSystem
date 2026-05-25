@@ -22,7 +22,7 @@ namespace RCS {
 class MotorCodec
 {
 public:
-    // 数据类型定义（与V1协议兼容）
+    // 数据类型定义
     static constexpr quint8 DATATYPE_CONTROL_MOTOR = 0x02;  // 控制电机
     static constexpr quint8 DATATYPE_STOP_MOTOR = 0x09;     // 停止电机
     static constexpr quint8 DATATYPE_MOTOR_FEEDBACK = 0x01; // 电机反馈

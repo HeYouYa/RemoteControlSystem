@@ -146,7 +146,65 @@ MessageProtocol::MessageProtocol(QObject* parent)
 
 MessageProtocol::~MessageProtocol()
 {
+    if (m_bufferAnalysisFile) {
+        if (m_bufferAnalysisFile->isOpen()) {
+            m_bufferAnalysisFile->close();
+        }
+        delete m_bufferAnalysisFile;
+    }
+    if (m_bufferAnalysisStream) {
+        delete m_bufferAnalysisStream;
+    }
     qCDebug(messageProtocol) << "销毁消息协议处理器";
+}
+
+void MessageProtocol::setBufferAnalysisEnabled(bool enable, const QString& filePath)
+{
+    QMutexLocker locker(&m_mutex);
+
+    if (enable && !m_enableBufferAnalysis) {
+        // 启用缓冲区分析记录
+        if (m_bufferAnalysisFile) {
+            if (m_bufferAnalysisFile->isOpen()) {
+                m_bufferAnalysisFile->close();
+            }
+            delete m_bufferAnalysisFile;
+        }
+        if (m_bufferAnalysisStream) {
+            delete m_bufferAnalysisStream;
+        }
+
+        m_bufferAnalysisFilePath = filePath.isEmpty() ? "log/buffer_analysis.csv" : filePath;
+        QDir().mkpath(QFileInfo(m_bufferAnalysisFilePath).absolutePath());
+
+        m_bufferAnalysisFile = new QFile(m_bufferAnalysisFilePath);
+        if (!m_bufferAnalysisFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
+            qWarning() << "[MessageProtocol] 无法打开缓冲区分析文件:" << m_bufferAnalysisFilePath;
+            delete m_bufferAnalysisFile;
+            m_bufferAnalysisFile = nullptr;
+            return;
+        }
+
+        m_bufferAnalysisStream = new QTextStream(m_bufferAnalysisFile);
+        m_bufferAnalysisStream->setCodec("UTF-8");
+        *m_bufferAnalysisStream << "TimeOffset_ms,Buffer_Size,Event_Type,Extracted_Count\n";
+        m_bufferAnalysisStream->flush();
+
+        m_bufferAnalysisBaseTime = QDateTime::currentMSecsSinceEpoch();
+        m_enableBufferAnalysis = true;
+        qInfo() << "[MessageProtocol] 缓冲区分析已启用，文件:" << m_bufferAnalysisFilePath;
+
+    } else if (!enable && m_enableBufferAnalysis) {
+        // 禁用并关闭
+        if (m_bufferAnalysisStream) {
+            m_bufferAnalysisStream->flush();
+        }
+        if (m_bufferAnalysisFile) {
+            m_bufferAnalysisFile->close();
+        }
+        m_enableBufferAnalysis = false;
+        qInfo() << "[MessageProtocol] 缓冲区分析已禁用";
+    }
 }
 
 QByteArray MessageProtocol::encodeMessage(const CommunicationMessage& message)
@@ -251,24 +309,18 @@ void MessageProtocol::onRawDataReceived(const QByteArray& data)
     }
 }
 
+void MessageProtocol::writeBufferAnalysisLog(const QString& eventType, int bufferSize, int extractedCount)
+{
+    if (!m_enableBufferAnalysis || !m_bufferAnalysisStream) return;
+
+    *m_bufferAnalysisStream << (QDateTime::currentMSecsSinceEpoch() - m_bufferAnalysisBaseTime)
+                            << "," << bufferSize << "," << eventType << "," << extractedCount << "\n";
+    m_bufferAnalysisStream->flush();
+}
+
 QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
 {
     QList<CommunicationMessage> messages;  // 收集解析出的消息
-    
-    // --- 实验统计初始化 (仅运行一次) ---
-    static bool csvInit = false;
-    static qint64 baseTime = QDateTime::currentMSecsSinceEpoch();
-    if (!csvInit) {
-        QDir().mkpath("log");
-        QFile statFile("log/buffer_analysis.csv");
-        if (statFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            QTextStream out(&statFile);
-            out << "TimeOffset_ms,Buffer_Size,Event_Type,Extracted_Count\n";
-            statFile.close();
-        }
-        csvInit = true;
-    }
-    // ------------------------------------
 
     while (m_receiveBuffer.size() >= ProtocolFrame::MIN_FRAME_SIZE) {
         
@@ -343,25 +395,13 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
         
         // 检查是否接收到完整的帧
         if (m_receiveBuffer.size() < frameSize) {
-            // CSV日志记录 (移除了qCDebug控制台打印，避免高频压测时I/O阻塞影响性能)
-            QFile statFile("log/buffer_analysis.csv");
-            if (statFile.open(QIODevice::Append | QIODevice::Text)) {
-                QTextStream out(&statFile);
-                out << QDateTime::currentMSecsSinceEpoch() - baseTime << "," << m_receiveBuffer.size() << ",Split,0\n";
-                statFile.close();
-            }
+            writeBufferAnalysisLog("Split", m_receiveBuffer.size(), 0);
             break;
         }
 
-        // [测试插入点] 粘包监控日志
+        // 粘包监控
         if (m_receiveBuffer.size() > frameSize) {
-            // CSV日志记录 (移除了qCDebug控制台打印)
-            QFile statFile("log/buffer_analysis.csv");
-            if (statFile.open(QIODevice::Append | QIODevice::Text)) {
-                QTextStream out(&statFile);
-                out << QDateTime::currentMSecsSinceEpoch() - baseTime << "," << m_receiveBuffer.size() << ",Stick,0\n";
-                statFile.close();
-            }
+            writeBufferAnalysisLog("Stick", m_receiveBuffer.size(), 0);
         }
 
         
@@ -401,18 +441,9 @@ QList<CommunicationMessage> MessageProtocol::extractFramesFromBufferInternal()
         
         // CRC校验通过，移除已处理的完整帧
         m_receiveBuffer.remove(0, frameSize);
-        
-        // 移除了成功的qCDebug控制台打印
-        
-        // CSV日志记录 (提取成功)
-        QFile statFile("log/buffer_analysis.csv");
-        if (statFile.open(QIODevice::Append | QIODevice::Text)) {
-            QTextStream out(&statFile);
-            // 虽然成功了，但这个时候buffer已经被移除了，为了看波动图，我们记录移除后的buffer大小
-            out << QDateTime::currentMSecsSinceEpoch() - baseTime << "," << m_receiveBuffer.size() << ",Extracted,1\n";
-            statFile.close();
-        }
-        
+
+        writeBufferAnalysisLog("Extracted", m_receiveBuffer.size(), 1);
+
         // ✅ 成功解析一帧，重置连续错误计数
         m_consecutiveErrors = 0;
         

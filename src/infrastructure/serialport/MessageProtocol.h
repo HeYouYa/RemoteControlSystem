@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFile>
 #include <QObject>
 #include <QByteArray>
 #include <QMutex>
@@ -112,7 +113,24 @@ public:
      * @param data 待计算数据
      * @return CRC16校验码
      */
+    /**
+     * @brief 计算CRC16（静态工具方法，Modbus多项式0xA001）
+     * @param data 待计算数据
+     * @return CRC16校验码
+     */
     static quint16 calculateCrc16(const QByteArray& data);
+
+    /**
+     * @brief 启用/禁用缓冲区分析日志记录
+     * @param enable 是否启用（默认false，仅测试时启用）
+     * @param filePath 日志文件路径，为空则使用默认路径 log/buffer_analysis.csv
+     */
+    void setBufferAnalysisEnabled(bool enable, const QString& filePath = QString());
+
+    /**
+     * @brief 获取缓冲区分析日志记录是否启用
+     */
+    bool isBufferAnalysisEnabled() const { return m_enableBufferAnalysis; }
 
 signals:
     /**
@@ -198,8 +216,16 @@ private:
     // 连续错误检测（成员变量，跨调用累积）
     int m_consecutiveErrors = 0;        // 连续错误计数
     static const int MAX_CONSECUTIVE_ERRORS = 5;  // 最大连续错误次数
-    
+
+    // 缓冲区分析日志（用于通信可靠性测试）
+    bool m_enableBufferAnalysis = false;
+    QString m_bufferAnalysisFilePath;
+    QFile* m_bufferAnalysisFile = nullptr;
+    QTextStream* m_bufferAnalysisStream = nullptr;
+    qint64 m_bufferAnalysisBaseTime = 0;
+
     // 辅助方法
+    void writeBufferAnalysisLog(const QString& eventType, int bufferSize, int extractedCount);
     QList<CommunicationMessage> extractFramesFromBufferInternal();  
     bool findFrameInBuffer(int& startPos, int& frameSize);
     QByteArray messageToJson(const CommunicationMessage& message);

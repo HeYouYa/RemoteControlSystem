@@ -18,7 +18,7 @@
 
 Q_LOGGING_CATEGORY(softwareAITracker, "rcs.services.ai.software")
 
-// ========== 实验开关：设为 false = 对照组(纯P)，true = 实验组(非线性PID) ==========
+// ========== 跟踪模式开关 ==========
 // =============================================================================
 
 namespace RCS {
@@ -97,7 +97,7 @@ void SoftwareAITracker::setCameraId(quint8 cameraId)
     m_cameraId = cameraId;
 }
 
-// ========== 实验控制接口 ==========
+// ========== 跟踪控制接口 ==========
 
 void SoftwareAITracker::setExperimentMode(bool useFullFrame)
 {
@@ -107,12 +107,12 @@ void SoftwareAITracker::setExperimentMode(bool useFullFrame)
         // 全图模式：无ROI裁剪，无降采样
         m_useRoiTracking = false;
         m_useRoiDownscale = false;
-        qCInfo(softwareAITracker) << "实验模式切换: 全图原始处理 (1920x1080)";
+        qCInfo(softwareAITracker) << "跟踪模式切换: 全图原始处理 (1920x1080)";
     } else {
         // ROI+降采样模式
         m_useRoiTracking = true;
         m_useRoiDownscale = true;
-        qCInfo(softwareAITracker) << "实验模式切换: ROI+归一降采样 (256x256)";
+        qCInfo(softwareAITracker) << "跟踪模式切换: ROI+归一降采样 (256x256)";
     }
 }
 
@@ -122,12 +122,11 @@ void SoftwareAITracker::setRoiDownscaleEnabled(bool enabled)
     if (m_useRoiDownscale != enabled) {
         m_useRoiDownscale = enabled;
         m_downscaleRatio = 1.0f;  // 重置降采样比例
-        qCInfo(softwareAITracker) << "ROI降采样已" << (enabled ? "启用" : "禁用")
-                                  << "(实验模式)";
+        qCInfo(softwareAITracker) << "ROI降采样已" << (enabled ? "启用" : "禁用");
     }
 }
 
-// ========== 视场居中混合闭环控制实验 ==========
+// ========== 视场居中混合闭环控制 ==========
 
 void SoftwareAITracker::setHybridControlEnabled(bool enabled)
 {
@@ -292,25 +291,6 @@ bool SoftwareAITracker::startTracking(const QRectF& bbox)
 //    m_yawPrev = m_yawCur;
 //    m_pitchPrev = m_pitchCur;
 
-    // 自动启用论文数据记录
-    if (m_dataLogger) {
-        // 使用项目根目录下的experiment/camera_tracking/data文件夹
-        QString projectRoot = QCoreApplication::applicationDirPath();
-        // 从bin目录回到项目根目录（build/debug/bin -> 项目根目录）
-        QDir projectDir(projectRoot);
-        projectDir.cdUp(); // bin -> debug
-        projectDir.cdUp(); // debug -> build
-        projectDir.cdUp(); // build -> 项目根目录
-        
-        QString experimentDir = projectDir.absolutePath() + "/experiment/camera_tracking";
-        QDir().mkpath(experimentDir + "/data");  // 确保目录存在
-        
-        QString defaultPath = experimentDir + "/data/tracking_data_" + 
-                              QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".csv";
-        m_dataLogger->setDataLoggingEnabled(true, defaultPath);
-        qCInfo(softwareAITracker) << "论文数据记录已自动启用，文件:" << defaultPath;
-    }
-    
     // 延迟初始化跟踪器到processFrame中
     // 在processFrame的第一帧时进行tracker初始化，以避免主线程阻塞
     // 如果有缓存的初始帧(m_initFrame)，processFrame会使用它来初始化；
@@ -386,7 +366,7 @@ bool SoftwareAITracker::stopTracking()
     m_smoothedTargetY = 0.0f;
     m_targetSmootherInitialized = false;
 
-    // 自动保存论文数据
+    // 自动保存跟踪数据
     bool shouldSaveLog = m_dataLogger && m_dataLogger->getLoggedDataCount() > 0;
     
     // 解锁后发送停止命令（速度控制模式下需要明确停止）
@@ -1348,7 +1328,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         emit gimbalLimitReached(yawAtLimit, pitchAtLimit);
     }
     
-    // 论文数据记录（移到这里：确保每一帧都被记录，不再受速度去重检查影响）
+    // 跟踪数据记录（移到这里：确保每一帧都被记录，不再受速度去重检查影响）
     if (m_dataLogger) {
         float errorMagnitude = qSqrt(errYaw*errYaw + errPitch*errPitch);
         
@@ -1409,11 +1389,7 @@ void SoftwareAITracker::calculateAndSendSpeedCommand(const QRectF& targetBox)
         entry.downscale_ratio = m_downscaleRatio;
         entry.tracker_type = (m_trackerType == TrackerType::KCF) ? 1 : 0;
         entry.frame_processing_time_ms = m_lastFrameProcessingTime;
-        
-        // 实验模式标记
-        entry.experiment_mode = m_useRoiTracking ? 0 : 1;
-        entry.hybrid_control_enabled = m_enableHybridControl ? 1 : 0;
-        
+
         // 视频流信息
         entry.video_width = m_videoSize.width();
         entry.video_height = m_videoSize.height();
@@ -1483,7 +1459,7 @@ void SoftwareAITracker::applyAngleLimits(float& yaw, float& pitch, LimitStatus& 
     }
 }
 
-// ========== 论文数据记录功能 ==========
+// ========== 数据记录功能 ==========
 
 void SoftwareAITracker::setDataLoggingEnabled(bool enable, const QString& filePath)
 {

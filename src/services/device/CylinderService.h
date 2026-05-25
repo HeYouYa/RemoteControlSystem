@@ -329,12 +329,19 @@ private:
     QMap<quint8, float> m_pendingPositions;            // 等待发布的最新位置（有传感器）
     QMap<quint8, quint8> m_pendingStates;              // 等待发布的最新状态
     QMap<quint8, QDateTime> m_lastPublishTime;         // 单缸最小发布间隔控制
-    static constexpr int FLUSH_INTERVAL_MS = 16;       // 刷新周期
-    static constexpr int MIN_PUBLISH_INTERVAL_MS = 20; // 最小发布间隔
+    static constexpr int FLUSH_INTERVAL_MS = 16;        // 刷新周期
+    static constexpr int MIN_PUBLISH_INTERVAL_MS = 20;  // 最小发布间隔
     static constexpr float MIN_POSITION_DELTA = 0.1f;  // 位置变化阈值（mm）
     void startFlushTimer();
     void stopFlushTimer();
     void flushPending();
+
+    // ====== 连接超时检测 ======
+    QTimer m_connectionCheckTimer;                     // 连接状态检测定时器
+    static constexpr int CONNECTION_CHECK_INTERVAL_MS = 1000;  // 检测间隔（1秒）
+    void startConnectionCheckTimer();
+    void stopConnectionCheckTimer();
+    void checkCylinderConnections();
 };
 
 } // namespace RCS

@@ -43,6 +43,11 @@ bool CylinderService::doInitialize()
     m_flushTimer.setInterval(FLUSH_INTERVAL_MS);
     m_flushTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_flushTimer, &QTimer::timeout, this, &CylinderService::flushPending);
+
+    // 启动连接状态检测定时器
+    m_connectionCheckTimer.setInterval(CONNECTION_CHECK_INTERVAL_MS);
+    m_connectionCheckTimer.setTimerType(Qt::TimerType::PreciseTimer);
+    connect(&m_connectionCheckTimer, &QTimer::timeout, this, &CylinderService::checkCylinderConnections);
     
     // 注册油缸数据回调
     m_cylinderDataCallbackId = m_communicationService->registerCylinderDataCallback(
@@ -79,6 +84,9 @@ bool CylinderService::doStart()
     
     // 启动批量刷新定时器
     startFlushTimer();
+
+    // 启动连接状态检测定时器
+    startConnectionCheckTimer();
     
     // 清空串口连接ID，等待电机服务提供
     m_serialConnectionId.clear();
@@ -105,6 +113,9 @@ void CylinderService::doStop()
     
     // 停止批量刷新定时器
     stopFlushTimer();
+
+    // 停止连接状态检测定时器
+    stopConnectionCheckTimer();
     
     // 停止所有油缸
     QMutexLocker locker(&m_mutex);
@@ -1013,6 +1024,56 @@ CylinderStatus CylinderService::getCylinderStatus(quint8 cylinderId) const
     }
     
     return state.cylinderStatus;
+}
+
+void CylinderService::startConnectionCheckTimer()
+{
+    if (!m_connectionCheckTimer.isActive()) {
+        m_connectionCheckTimer.start();
+        qCDebug(cylinderService) << "[CylinderService] 连接状态检测定时器已启动";
+    }
+}
+
+void CylinderService::stopConnectionCheckTimer()
+{
+    if (m_connectionCheckTimer.isActive()) {
+        m_connectionCheckTimer.stop();
+        qCDebug(cylinderService) << "[CylinderService] 连接状态检测定时器已停止";
+    }
+}
+
+void CylinderService::checkCylinderConnections()
+{
+    const QDateTime now = QDateTime::currentDateTime();
+
+    QMutexLocker locker(&m_mutex);
+    for (auto it = m_cylinders.begin(); it != m_cylinders.end(); ++it) {
+        quint8 cylinderId = it.key();
+        auto& state = it.value();
+
+        // 检查是否从未收到过数据（lastUpdateTime 无效）
+        if (!state.lastUpdateTime.isValid()) {
+            continue;
+        }
+
+        // 检查是否超时
+        qint64 elapsed = state.lastUpdateTime.msecsTo(now);
+        if (elapsed >= CONNECTION_TIMEOUT_MS) {
+            // 状态变为断开
+            if (state.cylinderStatus != CylinderStatus::Disconnected) {
+                state.cylinderStatus = CylinderStatus::Disconnected;
+                state.currentState = CylinderStateEnum::IDLE;
+                state.isOperating = false;
+
+                locker.unlock();
+                qCWarning(cylinderService) << "[CylinderService] 油缸" << cylinderId
+                                           << "连接超时（" << elapsed << "ms），已断开";
+                emit cylinderTimeout(cylinderId);
+                emit cylinderStateChanged(cylinderId, static_cast<quint8>(CylinderStateEnum::IDLE));
+                locker.relock();
+            }
+        }
+    }
 }
 
 } // namespace RCS

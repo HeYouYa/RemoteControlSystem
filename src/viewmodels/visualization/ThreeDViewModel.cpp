@@ -110,26 +110,7 @@ void ThreeDViewModel::initialize()
     
     // 暂不加载映射配置，避免卡顿
     // 用户需要时可以手动调用 loadMapping()
-    
-    // 默认启用数据记录（用于论文实验）
-    if (m_dataLogger) {
-        // 使用项目根目录下的experiment/3D_experiment/data文件夹
-        QString projectRoot = QCoreApplication::applicationDirPath();
-        // 从bin目录回到项目根目录（build/debug/bin -> 项目根目录）
-        QDir projectDir(projectRoot);
-        projectDir.cdUp(); // bin -> debug
-        projectDir.cdUp(); // debug -> build
-        projectDir.cdUp(); // build -> 项目根目录
-        
-        QString experimentDir = projectDir.absolutePath() + "/experiment/threed_visualization";
-        QDir().mkpath(experimentDir + "/data");  // 确保目录存在
-        
-        QString defaultPath = experimentDir + "/data/3d_experiment_data_" + 
-                              QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".csv";
-        m_dataLogger->setDataLoggingEnabled(true, defaultPath);
-        qInfo() << "[ThreeDViewModel] 数据记录已自动启用，文件:" << defaultPath;
-    }
-    
+
     // 如果启用自动更新，开始监听
     if (m_autoUpdate) {
         startMonitoring();
@@ -364,7 +345,7 @@ void ThreeDViewModel::flushPending()
                     m_lastAppliedPositions[motorId] = position;
                     m_lastUpdateTime[motorId] = now;
                     
-                    // 记录数据（用于论文实验）
+                    // 记录数据
                     if (m_dataLogger) {
                         m_dataLogger->logModelUpdate(motorId, position, mapping.nodeName,
                                                      mapping.transformType, mapping.axis,
@@ -422,7 +403,7 @@ void ThreeDViewModel::flushPending()
             m_lastAppliedPositions[motorId] = position;
             m_lastUpdateTime[motorId] = now;
             
-            // 记录数据（用于论文实验，非Assimp模式）
+            // 记录数据（非Assimp模式）
             if (m_dataLogger) {
                 // 非Assimp模式没有节点映射信息，使用默认值
                 m_dataLogger->logModelUpdate(motorId, position, QString("Motor%1").arg(motorId),

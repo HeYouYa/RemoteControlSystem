@@ -5,8 +5,8 @@
                 "enabled": true,
                 "ip": "192.168.144.60",
                 "port": 37260,
-                "type": "software",
-                "tracker_type": "csrt"
+                "tracker_type": "csrt",
+                "type": "software"
             },
             "attitude_stream_freq": 5,
             "camera_id": 1,
@@ -19,7 +19,7 @@
             "name": "相机1",
             "panSpeed": 50,
             "port": 37260,
-            "recording_path": "/home/vip/Qt_project/RemoteControlSystem_V2/video",
+            "recording_path": "/home/dr/My_Project/Remote_Control/V0/RemoteControlSystem_V2/video",
             "resolution": "1920x1080",
             "retry_interval_ms": 300,
             "rtsp_url": "rtsp://192.168.144.25:8554/main.264",
@@ -30,8 +30,8 @@
                 "enabled": true,
                 "ip": "192.168.144.25",
                 "port": 37260,
-                "type": "software",
-                "tracker_type": "csrt"
+                "tracker_type": "csrt",
+                "type": "software"
             },
             "attitude_stream_freq": 5,
             "camera_id": 2,
@@ -44,7 +44,7 @@
             "name": "相机2",
             "panSpeed": 50,
             "port": 37260,
-            "recording_path": "/home/vip/Qt_project/RemoteControlSystem_V2/video",
+            "recording_path": "/home/dr/My_Project/Remote_Control/V0/RemoteControlSystem_V2/video",
             "resolution": "1920x1080",
             "retry_interval_ms": 300,
             "rtsp_url": "rtsp://192.168.144.26:8554/main.264",
@@ -54,9 +54,9 @@
     "cylinders": {
         "cylinder_1": {
             "device_id": 1,
+            "has_distance_sensor": false,
             "has_position_sensor": true,
             "has_proximity_sensor": false,
-            "has_distance_sensor": false,
             "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
@@ -65,9 +65,9 @@
         },
         "cylinder_2": {
             "device_id": 2,
+            "has_distance_sensor": false,
             "has_position_sensor": true,
             "has_proximity_sensor": true,
-            "has_distance_sensor": false,
             "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
@@ -76,9 +76,9 @@
         },
         "cylinder_3": {
             "device_id": 3,
+            "has_distance_sensor": false,
             "has_position_sensor": true,
             "has_proximity_sensor": true,
-            "has_distance_sensor": false,
             "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
@@ -87,9 +87,9 @@
         },
         "cylinder_4": {
             "device_id": 4,
+            "has_distance_sensor": false,
             "has_position_sensor": true,
             "has_proximity_sensor": false,
-            "has_distance_sensor": false,
             "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
@@ -98,9 +98,9 @@
         },
         "cylinder_5": {
             "device_id": 5,
+            "has_distance_sensor": true,
             "has_position_sensor": true,
             "has_proximity_sensor": false,
-            "has_distance_sensor": true,
             "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
@@ -109,9 +109,9 @@
         },
         "cylinder_6": {
             "device_id": 6,
+            "has_distance_sensor": true,
             "has_position_sensor": true,
             "has_proximity_sensor": false,
-            "has_distance_sensor": true,
             "init_state": "retract",
             "max_position": 150,
             "min_position": 0,
@@ -282,14 +282,14 @@
             "device_id": 4,
             "init_position": 0,
             "max_position": 5000,
-            "max_speed": 17,
+            "max_speed": 30,
             "max_temperature": 60,
             "max_torque": 100,
             "min_position": -5000,
-            "min_speed": -17,
+            "min_speed": -30,
             "name": "电机4",
             "position_value": 1,
-            "speed_value": 15,
+            "speed_value": 30,
             "torque_value": 0
         },
         "motor_5": {
@@ -324,9 +324,9 @@
         }
     },
     "paths": {
-        "database": "/home/vip/Qt_project/RemoteControlSystem_V2/config/users.db",
-        "logs": "/home/vip/Qt_project/RemoteControlSystem_V2/log",
-        "model": "/home/vip/Qt_project/RemoteControlSystem_V2/resources/models/Assembly_Machine.fbx"
+        "database": "/home/dr/My_Project/Remote_Control/V0/RemoteControlSystem_V2/config/users.db",
+        "logs": "/home/dr/My_Project/Remote_Control/V0/RemoteControlSystem_V2/log",
+        "model": "/home/dr/My_Project/Remote_Control/V0/RemoteControlSystem_V2/resources/models/Assembly_Machine.fbx"
     },
     "serialport": {
         "baudrate": 115200,

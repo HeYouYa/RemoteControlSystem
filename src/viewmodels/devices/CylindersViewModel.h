@@ -148,12 +148,19 @@ private slots:
      * @param state 油缸状态
      */
     void onCylinderStateChanged(quint8 cylinderId, quint8 state);
-    
+
     /**
      * @brief 处理传感器数据变化
      * @param sensorData 传感器数据
      */
     void onSensorDataChanged(const CylinderSensorData& sensorData);
+
+    /**
+     * @brief 处理油缸连接超时
+     * @param cylinderId 油缸ID
+     * @note 当 CylinderService 检测到油缸连接超时时调用
+     */
+    void onCylinderTimeout(quint8 cylinderId);
     
 private:
     /**

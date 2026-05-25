@@ -14,8 +14,8 @@
 namespace RCS {
 
 /**
- * @brief 3D模块数据记录器（用于论文实验数据采集）
- * 
+ * @brief 3D模块数据记录器
+ *
  * 记录电机数据、3D模型更新数据、时间戳、性能指标等
  */
 class ThreeDDataLogger : public QObject

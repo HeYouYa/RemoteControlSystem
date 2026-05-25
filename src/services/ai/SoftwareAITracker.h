@@ -97,19 +97,15 @@ public:
     void setVideoSize(const QSize& size);
     void setCameraId(quint8 cameraId);
 
-    // ========== 实验控制接口 ==========
+    // ========== 跟踪控制接口 ==========
     /**
-     * @brief 设置实验模式（全图 vs ROI+降采样）
+     * @brief 设置跟踪模式（全图 vs ROI+降采样）
      * @param useFullFrame true=使用全图原始处理, false=使用ROI+归一降采样
-     * 
-     * 实验设计：
-     * - useFullFrame=true: 全图原始处理 (1920x1080)，无ROI裁剪，无降采样
-     * - useFullFrame=false: ROI裁剪 + 归一降采样到256x256
      */
     void setExperimentMode(bool useFullFrame);
 
     /**
-     * @brief 获取当前实验模式
+     * @brief 获取当前跟踪模式
      * @return true=全图模式, false=ROI+降采样模式
      */
     bool isFullFrameMode() const { return !m_useRoiTracking; }
@@ -126,7 +122,7 @@ public:
      */
     bool isRoiDownscaleEnabled() const { return m_useRoiDownscale; }
 
-    // ========== 视场居中混合闭环控制实验接口 ==========
+    // ========== 视场居中混合闭环控制接口 ==========
     /**
      * @brief 设置是否启用混合闭环控制算法
      * @param enabled true=启用（死区+预减速+PID）, false=禁用（纯比例控制）

@@ -26,11 +26,13 @@ Rectangle {
     // 注意：JavaScript 块 {...} 可能导致 QML 无法追踪依赖，需使用三元表达式
     property int motorIndex: controlId ? parseInt(controlId) - 1 : -1  // motorId 1-6 → index 0-5
     property int cylinderIndex: controlId ? parseInt(controlId) - 1 : -1  // cylinderId 1-6 → index 0-5
-    
-    property var motorState: (motorsVM && motorsVM.motorStates && motorIndex >= 0) 
+
+    property var motorState: (motorsVM && motorsVM.motorStates && motorIndex >= 0)
                              ? motorsVM.motorStates[motorIndex] : ({})
-    property var cylinderState: (cylindersVM && cylindersVM.cylinderStates && cylinderIndex >= 0) 
-                                ? cylindersVM.cylinderStates[cylinderIndex] : ({})
+
+    // ⭐ 油缸状态：直接使用数组索引绑定，与自动面板保持一致
+    property var cylinderState: (cylindersVM && cylindersVM.cylinderStates && cylinderIndex >= 0)
+                                ? cylindersVM.cylinderStates[cylinderIndex] : null
     
     // 显示模式切换
     property bool showCurve: false
@@ -446,167 +448,159 @@ Rectangle {
                 anchors.margins: 15
                 visible: controlType === "cylinder"
                 color: "transparent"
-                
-                // ⭐ 直接从 cylinderState 获取属性（与自动模式保持一致的模式）
-                // 使用条件表达式确保响应式更新
-                property bool hasProximitySensor: cylinderState ? (cylinderState.hasProximitySensor || false) : false
-                property bool hasDistanceSensor: cylinderState ? (cylinderState.hasDistanceSensor || false) : false
-                property bool hasPositionSensor: cylinderState ? (cylinderState.hasPositionSensor || false) : false
+
+                // ⭐ 直接从 cylindersVM.cylinderStates[cylinderIndex] 获取，与自动面板一致
+                property var rawCylinderState: (root.cylindersVM && root.cylindersVM.cylinderStates && root.cylinderIndex >= 0)
+                                                ? (root.cylindersVM.cylinderStates[root.cylinderIndex] || null) : null
+
+                // 传感器类型（与 DeviceStatusItem 一致）
+                property bool hasProximitySensor: rawCylinderState ? (rawCylinderState.hasProximitySensor || false) : false
+                property bool hasDistanceSensor: rawCylinderState ? (rawCylinderState.hasDistanceSensor || false) : false
+                property bool hasPositionSensor: rawCylinderState ? (rawCylinderState.hasPositionSensor || false) : false
                 // 传感器数据
-                property bool proximityTriggered: cylinderState ? (cylinderState.proximityTriggered || false) : false
-                property int distanceValue: cylinderState ? (cylinderState.distanceValue || 0) : 0
-                property int positionAdc: cylinderState ? (cylinderState.positionAdc || 0) : 0
+                property bool proximityTriggered: rawCylinderState ? (rawCylinderState.proximityTriggered || false) : false
+                property int distanceValue: rawCylinderState ? (rawCylinderState.distanceValue || 0) : 0
+                property int positionAdc: rawCylinderState ? (rawCylinderState.positionAdc || 0) : 0
                 // 连接状态
-                property bool isConnected: cylinderState ? (cylinderState.isConnected || false) : false
-                
+                property bool isConnected: rawCylinderState ? (rawCylinderState.isConnected || false) : false
+                // 油缸运动状态
+                property string state: rawCylinderState ? (rawCylinderState.state || "stopped") : "stopped"
+                property string stateText: rawCylinderState ? (rawCylinderState.stateText || "停止") : "停止"
+
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: 10
-                    
+
                     // 状态栏
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 45
                         color: "#f8f9fa"; radius: 8
                         border.color: "#dee2e6"; border.width: 2
-                        
+
                         RowLayout {
                             anchors.fill: parent; anchors.margins: 8; spacing: 12
                             Text { text: "状态:"; font.pixelSize: 16; font.bold: true; color: "#495057" }
                             Text {
                                 Layout.fillWidth: true
-                                text: getCylinderStateText(cylinderState.isConnected, cylinderState.state)
+                                // 使用 stateText 显示状态文本
+                                text: cylinderParamContainer.isConnected ? cylinderParamContainer.stateText : "未连接"
                                 font.pixelSize: 16; font.bold: true
-                                color: getCylinderStateColor(cylinderState.isConnected, cylinderState.state)
+                                color: {
+                                    if (!cylinderParamContainer.isConnected) return "#95a5a6"
+                                    var st = cylinderParamContainer.state
+                                    if (st === "error") return "#e74c3c"
+                                    if (st === "extending" || st === "retracting") return "#3498db"
+                                    return "#27ae60"
+                                }
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
                     }
-                    
-                    // 传感器数据网格（与电机参数网格完全统一设计）
+
+                    // 传感器数据网格（与 DeviceStatusItem 一致）
                     GridLayout {
+                        id: cylinderSensorGrid
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         columns: 2
                         rowSpacing: 10
                         columnSpacing: 10
-                        
-                        // 通过 id 访问外层属性
-                        property bool gridIsConnected: cylinderParamContainer.isConnected
-                        property bool gridHasProximitySensor: cylinderParamContainer.hasProximitySensor
-                        property bool gridHasDistanceSensor: cylinderParamContainer.hasDistanceSensor
-                        property bool gridHasPositionSensor: cylinderParamContainer.hasPositionSensor
-                        property bool gridProximityTriggered: cylinderParamContainer.proximityTriggered
-                        property int gridDistanceValue: cylinderParamContainer.distanceValue
-                        property int gridPositionAdc: cylinderParamContainer.positionAdc
-                        
-                        // 接近开关（蓝色，与电机速度统一）
+
+                        // 接近开关
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: parent.gridIsConnected ? "#e8f4fd" : "#f8f9fa"; radius: 8
-                            border.color: parent.gridIsConnected ? "#3498db" : "#dee2e6"; border.width: 2
-                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            color: cylinderParamContainer.isConnected ? "#e8f4fd" : "#f8f9fa"
+                            border.color: cylinderParamContainer.isConnected ? "#3498db" : "#dee2e6"
+                            border.width: 2; radius: 8
+                            opacity: cylinderParamContainer.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#3498db" : "#95a5a6" }
-                                Text { text: "接近"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#3498db" : "#95a5a6"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: cylinderParamContainer.isConnected ? "#3498db" : "#95a5a6" }
+                                Text { text: "接近"; font.pixelSize: 14; color: cylinderParamContainer.isConnected ? "#3498db" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasProximitySensor || false
-                                    property bool triggered: parent.parent.parent.parent.gridProximityTriggered || false
+                                    // 与 DeviceStatusItem 保持一致的逻辑
                                     text: {
-                                        if (!hasSensor) return "无传感器"
-                                        if (!connected) return "(无)"
-                                        return triggered ? "触发" : "未触发"
+                                        if (!cylinderParamContainer.hasProximitySensor) return "无"
+                                        if (!cylinderParamContainer.isConnected) return "(无)"
+                                        return cylinderParamContainer.proximityTriggered ? "是" : "否"
                                     }
-                                    font.pixelSize: (hasSensor && connected) ? 24 : 14
+                                    font.pixelSize: (cylinderParamContainer.hasProximitySensor && cylinderParamContainer.isConnected) ? 24 : 14
                                     color: {
-                                        if (!hasSensor || !connected) return "#bdc3c7"
-                                        return triggered ? "#28a745" : "#2c3e50"
+                                        if (!cylinderParamContainer.hasProximitySensor || !cylinderParamContainer.isConnected) return "#bdc3c7"
+                                        return cylinderParamContainer.proximityTriggered ? "#28a745" : "#2c3e50"
                                     }
                                     font.bold: true
                                 }
                             }
                         }
-                        
-                        // 距离传感器（黄色，与电机位置统一）
+
+                        // 距离传感器
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: parent.gridIsConnected ? "#fff3cd" : "#f8f9fa"; radius: 8
-                            border.color: parent.gridIsConnected ? "#ffc107" : "#dee2e6"; border.width: 2
-                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            color: cylinderParamContainer.isConnected ? "#fff3cd" : "#f8f9fa"
+                            border.color: cylinderParamContainer.isConnected ? "#ffc107" : "#dee2e6"
+                            border.width: 2; radius: 8
+                            opacity: cylinderParamContainer.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#ffc107" : "#95a5a6" }
-                                Text { text: "距离"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#f39c12" : "#95a5a6"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: cylinderParamContainer.isConnected ? "#ffc107" : "#95a5a6" }
+                                Text { text: "距离"; font.pixelSize: 14; color: cylinderParamContainer.isConnected ? "#f39c12" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor || false
-                                    property int sensorValue: parent.parent.parent.parent.gridDistanceValue || 0
                                     text: {
-                                        if (!hasSensor) return "无传感器"
-                                        if (!connected) return "(无)"
-                                        return sensorValue.toString()
+                                        if (!cylinderParamContainer.hasDistanceSensor) return "无"
+                                        if (!cylinderParamContainer.isConnected) return "(无)"
+                                        return cylinderParamContainer.distanceValue.toString()
                                     }
-                                    font.pixelSize: (hasSensor && connected) ? 24 : 14
-                                    color: (hasSensor && connected) ? "#2c3e50" : "#bdc3c7"
+                                    font.pixelSize: (cylinderParamContainer.hasDistanceSensor && cylinderParamContainer.isConnected) ? 24 : 14
+                                    color: (cylinderParamContainer.hasDistanceSensor && cylinderParamContainer.isConnected) ? "#2c3e50" : "#bdc3c7"
                                     font.bold: true
-                                }
-                                Text { 
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasDistanceSensor || false
-                                    visible: hasSensor && connected
-                                    text: "mm"; font.pixelSize: 12; color: "#6c757d"; font.bold: true 
                                 }
                             }
                         }
-                        
-                        // 位移传感器（绿色，与电机扭矩统一）
+
+                        // 位移传感器
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: parent.gridIsConnected ? "#d4edda" : "#f8f9fa"; radius: 8
-                            border.color: parent.gridIsConnected ? "#28a745" : "#dee2e6"; border.width: 2
-                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            color: cylinderParamContainer.isConnected ? "#d4edda" : "#f8f9fa"
+                            border.color: cylinderParamContainer.isConnected ? "#28a745" : "#dee2e6"
+                            border.width: 2; radius: 8
+                            opacity: cylinderParamContainer.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#28a745" : "#95a5a6" }
-                                Text { text: "位移"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#28a745" : "#95a5a6"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: cylinderParamContainer.isConnected ? "#28a745" : "#95a5a6" }
+                                Text { text: "位移"; font.pixelSize: 14; color: cylinderParamContainer.isConnected ? "#28a745" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
-                                    property bool hasSensor: parent.parent.parent.parent.gridHasPositionSensor || false
-                                    property int sensorValue: parent.parent.parent.parent.gridPositionAdc || 0
                                     text: {
-                                        if (!hasSensor) return "无传感器"
-                                        if (!connected) return "(无)"
-                                        return sensorValue.toString()
+                                        if (!cylinderParamContainer.hasPositionSensor) return "无"
+                                        if (!cylinderParamContainer.isConnected) return "(无)"
+                                        return cylinderParamContainer.positionAdc.toString()
                                     }
-                                    font.pixelSize: (hasSensor && connected) ? 24 : 14
-                                    color: (hasSensor && connected) ? "#2c3e50" : "#bdc3c7"
+                                    font.pixelSize: (cylinderParamContainer.hasPositionSensor && cylinderParamContainer.isConnected) ? 24 : 14
+                                    color: (cylinderParamContainer.hasPositionSensor && cylinderParamContainer.isConnected) ? "#2c3e50" : "#bdc3c7"
                                     font.bold: true
                                 }
                             }
                         }
-                        
-                        // 预留（红色，与电机电压统一）
+
+                        // 预留
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            color: parent.gridIsConnected ? "#f8d7da" : "#f8f9fa"; radius: 8
-                            border.color: parent.gridIsConnected ? "#dc3545" : "#dee2e6"; border.width: 2
-                            opacity: parent.gridIsConnected ? 1.0 : 0.6
+                            color: cylinderParamContainer.isConnected ? "#f8d7da" : "#f8f9fa"
+                            border.color: cylinderParamContainer.isConnected ? "#dc3545" : "#dee2e6"
+                            border.width: 2; radius: 8
+                            opacity: cylinderParamContainer.isConnected ? 1.0 : 0.6
                             RowLayout {
                                 anchors.fill: parent; anchors.margins: 10; spacing: 8
-                                Rectangle { width: 8; height: 8; radius: 4; color: parent.parent.parent.gridIsConnected ? "#dc3545" : "#95a5a6" }
-                                Text { text: "预留"; font.pixelSize: 14; color: parent.parent.parent.gridIsConnected ? "#dc3545" : "#95a5a6"; font.bold: true }
+                                Rectangle { width: 8; height: 8; radius: 4; color: cylinderParamContainer.isConnected ? "#dc3545" : "#95a5a6" }
+                                Text { text: "预留"; font.pixelSize: 14; color: cylinderParamContainer.isConnected ? "#dc3545" : "#95a5a6"; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Text {
-                                    property bool connected: parent.parent.parent.parent.gridIsConnected || false
-                                    text: connected ? "--" : "(无)"
-                                    font.pixelSize: 14
-                                    color: "#bdc3c7"
-                                    font.bold: true
+                                    text: cylinderParamContainer.isConnected ? "--" : "(无)"
+                                    font.pixelSize: 14; color: "#bdc3c7"; font.bold: true
                                 }
                             }
                         }
@@ -678,6 +672,22 @@ Rectangle {
         }
     }
     
-    // 油缸状态已通过 cylinderState 的响应式绑定自动更新
-    // cylinderState 绑定到 cylindersVM.cylinderStates[idx]，会自动响应 cylinderStatesChanged 信号
+    // 油缸状态监听：当 cylindersVM.cylinderStates 数组变化时刷新
+    Connections {
+        target: cylindersVM
+        enabled: cylindersVM !== null && cylinderIndex >= 0
+        function onCylinderStatesChanged() {
+            // 强制刷新 cylinderState 属性
+            cylinderState = (cylindersVM && cylindersVM.cylinderStates && cylinderIndex >= 0)
+                           ? cylindersVM.cylinderStates[cylinderIndex] : null
+            // 调试：确认数据更新
+            if (cylinderState) {
+                console.log("[Manual] cylinderStatesChanged: idx=" + cylinderIndex
+                    + " connected=" + cylinderState.isConnected
+                    + " proximity=" + cylinderState.proximityTriggered
+                    + " distance=" + cylinderState.distanceValue
+                    + " position=" + cylinderState.positionAdc)
+            }
+        }
+    }
 }

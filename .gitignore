@@ -19,11 +19,17 @@
 # Qt Creator
 CMakeLists.txt.user*
 *.autosave
+.qtc_clangd/
+.qtcreator/
+.kiro/
 
 # 临时文件
 *~
 *.swp
 *.tmp
+.qmake.stash
+Makefile
+RemoteControlSystem_V2.pro.user
 
 # IDE配置
 .vscode/
@@ -37,8 +43,30 @@ Thumbs.db
 
 # 日志文件
 *.log
+log/
 
 # 备份文件
 *.bak
 *.backup
 old/
+
+# 数据库文件
+*.db
+config/users.db
+
+# 视频文件
+video/
+
+# 3D模型文件 (大文件，如需Git LFS请单独处理)
+resources/models/*.glb
+resources/models/*.gltf
+resources/models/*.fbx
+resources/models/*.bin
+
+# 实验数据
+experiment/camera_tracking/data/
+experiment/threed_visualization/data/
+experiment/system_latency/data/
+
+# 文档中的临时文件
+"docs/数据采集记录机算一统稿.md"

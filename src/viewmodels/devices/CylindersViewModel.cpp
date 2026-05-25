@@ -58,10 +58,14 @@ void CylindersViewModel::initialize()
     // 连接 CylinderService 信号
     connect(m_cylinderService, &CylinderService::cylinderStateChanged,
             this, &CylindersViewModel::onCylinderStateChanged);
-    
+
     // ⭐ 连接传感器数据变化信号
     connect(m_cylinderService, &CylinderService::sensorDataChanged,
             this, &CylindersViewModel::onSensorDataChanged);
+
+    // ⭐ 连接油缸连接超时信号
+    connect(m_cylinderService, &CylinderService::cylinderTimeout,
+            this, &CylindersViewModel::onCylinderTimeout);
 
     // ⭐ 初始化所有油缸的传感器配置（从配置文件读取）
     // 使用延迟调用确保 CylinderService 的配置已加载完成
@@ -507,6 +511,45 @@ void CylindersViewModel::refreshSensorConfigs()
     }
     
     // 发出信号通知QML更新
+    emit cylinderStatesChanged();
+}
+
+void CylindersViewModel::onCylinderTimeout(quint8 cylinderId)
+{
+    if (!isValidCylinderId(cylinderId)) {
+        return;
+    }
+
+    int deviceIndex = cylinderIdToDeviceIndex(cylinderId);
+    QVariantMap state = m_deviceStates.at(deviceIndex).toMap();
+
+    // 检查是否已经处于断开状态，避免重复更新
+    if (!state.value(QStringLiteral("isConnected"), false).toBool()) {
+        return;
+    }
+
+    // 设置为断开状态
+    state[QStringLiteral("isConnected")] = false;
+    state[QStringLiteral("state")] = QStringLiteral("stopped");
+    state[QStringLiteral("stateText")] = QStringLiteral("断开");
+    state[QStringLiteral("errorCode")] = 0;
+    state[QStringLiteral("errorMessage")] = QString();
+
+    updateDeviceState(deviceIndex, state);
+
+    qWarning() << QString("油缸%1 连接超时，已标记为断开").arg(cylinderId);
+
+    // 更新连接计数
+    int connected = 0;
+    for (int i = 0; i < CYLINDER_COUNT; ++i) {
+        QVariantMap s = m_deviceStates.at(i).toMap();
+        if (s.value(QStringLiteral("isConnected"), false).toBool()) {
+            ++connected;
+        }
+    }
+    setConnectedCount(connected);
+
+    emit cylinderStateChanged(cylinderId);
     emit cylinderStatesChanged();
 }
 
